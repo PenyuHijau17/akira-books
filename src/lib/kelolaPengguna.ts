@@ -21,7 +21,6 @@ export type AkunPengguna = {
 export type RingkasanPeran = {
   CUSTOMER: number
   ADMIN_BIASA: number
-  ADMIN_UTAMA: number
   total: number
 }
 
@@ -68,15 +67,26 @@ export function dtoAkunPengguna(
   }
 }
 
-/** Filter ringan untuk tampilan; API juga memfilter server-side (GR-02). */
+/** Label UI: enum backend tetap ADMIN_BIASA, teks tampilannya cukup "Admin". */
+export function labelPeranKelola(peran: PeranKelola): string {
+  if (peran === 'ADMIN_BIASA') return 'Admin'
+  if (peran === 'ADMIN_UTAMA') return 'Admin Utama'
+  return 'Pelanggan'
+}
+
+/**
+ * Filter ringan untuk tampilan; API juga memfilter server-side (GR-02).
+ * Admin Utama sengaja dikecualikan: akun pemilik toko bukan akun yang dikelola.
+ */
 export function saringAkunPengguna(
   daftar: AkunPengguna[],
   cari: string,
   peran: string
 ): AkunPengguna[] {
   const kata = String(cari ?? '').trim().toLocaleLowerCase('id-ID')
-  const peranDiminta = adalahPeranKelola(peran) ? peran : null
+  const peranDiminta = adalahPeranYangBolehDiubah(peran) ? peran : null
   return daftar.filter((akun) => {
+    if (akun.peran === 'ADMIN_UTAMA') return false
     if (peranDiminta && akun.peran !== peranDiminta) return false
     if (!kata) return true
     return (
@@ -95,16 +105,18 @@ export function bolehUbahAkun(
   return String(actorId) !== String(targetId) && targetRole !== 'ADMIN_UTAMA'
 }
 
-/** Hitung ringkasan dari seluruh akun (sebelum pencarian/filter tampilan). */
+/** Hitung ringkasan akun terkelola (Admin + Pelanggan), tanpa Admin Utama. */
 export function ringkasanPeran(daftar: AkunPengguna[]): RingkasanPeran {
   const hasil: RingkasanPeran = {
     CUSTOMER: 0,
     ADMIN_BIASA: 0,
-    ADMIN_UTAMA: 0,
-    total: daftar.length,
+    total: 0,
   }
   for (const akun of daftar) {
-    if (akun.peran in hasil) hasil[akun.peran] += 1
+    if (akun.peran === 'CUSTOMER' || akun.peran === 'ADMIN_BIASA') {
+      hasil[akun.peran] += 1
+      hasil.total += 1
+    }
   }
   return hasil
 }

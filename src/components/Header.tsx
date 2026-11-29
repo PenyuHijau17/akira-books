@@ -2,8 +2,8 @@
 
 // src/components/Header.tsx
 // Navigasi utama dengan status login nyata (membaca /api/auth).
-// MENU ADMIN diringkas jadi 8 item di desktop; pada mobile diganti FAB yang
-// membuka panel cepat berisi seluruh menu + enam modul Penjualan.
+// MENU ADMIN tidak lagi memakai baris kedua di header. Baik desktop maupun
+// mobile memakai FAB yang membuka panel cepat berisi seluruh menu + modul Penjualan.
 // Otorisasi tetap di server (GR-02); daftar ini hanya pengelompokan UI.
 
 import { useEffect, useState } from "react"
@@ -29,11 +29,6 @@ const tautanPublik = [
   { href: "/pesanan", label: "Pesanan" },
   { href: "/account", label: "Akun" },
 ]
-
-const kelasTautanAdmin = (aktif: boolean) =>
-  aktif
-    ? "font-semibold text-[#E8C98A] underline decoration-[#E8C98A]/70 underline-offset-4"
-    : "text-[#EFE0CE]/85 transition hover:text-[#E8C98A]"
 
 export default function Header() {
   const pathname = usePathname()
@@ -218,35 +213,11 @@ export default function Header() {
           </div>
         </div>
 
-        {/* Baris MENU ADMIN desktop: 8 item, satu baris (bisa digeser jika sempit).
-            Ini tampilan saja; pembatasan akses tetap di server (GR-02). */}
-        {adalahAdmin && (
-          <div className="hidden border-t border-white/10 py-2 md:block">
-            <div className="flex flex-nowrap items-center gap-x-4 overflow-x-auto whitespace-nowrap text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <span className="shrink-0 font-semibold uppercase tracking-[0.16em] text-[#D9A679]">
-                Menu Admin
-              </span>
-              {menuAdmin.map((tautan) => {
-                const aktif = tautanSedangAktif(pathname, tautan.href)
-                return (
-                  <a
-                    key={tautan.href}
-                    href={tautan.href}
-                    aria-current={aktif ? "page" : undefined}
-                    className={kelasTautanAdmin(aktif)}
-                  >
-                    {tautan.label}
-                  </a>
-                )
-              })}
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* FAB + panel cepat khusus mobile */}
+      {/* FAB + panel cepat dipakai di desktop maupun mobile (GR-02: tampilan saja). */}
       {adalahAdmin && (
-        <div className="md:hidden">
+        <div>
           {panelAdminTerbuka && (
             <>
               <button
@@ -260,7 +231,7 @@ export default function Header() {
                 role="dialog"
                 aria-modal="true"
                 aria-label="Menu Admin"
-                className="fixed bottom-20 right-5 z-40 max-h-[70vh] w-[min(18rem,calc(100vw-2.5rem))] overflow-y-auto rounded-xl border border-[#D9A679]/60 bg-[#FFFDF9] p-3 text-[#4A2C2A] shadow-2xl"
+                className="fixed bottom-24 right-6 z-40 max-h-[70vh] w-[min(20rem,calc(100vw-3rem))] overflow-y-auto rounded-xl border border-[#D9A679]/60 bg-[#FFFDF9] p-3 text-[#4A2C2A] shadow-2xl"
               >
                 <div className="mb-2 flex items-center justify-between border-b border-[#E6DCD0] pb-2">
                   <span className="font-serif text-sm font-bold uppercase tracking-[0.12em] text-[#4A2C2A]">
@@ -348,18 +319,21 @@ export default function Header() {
             onClick={() => setPanelAdminTerbuka((buka) => !buka)}
             aria-expanded={panelAdminTerbuka}
             aria-controls={panelAdminTerbuka ? "panel-menu-admin" : undefined}
+            aria-haspopup="dialog"
             aria-label={panelAdminTerbuka ? "Tutup Menu Admin" : "Buka Menu Admin"}
-            className="fixed bottom-5 right-5 z-40 grid h-14 w-14 place-items-center rounded-full bg-[#4A2C2A] text-[#FAF6F0] shadow-lg transition hover:bg-[#5E3935] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8C98A]"
+            title={panelAdminTerbuka ? "Tutup Menu Admin" : "Buka Menu Admin"}
+            className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-[#4A2C2A] px-4 py-3 text-sm font-semibold text-[#FAF5EE] shadow-[0_12px_32px_-12px_rgba(0,0,0,0.75)] transition hover:bg-[#5E3935] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8C98A]"
           >
             {panelAdminTerbuka ? (
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" />
               </svg>
             ) : (
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" d="M4 7h16M4 12h16M4 17h16" />
               </svg>
             )}
+            <span>{panelAdminTerbuka ? "Tutup" : "Menu Admin"}</span>
           </button>
         </div>
       )}

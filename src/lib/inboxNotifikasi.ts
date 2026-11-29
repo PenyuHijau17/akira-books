@@ -10,6 +10,12 @@ import {
   tautanDetailPesanan,
   type NotifikasiItem,
 } from '@/lib/notifikasi'
+import { jenisNotifikasiDariKunci } from '@/lib/notifikasiKunci'
+import {
+  labelAksiNotifikasi,
+  tabDariJenisNotifikasi,
+  tautanProsesPesanan,
+} from '@/lib/adminPesananTerpadu'
 
 export type PeranInbox = 'CUSTOMER' | 'ADMIN_BIASA' | 'ADMIN_UTAMA'
 
@@ -99,22 +105,40 @@ function aksiLangsung(
   item: NotifikasiItem,
   peran: PeranInbox,
   daftarPesanan: Array<{ id: string; orderNumber: string }>,
-  sistem: boolean
+  sistem: boolean,
+  pesananTerkait?: InfoPesananInbox | null
 ): { tautan: string | null; labelTautan: string | null } {
-  const tautanDetail = tautanDetailPesanan(item, daftarPesanan)
-  if (tautanDetail)
-    return { tautan: tautanDetail, labelTautan: 'Lihat Detail Pesanan' }
-
-  if (peran === 'CUSTOMER') return { tautan: null, labelTautan: null }
+  if (peran === 'CUSTOMER') {
+    const tautanDetail = tautanDetailPesanan(item, daftarPesanan)
+    return tautanDetail ? { tautan: tautanDetail, labelTautan: 'Lihat Detail Pesanan' } : { tautan: null, labelTautan: null }
+  }
 
   if (sistem)
     return { tautan: '/admin/notifikasi', labelTautan: 'Buka Peringatan Notifikasi' }
 
-  const teks = `${item.groupKey || ''} ${item.message || ''}`.toLowerCase()
-  if (/pembayaran|bukti|putusan|verifikasi|qris|refund|tenggat|metode/.test(teks))
-    return { tautan: '/admin/pembayaran', labelTautan: 'Buka Verifikasi Bayar' }
+  const jenis = jenisNotifikasiDariKunci(item.groupKey, item.kategori)
+  const domainProses =
+    /^(BUKTI|PEMBAYARAN|PENGINGAT|JADWAL|PEMBATALAN|REFUND|PESANAN|METODE|TENGGAT|QRIS|PUTUSAN)/.test(
+      jenis
+    )
+  if (!domainProses)
+    return {
+      tautan: null,
+      labelTautan: null,
+    }
 
-  return { tautan: null, labelTautan: null }
+  const tab = tabDariJenisNotifikasi(jenis, item.kategori)
+  if (pesananTerkait) {
+    return {
+      tautan: tautanProsesPesanan(tab, pesananTerkait.id),
+      labelTautan: labelAksiNotifikasi(tab, jenis),
+    }
+  }
+
+  return {
+    tautan: tautanProsesPesanan(tab),
+    labelTautan: labelAksiNotifikasi(tab, jenis),
+  }
 }
 
 export function susunUtasInbox(args: {
@@ -205,7 +229,7 @@ export function susunUtasInbox(args: {
         pesan: [],
       } satisfies UtasInbox)
 
-    const aksi = aksiLangsung(item, args.peran, daftarPesanan, sistem)
+    const aksi = aksiLangsung(item, args.peran, daftarPesanan, sistem, pesanan)
     grup.pesan.push({
       id: item.id,
       isi: item.message,

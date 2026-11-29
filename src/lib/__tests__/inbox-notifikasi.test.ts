@@ -125,12 +125,14 @@ describe('Kotak Masuk — pengelompokan dan urutan pesan', () => {
     const denganPesanan = admin.find((u) => u.jenis === 'PELANGGAN')!
     const tanpaPesanan = admin.find((u) => u.jenis === 'SISTEM')!
 
-    expect(denganPesanan.pesan[0].tautan).toBe(`/pesanan/${ID_PESANAN}`)
-    expect(denganPesanan.pesan[0].labelTautan).toBe('Lihat Detail Pesanan')
+    expect(denganPesanan.pesan[0].tautan).toBe(
+      `/admin/pesanan?tab=verifikasi-bayar&order=${ID_PESANAN}`
+    )
+    expect(denganPesanan.pesan[0].labelTautan).toBe('Proses Pembayaran')
     expect(tanpaPesanan.pesan[0].tautan).toBeNull()
     const verifikasi = tanpaPesanan.pesan.find((p) => p.id === 'n4')!
-    expect(verifikasi.tautan).toBe('/admin/pembayaran')
-    expect(verifikasi.labelTautan).toBe('Buka Verifikasi Bayar')
+    expect(verifikasi.tautan).toBe('/admin/pesanan?tab=verifikasi-bayar')
+    expect(verifikasi.labelTautan).toBe('Proses Pembayaran')
 
     const customer = susunUtasInbox({ daftar, peran: 'CUSTOMER', pesanan, pengguna })
     const pesananCustomer = customer.find((u) => u.jenis === 'PESANAN')!

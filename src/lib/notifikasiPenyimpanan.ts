@@ -1,11 +1,14 @@
 // src/lib/notifikasiPenyimpanan.ts
 // Satu titik tulis notifikasi: menimpa baris lama dengan kunci kanonik yang sama.
-// GR-02/GR-03: userId selalu berasal dari server; tidak ada data modal/laba.
+// Untuk pesanan, semua notifikasi lama penerima+pesanan yang sama dihapus agar
+// hanya satu pesan terbaru yang tersisa. GR-02/GR-03: userId berasal dari server;
+// tidak ada data modal/laba.
 
 import prisma from '@/lib/prisma'
 import {
   bersihkanPesanNotifikasi,
   kunciBakuNotifikasi,
+  kunciPesananNotifikasi,
 } from '@/lib/notifikasiKunci'
 
 type Klien = any
@@ -19,6 +22,26 @@ export type SimpanNotifikasiArgs = {
   metadata?: any
   kanal?: string | null
   client?: Klien
+}
+
+type BarisNotifikasi = {
+  id: string
+  userId: string
+  groupKey: string
+  kategori: string
+  entitasId: string | null
+  message: string
+  createdAt?: Date
+}
+
+function kunciPesananDariBaris(baris: BarisNotifikasi): string | null {
+  return kunciPesananNotifikasi({
+    groupKey: baris.groupKey,
+    kategori: baris.kategori,
+    entitasId: baris.entitasId,
+    message: baris.message,
+    userId: baris.userId,
+  })
 }
 
 /**
@@ -52,15 +75,54 @@ export async function simpanNotifikasiBaku(args: SimpanNotifikasiArgs) {
     retryCount: 0,
   }
 
-  const lama = await client.notification.findMany({
+  const kunciPesanan = kunciPesananNotifikasi({
+    groupKey: args.groupKey,
+    kategori: args.kategori,
+    entitasId: args.entitasId,
+    message: args.message,
+    userId: args.userId,
+    kanal: args.kanal,
+  })
+
+  if (kunciPesanan) {
+    // Satu penerima + satu pesanan = satu notifikasi terbaru. Baris lama
+    // dihapus physically, bukan ditandai baca, agar tidak menumpuk.
+    const lama: BarisNotifikasi[] = await client.notification.findMany({
+      where: { userId: args.userId },
+      select: {
+        id: true,
+        userId: true,
+        groupKey: true,
+        kategori: true,
+        entitasId: true,
+        message: true,
+      },
+    })
+    const idLama = lama
+      .filter((baris) => kunciPesananDariBaris(baris) === kunciPesanan)
+      .map((baris) => baris.id)
+    if (idLama.length) {
+      await client.notification.deleteMany({ where: { id: { in: idLama } } })
+    }
+    return client.notification.create({ data })
+  }
+
+  const lama: BarisNotifikasi[] = await client.notification.findMany({
     where: { userId: args.userId, groupKey: baku.groupKey },
-    select: { id: true },
+    select: {
+      id: true,
+      userId: true,
+      groupKey: true,
+      kategori: true,
+      entitasId: true,
+      message: true,
+    },
     orderBy: { createdAt: 'asc' },
   })
 
   if (lama.length > 1) {
     await client.notification.deleteMany({
-      where: { id: { in: lama.slice(1).map((baris: { id: string }) => baris.id) } },
+      where: { id: { in: lama.slice(1).map((baris) => baris.id) } },
     })
   }
 
@@ -76,14 +138,15 @@ export async function simpanNotifikasiBaku(args: SimpanNotifikasiArgs) {
 
 /**
  * Pembersihan data lama: gabungkan semua baris dengan jenis & konteks sama,
- * simpan yang terbaru, dan normalkan groupKey-nya. Aman dijalankan berulang.
+ * simpan yang terbaru, dan normalkan groupKey-nya. Notifikasi pesanan
+ * direduksi menjadi satu baris terbaru per penerima+pesanan. Aman diulang.
  */
 export async function bersihkanDuplikatNotifikasi(args: {
   client?: Klien
   userId?: string
 } = {}): Promise<{ diperiksa: number; dihapus: number; dinormalkan: number }> {
   const client = args.client ?? prisma()
-  const baris = await client.notification.findMany({
+  const baris: BarisNotifikasi[] = await client.notification.findMany({
     where: args.userId ? { userId: args.userId } : undefined,
     select: {
       id: true,
@@ -97,8 +160,8 @@ export async function bersihkanDuplikatNotifikasi(args: {
     orderBy: { createdAt: 'asc' },
   })
 
-  const kelompok = new Map<string, Array<any>>()
-  for (const item of baris as Array<any>) {
+  const kelompok = new Map<string, Array<{ baris: BarisNotifikasi; baku: ReturnType<typeof kunciBakuNotifikasi>; kunciPesanan: string | null }>>()
+  for (const item of baris) {
     const baku = kunciBakuNotifikasi({
       groupKey: item.groupKey,
       kategori: item.kategori,
@@ -106,9 +169,12 @@ export async function bersihkanDuplikatNotifikasi(args: {
       message: item.message,
       userId: item.userId,
     })
-    const kunci = `${item.userId}|${baku.groupKey}`
+    const kunciPesanan = kunciPesananDariBaris(item)
+    const kunci = kunciPesanan
+      ? `${item.userId}|pesanan:${kunciPesanan}`
+      : `${item.userId}|${baku.groupKey}`
     const daftar = kelompok.get(kunci) || []
-    daftar.push({ ...item, baku })
+    daftar.push({ baris: item, baku, kunciPesanan })
     kelompok.set(kunci, daftar)
   }
 
@@ -120,25 +186,25 @@ export async function bersihkanDuplikatNotifikasi(args: {
     const lama = daftar.slice(0, -1)
     if (lama.length > 0) {
       await client.notification.deleteMany({
-        where: { id: { in: lama.map((item: any) => item.id) } },
+        where: { id: { in: lama.map((item) => item.baris.id) } },
       })
       dihapus += lama.length
     }
 
-    const pesanBersih = bersihkanPesanNotifikasi(terbaru.message)
+    const pesanBersih = bersihkanPesanNotifikasi(terbaru.baris.message)
     const perluUbah =
-      terbaru.groupKey !== terbaru.baku.groupKey ||
-      terbaru.message !== pesanBersih ||
-      terbaru.kategori !== terbaru.baku.kategori
+      terbaru.baris.groupKey !== terbaru.baku.groupKey ||
+      terbaru.baris.message !== pesanBersih ||
+      terbaru.baris.kategori !== terbaru.baku.kategori
     if (perluUbah) {
       await client.notification.update({
-        where: { id: terbaru.id },
+        where: { id: terbaru.baris.id },
         data: {
           groupKey: terbaru.baku.groupKey,
           kategori: terbaru.baku.kategori,
-          message: pesanBersih || terbaru.message,
+          message: pesanBersih || terbaru.baris.message,
           entitasId:
-            terbaru.entitasId ||
+            terbaru.baris.entitasId ||
             (terbaru.baku.konteks !== '-' ? terbaru.baku.konteks : null),
         },
       })

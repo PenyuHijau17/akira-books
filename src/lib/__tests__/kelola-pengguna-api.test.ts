@@ -3,14 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 /**
  * Tahap 15 — API Kelola Pengguna. Handler diuji langsung dengan sesi & Prisma
  * yang dimock: otorisasi Admin Utama (GR-02), DTO tanpa data sensitif (GR-03),
- * OTP sekali pakai (FR-ACC-004), dan audit append-only (GR-06).
+ * verifikasi Kata Sandi Admin Utama untuk tindakan sensitif, dan audit
+ * append-only (GR-06).
  */
 const mocks = vi.hoisted(() => ({
   getSessionUser: vi.fn(),
   hashPassword: vi.fn(() => 'salt:hash-aman'),
-  generateOTP: vi.fn(() => '123456'),
-  hashToken: vi.fn((token: string) => `hash-${token}`),
-  kirimEmailKeTerminal: vi.fn(),
+  verifyPassword: vi.fn((password: string) => password === 'sandi-utama'),
   catatAudit: vi.fn(async () => undefined),
   userFindMany: vi.fn(async () => [] as unknown[]),
   userFindUnique: vi.fn(),
@@ -19,10 +18,6 @@ const mocks = vi.hoisted(() => ({
   userCreate: vi.fn(),
   userUpdate: vi.fn(),
   sessionDeleteMany: vi.fn(async () => ({ count: 0 })),
-  otpFindFirst: vi.fn(),
-  otpCreate: vi.fn(async () => ({})),
-  otpUpdate: vi.fn(async () => ({})),
-  otpUpdateMany: vi.fn(async () => ({ count: 1 })),
   transaction: vi.fn(),
 }))
 
@@ -37,20 +32,12 @@ const client: any = {
   },
   order: { groupBy: mocks.orderGroupBy },
   session: { deleteMany: mocks.sessionDeleteMany },
-  otpAndRecoveryToken: {
-    findFirst: mocks.otpFindFirst,
-    create: mocks.otpCreate,
-    update: mocks.otpUpdate,
-    updateMany: mocks.otpUpdateMany,
-  },
 }
 
 vi.mock('@/lib/auth', () => ({
   getSessionUser: mocks.getSessionUser,
   hashPassword: mocks.hashPassword,
-  generateOTP: mocks.generateOTP,
-  hashToken: mocks.hashToken,
-  kirimEmailKeTerminal: mocks.kirimEmailKeTerminal,
+  verifyPassword: mocks.verifyPassword,
 }))
 vi.mock('@/lib/prisma', () => ({ default: () => client }))
 vi.mock('@/lib/pembayaranServer', () => ({ catatAudit: mocks.catatAudit }))
@@ -74,6 +61,24 @@ const permintaanPatch = (id: string, body: unknown) =>
   })
 const konteks = (id: string) => ({ params: Promise.resolve({ id }) })
 
+const adminTersimpan = {
+  id: 'utama-1',
+  role: 'ADMIN_UTAMA',
+  isActive: true,
+  passwordHash: 'hash:utama',
+}
+
+const akunPelanggan = {
+  id: 'pelanggan-1',
+  name: 'Ana',
+  email: 'ana@example.test',
+  whatsapp: null,
+  avatarUrl: null,
+  role: 'CUSTOMER',
+  isActive: true,
+  createdAt: new Date('2026-11-28T01:00:00.000Z'),
+}
+
 function sesi(role: string | null) {
   mocks.getSessionUser.mockResolvedValue(
     role
@@ -82,41 +87,21 @@ function sesi(role: string | null) {
   )
 }
 
-function otpValid() {
-  mocks.otpFindFirst.mockResolvedValue({
-    id: 'otp-uji',
-    codeHash: 'hash-123456',
-    failedAttempts: 0,
-    expiresAt: new Date(Date.now() + 4 * 60 * 1000),
-  })
-}
-
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.transaction.mockImplementation(async (fn: any) => fn(client))
-  otpValid()
+  mocks.verifyPassword.mockReset()
+  mocks.verifyPassword.mockImplementation((password: string) => password === 'sandi-utama')
+  mocks.userFindUnique.mockReset()
   mocks.userFindUnique.mockImplementation(async (args: any) => {
     if (args?.where?.email) return null
-    return {
-      id: 'pelanggan-1',
-      name: 'Ana',
-      email: 'ana@example.test',
-      whatsapp: null,
-      avatarUrl: null,
-      role: 'CUSTOMER',
-      isActive: true,
-      createdAt: new Date('2026-11-28T01:00:00.000Z'),
-    }
+    if (args?.where?.id === 'utama-1') return adminTersimpan
+    return akunPelanggan
   })
+  mocks.transaction.mockImplementation(async (fn: any) => fn(client))
   mocks.userUpdate.mockImplementation(async (args: any) => ({
-    id: 'pelanggan-1',
-    name: 'Ana',
-    email: 'ana@example.test',
-    whatsapp: null,
-    avatarUrl: null,
-    role: args?.data?.role ?? 'CUSTOMER',
-    isActive: args?.data?.isActive ?? true,
-    createdAt: new Date('2026-11-28T01:00:00.000Z'),
+    ...akunPelanggan,
+    role: args?.data?.role ?? akunPelanggan.role,
+    isActive: args?.data?.isActive ?? akunPelanggan.isActive,
   }))
   mocks.userCreate.mockResolvedValue({
     id: 'akun-baru',
@@ -135,10 +120,17 @@ describe('API Kelola Pengguna — otorisasi dan DTO', () => {
     for (const peran of ['CUSTOMER', 'ADMIN_BIASA'] as const) {
       sesi(peran)
       expect((await GET(permintaanGet())).status).toBe(403)
-      expect((await POST(permintaanPost({ action: 'minta-otp' }))).status).toBe(403)
+      expect((await POST(permintaanPost({}))).status).toBe(403)
       expect(
-        (await PATCH(permintaanPatch('pelanggan-1', { isActive: true }), konteks('pelanggan-1')))
-          .status
+        (
+          await PATCH(
+            permintaanPatch('pelanggan-1', {
+              isActive: true,
+              adminPassword: 'sandi-utama',
+            }),
+            konteks('pelanggan-1')
+          )
+        ).status
       ).toBe(403)
     }
     sesi(null)
@@ -150,14 +142,8 @@ describe('API Kelola Pengguna — otorisasi dan DTO', () => {
     sesi('ADMIN_UTAMA')
     mocks.userFindMany.mockResolvedValue([
       {
-        id: 'pelanggan-1',
-        name: 'Ana',
-        email: 'ana@example.test',
+        ...akunPelanggan,
         whatsapp: '08123',
-        avatarUrl: null,
-        role: 'CUSTOMER',
-        isActive: true,
-        createdAt: new Date('2026-11-28T01:00:00.000Z'),
         passwordHash: 'jangan-keluar',
         deactivationReason: 'jangan-keluar',
       },
@@ -178,8 +164,7 @@ describe('API Kelola Pengguna — otorisasi dan DTO', () => {
     expect(hasil.ringkasan).toEqual({
       CUSTOMER: 1,
       ADMIN_BIASA: 0,
-      ADMIN_UTAMA: 1,
-      total: 2,
+      total: 1,
     })
     expect(JSON.stringify(hasil)).not.toContain('jangan-keluar')
     expect(mocks.userFindMany).toHaveBeenCalledWith(
@@ -188,76 +173,137 @@ describe('API Kelola Pengguna — otorisasi dan DTO', () => {
       })
     )
   })
+
+  it('menyembunyikan Admin Utama dari daftar dan ringkasan akun terkelola', async () => {
+    sesi('ADMIN_UTAMA')
+    const baris = {
+      whatsapp: null,
+      avatarUrl: null,
+      isActive: true,
+      createdAt: new Date('2026-11-28T01:00:00.000Z'),
+    }
+    mocks.userFindMany.mockResolvedValue([
+      { ...baris, id: 'utama-1', name: 'Pemilik', email: 'utama@example.test', role: 'ADMIN_UTAMA' },
+      { ...baris, id: 'admin-1', name: 'Admin', email: 'admin@example.test', role: 'ADMIN_BIASA' },
+    ])
+    mocks.userGroupBy.mockResolvedValue([
+      { role: 'ADMIN_UTAMA', _count: { _all: 1 } },
+      { role: 'ADMIN_BIASA', _count: { _all: 1 } },
+    ])
+
+    const respons = await GET(permintaanGet())
+    expect(respons.status).toBe(200)
+    const hasil = await respons.json()
+    expect(hasil.akun.map((akun: { id: string }) => akun.id)).toEqual(['admin-1'])
+    expect(hasil.ringkasan).toEqual({
+      CUSTOMER: 0,
+      ADMIN_BIASA: 1,
+      total: 1,
+    })
+    expect(mocks.userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ role: { not: 'ADMIN_UTAMA' } }),
+      })
+    )
+    expect(mocks.userGroupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ role: { not: 'ADMIN_UTAMA' } }),
+      })
+    )
+
+    const responsFilterUtama = await GET(permintaanGet('?peran=ADMIN_UTAMA'))
+    const hasilFilterUtama = await responsFilterUtama.json()
+    expect(hasilFilterUtama.akun.map((akun: { id: string }) => akun.id)).toEqual(['admin-1'])
+  })
 })
 
 describe('API Kelola Pengguna — pembuatan akun', () => {
-  it('memvalidasi email, kata sandi, peran, OTP, dan email duplikat', async () => {
-    sesi('ADMIN_UTAMA')
-    const dasar = {
-      nama: 'Admin Baru',
-      email: 'baru@example.test',
-      password: 'rahasia123',
-      peran: 'ADMIN_BIASA',
-    }
-    expect((await POST(permintaanPost({ ...dasar, otp: '' }))).status).toBe(400)
-    expect((await POST(permintaanPost({ ...dasar, email: 'salah', otp: '123456' }))).status).toBe(400)
-    expect((await POST(permintaanPost({ ...dasar, password: 'pendek', otp: '123456' }))).status).toBe(400)
-    expect((await POST(permintaanPost({ ...dasar, peran: 'ADMIN_UTAMA', otp: '123456' }))).status).toBe(400)
+  const dasar = {
+    nama: 'Admin Baru',
+    email: 'baru@example.test',
+    password: 'rahasia123',
+    peran: 'ADMIN_BIASA',
+    adminPassword: 'sandi-utama',
+  }
 
-    mocks.userFindUnique.mockResolvedValueOnce({ id: 'sudah-ada' })
-    expect((await POST(permintaanPost({ ...dasar, otp: '123456' }))).status).toBe(409)
+  it('memvalidasi email, kata sandi akun, peran, dan Kata Sandi Admin Utama', async () => {
+    sesi('ADMIN_UTAMA')
+    expect((await POST(permintaanPost({ ...dasar, adminPassword: '' }))).status).toBe(400)
+    expect((await POST(permintaanPost({ ...dasar, email: 'salah' }))).status).toBe(400)
+    expect((await POST(permintaanPost({ ...dasar, password: 'pendek' }))).status).toBe(400)
+    expect((await POST(permintaanPost({ ...dasar, peran: 'ADMIN_UTAMA' }))).status).toBe(400)
+
+    // OTP tidak lagi diterima sebagai pengganti Kata Sandi Admin Utama.
+    expect(
+      (await POST(permintaanPost({ ...dasar, otp: '123456', adminPassword: undefined }))).status
+    ).toBe(400)
+    expect(mocks.verifyPassword).not.toHaveBeenCalled()
+  })
+
+  it('menolak email duplikat hanya setelah kata sandi Admin Utama sah', async () => {
+    sesi('ADMIN_UTAMA')
+    mocks.userFindUnique
+      .mockResolvedValueOnce(adminTersimpan)
+      .mockResolvedValueOnce({ id: 'sudah-ada' })
+
+    expect((await POST(permintaanPost(dasar))).status).toBe(409)
+    expect(mocks.verifyPassword).toHaveBeenCalledWith('sandi-utama', 'hash:utama')
     expect(mocks.userCreate).not.toHaveBeenCalled()
   })
 
-  it('membuat akun dengan hash aman, OTP sekali pakai, dan audit', async () => {
+  it('membuat akun dengan hash aman, verifikasi kata sandi Admin Utama, dan audit', async () => {
     sesi('ADMIN_UTAMA')
-    const respons = await POST(
-      permintaanPost({
-        nama: 'Admin Baru',
-        email: 'baru@example.test',
-        whatsapp: '08123',
-        password: 'rahasia123',
-        peran: 'ADMIN_BIASA',
-        otp: '123456',
-      })
-    )
+    const respons = await POST(permintaanPost({ ...dasar, whatsapp: '08123' }))
     expect(respons.status).toBe(200)
+    expect(mocks.verifyPassword).toHaveBeenCalledWith('sandi-utama', 'hash:utama')
+    expect(mocks.userFindUnique).toHaveBeenCalledWith({
+      where: { id: 'utama-1' },
+      select: { role: true, isActive: true, passwordHash: true },
+    })
     expect(mocks.hashPassword).toHaveBeenCalledWith('rahasia123')
-    expect(mocks.otpUpdateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ usedAt: expect.any(Date) }) })
-    )
     expect(mocks.catatAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'BUAT_ADMIN', targetEntity: 'User' })
     )
     const hasil = await respons.json()
     expect(JSON.stringify(hasil)).not.toContain('rahasia123')
+    expect(JSON.stringify(hasil)).not.toContain('sandi-utama')
+    expect(JSON.stringify(hasil)).not.toContain('hash:utama')
+  })
+
+  it('menolak kata sandi Admin Utama yang salah tanpa membuat akun', async () => {
+    sesi('ADMIN_UTAMA')
+    mocks.verifyPassword.mockReturnValueOnce(false)
+    expect((await POST(permintaanPost(dasar))).status).toBe(401)
+    expect(mocks.userCreate).not.toHaveBeenCalled()
   })
 })
 
 describe('API Kelola Pengguna — perubahan peran dan status', () => {
-  it('menolak OTP salah tanpa mengubah akun', async () => {
+  it('menolak Kata Sandi Admin Utama yang salah tanpa mengubah akun', async () => {
     sesi('ADMIN_UTAMA')
-    mocks.otpFindFirst.mockResolvedValue({
-      id: 'otp-uji',
-      codeHash: 'hash-123456',
-      failedAttempts: 0,
-      expiresAt: new Date(Date.now() + 60_000),
-    })
+    mocks.verifyPassword.mockReturnValueOnce(false)
     const respons = await PATCH(
-      permintaanPatch('pelanggan-1', { role: 'ADMIN_BIASA', otp: '000000' }),
+      permintaanPatch('pelanggan-1', {
+        role: 'ADMIN_BIASA',
+        adminPassword: 'salah',
+      }),
       konteks('pelanggan-1')
     )
     expect(respons.status).toBe(401)
     expect(mocks.userUpdate).not.toHaveBeenCalled()
   })
 
-  it('mengubah peran dengan OTP dan mencatat audit', async () => {
+  it('mengubah peran dengan kata sandi Admin Utama dan mencatat audit', async () => {
     sesi('ADMIN_UTAMA')
     const respons = await PATCH(
-      permintaanPatch('pelanggan-1', { role: 'ADMIN_BIASA', otp: '123456' }),
+      permintaanPatch('pelanggan-1', {
+        role: 'ADMIN_BIASA',
+        adminPassword: 'sandi-utama',
+      }),
       konteks('pelanggan-1')
     )
     expect(respons.status).toBe(200)
+    expect(mocks.verifyPassword).toHaveBeenCalledWith('sandi-utama', 'hash:utama')
     expect(mocks.userUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ role: 'ADMIN_BIASA' }) })
     )
@@ -266,27 +312,77 @@ describe('API Kelola Pengguna — perubahan peran dan status', () => {
     )
   })
 
-  it('menonaktifkan pelanggan tanpa OTP tetapi wajib alasan dan mencabut sesi', async () => {
+  it('mewajibkan alasan dan Kata Sandi Admin Utama saat menonaktifkan akun', async () => {
     sesi('ADMIN_UTAMA')
     expect(
-      (await PATCH(
-        permintaanPatch('pelanggan-1', { isActive: false }),
-        konteks('pelanggan-1')
-      )).status
+      (
+        await PATCH(
+          permintaanPatch('pelanggan-1', {
+            isActive: false,
+            alasan: 'Melanggar aturan',
+          }),
+          konteks('pelanggan-1')
+        )
+      ).status
+    ).toBe(400)
+    expect(
+      (
+        await PATCH(
+          permintaanPatch('pelanggan-1', {
+            isActive: false,
+            adminPassword: 'sandi-utama',
+          }),
+          konteks('pelanggan-1')
+        )
+      ).status
     ).toBe(400)
 
     const respons = await PATCH(
-      permintaanPatch('pelanggan-1', { isActive: false, alasan: 'Melanggar aturan' }),
+      permintaanPatch('pelanggan-1', {
+        isActive: false,
+        alasan: 'Melanggar aturan',
+        adminPassword: 'sandi-utama',
+      }),
       konteks('pelanggan-1')
     )
     expect(respons.status).toBe(200)
+    expect(mocks.verifyPassword).toHaveBeenCalledWith('sandi-utama', 'hash:utama')
     expect(mocks.sessionDeleteMany).toHaveBeenCalledWith({ where: { userId: 'pelanggan-1' } })
     expect(mocks.catatAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'NONAKTIFKAN_AKUN', reason: 'Melanggar aturan' })
     )
   })
 
-  it('melindungi akun sendiri dan akun Admin Utama lain', async () => {
+  it('mewajibkan Kata Sandi Admin Utama juga saat mengaktifkan kembali akun', async () => {
+    sesi('ADMIN_UTAMA')
+    mocks.userFindUnique.mockImplementationOnce(async () => ({
+      ...akunPelanggan,
+      isActive: false,
+    }))
+    expect(
+      (
+        await PATCH(
+          permintaanPatch('pelanggan-1', { isActive: true }),
+          konteks('pelanggan-1')
+        )
+      ).status
+    ).toBe(400)
+
+    mocks.userFindUnique.mockImplementationOnce(async () => ({
+      ...akunPelanggan,
+      isActive: false,
+    }))
+    const respons = await PATCH(
+      permintaanPatch('pelanggan-1', { isActive: true, adminPassword: 'sandi-utama' }),
+      konteks('pelanggan-1')
+    )
+    expect(respons.status).toBe(200)
+    expect(mocks.catatAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'AKUN_DIAKTIFKAN' })
+    )
+  })
+
+  it('melindungi akun sendiri dan akun Admin Utama lain sebelum verifikasi kata sandi', async () => {
     sesi('ADMIN_UTAMA')
     mocks.userFindUnique.mockResolvedValueOnce({
       id: 'utama-1',
@@ -294,10 +390,16 @@ describe('API Kelola Pengguna — perubahan peran dan status', () => {
       isActive: true,
     })
     expect(
-      (await PATCH(
-        permintaanPatch('utama-1', { isActive: false, alasan: 'x', otp: '123456' }),
-        konteks('utama-1')
-      )).status
+      (
+        await PATCH(
+          permintaanPatch('utama-1', {
+            isActive: false,
+            alasan: 'x',
+            adminPassword: 'sandi-utama',
+          }),
+          konteks('utama-1')
+        )
+      ).status
     ).toBe(403)
     mocks.userFindUnique.mockResolvedValueOnce({
       id: 'utama-2',
@@ -305,11 +407,17 @@ describe('API Kelola Pengguna — perubahan peran dan status', () => {
       isActive: true,
     })
     expect(
-      (await PATCH(
-        permintaanPatch('utama-2', { role: 'ADMIN_BIASA', otp: '123456' }),
-        konteks('utama-2')
-      )).status
+      (
+        await PATCH(
+          permintaanPatch('utama-2', {
+            role: 'ADMIN_BIASA',
+            adminPassword: 'sandi-utama',
+          }),
+          konteks('utama-2')
+        )
+      ).status
     ).toBe(403)
+    expect(mocks.verifyPassword).not.toHaveBeenCalled()
     expect(mocks.userUpdate).not.toHaveBeenCalled()
   })
 })

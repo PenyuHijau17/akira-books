@@ -107,8 +107,7 @@ describe('Dashboard Admin — pintasan cepat', () => {
       expect(pintasan.map((item) => item.href)).toEqual(
         expect.arrayContaining([
           '/admin/buku',
-          '/admin/pembayaran',
-          '/admin/jadwal',
+          '/admin/pesanan',
           '/admin/penjualan-offline',
           '/admin/banner',
           '/admin/qris',

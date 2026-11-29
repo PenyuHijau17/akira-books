@@ -89,8 +89,7 @@ export type PintasanAdmin = {
 
 const PINTASAN_BERSAMA: PintasanAdmin[] = [
   { href: '/admin/buku', label: 'Kelola Buku', deskripsi: 'Judul, stok, dan katalog toko' },
-  { href: '/admin/pembayaran', label: 'Verifikasi Pembayaran', deskripsi: 'Bukti QRIS dan putusan pembayaran' },
-  { href: '/admin/jadwal', label: 'Jadwal Pengambilan', deskripsi: 'Minggu pengambilan dan penyerahan buku' },
+  { href: '/admin/pesanan', label: 'Proses Pesanan', deskripsi: 'Bayar, jadwal, batal, dan refund' },
   { href: '/admin/penjualan-offline', label: 'Penjualan Offline', deskripsi: 'Penjualan langsung di booth CFD' },
   { href: '/admin/banner', label: 'Banner Promo', deskripsi: 'Pengajuan dan pengelolaan banner' },
   { href: '/admin/qris', label: 'QRIS Toko', deskripsi: 'Gambar QRIS aktif dan riwayatnya' },

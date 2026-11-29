@@ -1,6 +1,7 @@
 // src/app/api/admin/pengguna/route.ts
-// Kelola Pengguna — khusus ADMIN_UTAMA (GR-02, BR-005, FR-ACC-004/007).
-// DTO memakai daftar putih: passwordHash dan field sensitif lain tidak pernah dikirim (GR-03).
+// Kelola Pengguna — khusus ADMIN_UTAMA (GR-02, BR-005).
+// Tindakan sensitif diverifikasi dengan Kata Sandi Admin Utama. DTO memakai daftar
+// putih: passwordHash dan field sensitif lain tidak pernah dikirim (GR-03).
 
 import type { Prisma } from '@/generated/prisma/client'
 import { NextResponse } from 'next/server'
@@ -12,7 +13,7 @@ import {
   adalahPeranYangBolehDiubah,
   type RingkasanPeran,
 } from '@/lib/kelolaPengguna'
-import { konsumsiOtpAdmin, mintaOtpAdmin } from '@/lib/otpAdmin'
+import { verifikasiPasswordAdminUtama } from '@/lib/verifikasiPasswordAdmin'
 
 function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
@@ -29,7 +30,8 @@ async function pastiAdminUtama(request: Request) {
 
 const EMAIL_VALID = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-// GET: daftar seluruh akun + ringkasan peran; pencarian nama/email & filter peran.
+// GET: daftar akun terkelola (tanpa ADMIN_UTAMA) + ringkasan Admin/Pelanggan;
+// pencarian nama/email & filter peran diproses server-side (GR-02).
 export async function GET(request: Request) {
   try {
     const { respons } = await pastiAdminUtama(request)
@@ -40,8 +42,9 @@ export async function GET(request: Request) {
     const cari = String(searchParams.get('cari') ?? '').trim()
     const peran = String(searchParams.get('peran') ?? '').trim()
 
-    const where: Prisma.UserWhereInput = {}
-    if (adalahPeranYangBolehDiubah(peran) || peran === 'ADMIN_UTAMA') {
+    // Admin Utama adalah pemilik toko, bukan akun yang dikelola melalui panel ini.
+    const where: Prisma.UserWhereInput = { role: { not: 'ADMIN_UTAMA' } }
+    if (adalahPeranYangBolehDiubah(peran)) {
       where.role = peran as Prisma.UserWhereInput['role']
     }
     if (cari) {
@@ -70,7 +73,11 @@ export async function GET(request: Request) {
         by: ['customerId'],
         _count: { _all: true },
       }),
-      db.user.groupBy({ by: ['role'], _count: { _all: true } }),
+      db.user.groupBy({
+        by: ['role'],
+        where: { role: { not: 'ADMIN_UTAMA' } },
+        _count: { _all: true },
+      }),
     ])
 
     const petaPesanan = new Map(
@@ -79,21 +86,25 @@ export async function GET(request: Request) {
         barisHitungan._count._all,
       ])
     )
-    const akun = baris.map((barisAkun) =>
-      dtoAkunPengguna(barisAkun, petaPesanan.get(barisAkun.id) ?? 0)
-    )
+    // Pertahanan lapis kedua: walau-query WHERE sudah mengecualikan Admin Utama,
+    // baris tersebut tetap dibuang sebelum menjadi DTO.
+    const akun = baris
+      .filter((barisAkun) => barisAkun.role !== 'ADMIN_UTAMA')
+      .map((barisAkun) => dtoAkunPengguna(barisAkun, petaPesanan.get(barisAkun.id) ?? 0))
 
     const ringkasan: RingkasanPeran = {
       CUSTOMER: 0,
       ADMIN_BIASA: 0,
-      ADMIN_UTAMA: 0,
       total: 0,
     }
     for (const barisHitungan of hitunganPeran) {
-      if (barisHitungan.role in ringkasan) {
-        ringkasan[barisHitungan.role] = barisHitungan._count._all
+      if (
+        barisHitungan.role === 'CUSTOMER' ||
+        barisHitungan.role === 'ADMIN_BIASA'
+      ) {
+        ringkasan[barisHitungan.role] += barisHitungan._count._all
+        ringkasan.total += barisHitungan._count._all
       }
-      ringkasan.total += barisHitungan._count._all
     }
 
     return NextResponse.json({ akun, ringkasan })
@@ -103,42 +114,38 @@ export async function GET(request: Request) {
   }
 }
 
-// POST: minta OTP atau buat akun baru oleh Admin Utama.
+// POST: buat akun baru oleh Admin Utama dengan verifikasi kata sandi.
 export async function POST(request: Request) {
   try {
     const { user, respons } = await pastiAdminUtama(request)
     if (respons || !user) return respons ?? gagal('Sesi tidak valid. Silakan masuk kembali.', 401)
 
     const body = await request.json().catch(() => null)
-    if (String(body?.action ?? '') === 'minta-otp') {
-      const hasil = await mintaOtpAdmin(user.id, user.email)
-      if (!hasil.ok) return gagal(hasil.pesan, hasil.status)
-      return NextResponse.json({ success: true, pesan: hasil.pesan })
-    }
-
     const nama = String(body?.nama ?? '').trim()
     const email = String(body?.email ?? '').trim().toLowerCase()
     const whatsapp = String(body?.whatsapp ?? '').trim()
     const password = String(body?.password ?? '')
     const peran = body?.peran
-    const otp = String(body?.otp ?? '')
+    const adminPassword = body?.adminPassword
 
     if (!nama) return gagal('Nama wajib diisi', 400)
     if (!EMAIL_VALID.test(email)) return gagal('Format email tidak valid', 400)
     if (password.length < 8) return gagal('Kata sandi minimal 8 karakter', 400)
     if (!adalahPeranYangBolehDiubah(peran)) {
-      return gagal('Peran hanya boleh Pelanggan atau Admin Biasa', 400)
+      return gagal('Peran hanya boleh Pelanggan atau Admin', 400)
     }
-    if (!/^\d{6}$/.test(otp)) return gagal('OTP 6 digit wajib diisi', 400)
+    if (!adminPassword) return gagal('Kata Sandi Admin Utama wajib diisi', 400)
+
+    // Verifikasi sebelum pengecekan email agar keberadaan email tidak bocor
+    // kepada pihak yang belum membuktikan kata sandi Admin Utama.
+    const sah = await verifikasiPasswordAdminUtama(user.id, adminPassword)
+    if (!sah) return gagal('Kata Sandi Admin Utama tidak valid', 401)
 
     const db = prisma()
     const sudahAda = await db.user.findUnique({ where: { email }, select: { id: true } })
     if (sudahAda) return gagal('Email sudah terdaftar', 409)
 
-    let otpSah = false
     const dibuat = await db.$transaction(async (tx) => {
-      otpSah = await konsumsiOtpAdmin(user.id, otp, tx)
-      if (!otpSah) return null
       const akunBaru = await tx.user.create({
         data: {
           name: nama,
@@ -163,7 +170,6 @@ export async function POST(request: Request) {
       return akunBaru
     })
 
-    if (!otpSah) return gagal('OTP tidak valid atau sudah kedaluarsa', 401)
     if (!dibuat) return gagal('Gagal membuat akun', 500)
 
     return NextResponse.json({

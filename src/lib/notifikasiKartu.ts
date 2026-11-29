@@ -12,7 +12,13 @@ import {
   bersihkanPesanNotifikasi,
   jenisNotifikasiDariKunci,
   kunciBakuNotifikasi,
+  kunciPesananNotifikasi,
 } from './notifikasiKunci'
+import {
+  labelAksiNotifikasi,
+  tabDariJenisNotifikasi,
+  tautanProsesPesanan,
+} from './adminPesananTerpadu'
 
 export type PeranKartuNotifikasi =
   | 'PENGUNGGUNG'
@@ -134,36 +140,37 @@ export function aksiKartuNotifikasi(args: {
   kategori: string
   peran: PeranKartuNotifikasi | null
   tautanPesanan: string | null
+  /** Id pesanan hasil pencocokan notifikasi; dipakai sebagai ?order= di halaman terpadu. */
+  idPesanan?: string | null
 }): { tautan: string | null; labelTautan: string | null } {
-  const { jenis, kategori, peran, tautanPesanan } = args
+  const { jenis, kategori, peran, tautanPesanan, idPesanan } = args
   const admin = peran === 'ADMIN_BIASA' || peran === 'ADMIN_UTAMA'
 
   if (admin) {
     // Peringatan email/sistem dibuka di panel khusus, bukan di halaman pesanan.
     if (jenis === 'OUTBOX_GAGAL' || jenis.startsWith('SISTEM') || kategori === 'SISTEM')
       return { tautan: '/admin/notifikasi', labelTautan: 'Buka Peringatan Notifikasi' }
-    if (jenis.startsWith('PEMBATALAN'))
-      return { tautan: '/admin/pembatalan', labelTautan: 'Tinjau Pembatalan' }
-    if (jenis.startsWith('REFUND'))
-      return { tautan: '/admin/refund', labelTautan: 'Proses Refund' }
     // Koreksi harga offline punya halaman sendiri; jangan salah arahkan ke bayar.
     if (jenis.startsWith('KOREKSI') || kategori === 'PENJUALAN')
       return { tautan: '/admin/penjualan-offline', labelTautan: 'Buka Penjualan Offline' }
-    if (jenis.startsWith('PENGINGAT_JADWAL') || jenis.startsWith('JADWAL'))
-      return { tautan: '/admin/jadwal', labelTautan: 'Proses Jadwal' }
-    if (
-      jenis.startsWith('PESANAN_DIBUAT') ||
-      jenis.startsWith('PESANAN_BARU') ||
-      jenis.startsWith('PENGINGAT_BUKTI') ||
-      jenis.startsWith('BUKTI') ||
-      jenis.startsWith('PEMBAYARAN') ||
-      jenis.startsWith('PUTUSAN') ||
-      jenis.startsWith('METODE') ||
-      jenis.startsWith('TENGGAT') ||
-      jenis.startsWith('QRIS')
+
+    const tab = tabDariJenisNotifikasi(jenis, kategori)
+    const pesananDikenal = Boolean(
+      idPesanan ||
+        (/^\/pesanan\/[^/?]+$/.test(String(tautanPesanan || '')) &&
+          !jenis.startsWith('KERANJANG'))
     )
-      return { tautan: '/admin/pembayaran', labelTautan: 'Proses Pembayaran' }
-    return { tautan: null, labelTautan: null }
+    if (pesananDikenal) {
+      const id = idPesanan || String(tautanPesanan || '').split('/').pop() || null
+      return {
+        tautan: tautanProsesPesanan(tab, id),
+        labelTautan: labelAksiNotifikasi(tab, jenis),
+      }
+    }
+    return {
+      tautan: tautanProsesPesanan(tab),
+      labelTautan: labelAksiNotifikasi(tab, jenis),
+    }
   }
 
   if (tautanPesanan)
@@ -240,7 +247,16 @@ export function kelompokkanNotifikasiMenjadiKartu(
       message: item.message,
       userId,
     })
-    const kunci = baku.groupKey
+    // Dedup mengikuti aturan penyimpanan: satu pesanan = satu kartu terbaru
+    // untuk penerima yang sama, apa pun jenis kejadian lamanya.
+    const kunciPesanan = kunciPesananNotifikasi({
+      groupKey: item.groupKey,
+      kategori: item.kategori,
+      entitasId: item.entitasId,
+      message: item.message,
+      userId,
+    })
+    const kunci = kunciPesanan ? `pesanan:${kunciPesanan}` : baku.groupKey
     const grup = peta.get(kunci) || {
       item,
       baku,
@@ -255,7 +271,7 @@ export function kelompokkanNotifikasiMenjadiKartu(
   }
 
   return [...peta.entries()]
-    .map(([kunci, grup]): KartuNotifikasi => {
+    .map(([, grup]): KartuNotifikasi => {
       const { item, baku, ids, belumDibaca, pesan: pesanGrup } = grup
       const kategori = kategoriEfektif(item)
       const jenis =
@@ -307,13 +323,14 @@ export function kelompokkanNotifikasiMenjadiKartu(
         kategori,
         peran,
         tautanPesanan: admin ? null : tautanPesanan,
+        idPesanan: tautanPesanan ? String(tautanPesanan).split('/').pop() || null : null,
       })
 
       const judul = judulKartuNotifikasi(jenis, kategori)
       const labelJenis = labelJenisKartu(judul)
 
       return {
-        kunci,
+        kunci: baku.groupKey,
         judul,
         labelJenis,
         filterJenis: filterJenisKartu(labelJenis),

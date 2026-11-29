@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   bolehUbahAkun,
   dtoAkunPengguna,
+  labelPeranKelola,
   ringkasanPeran,
   saringAkunPengguna,
 } from '@/lib/kelolaPengguna'
@@ -72,7 +73,30 @@ describe('Kelola Pengguna — DTO dan aturan peran', () => {
     expect(ringkasanPeran(daftar)).toEqual({
       CUSTOMER: 1,
       ADMIN_BIASA: 1,
-      ADMIN_UTAMA: 0,
+      total: 2,
+    })
+  })
+
+  it('menampilkan label Admin tanpa mengubah enum ADMIN_BIASA', () => {
+    expect(labelPeranKelola('ADMIN_BIASA')).toBe('Admin')
+    expect(labelPeranKelola('CUSTOMER')).toBe('Pelanggan')
+    expect(labelPeranKelola('ADMIN_UTAMA')).toBe('Admin Utama')
+  })
+
+  it('mengecualikan Admin Utama dari daftar dan ringkasan akun terkelola', () => {
+    const daftar = [
+      dtoAkunPengguna(baris, 1),
+      dtoAkunPengguna({ ...baris, id: 'akun-2', role: 'ADMIN_BIASA' }, 0),
+      dtoAkunPengguna({ ...baris, id: 'utama-1', role: 'ADMIN_UTAMA' }, 0),
+    ]
+    expect(saringAkunPengguna(daftar, '', 'SEMUA').map((a) => a.id)).toEqual([
+      'akun-1',
+      'akun-2',
+    ])
+    expect(saringAkunPengguna(daftar, '', 'ADMIN_UTAMA')).toHaveLength(2)
+    expect(ringkasanPeran(daftar)).toEqual({
+      CUSTOMER: 1,
+      ADMIN_BIASA: 1,
       total: 2,
     })
   })

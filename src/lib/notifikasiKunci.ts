@@ -146,6 +146,67 @@ export function kunciBakuNotifikasi(args: {
   }
 }
 
+const DOMAIN_PESANAN = new Set([
+  'PESANAN_DIBUAT',
+  'PESANAN_BARU',
+  'PEMBAYARAN_DIBUAT',
+  'BUKTI_DIUNGGAH',
+  'PEMBAYARAN_PUTUSAN',
+  'METODE_DIAJUKAN',
+  'TENGGAT_DIPERPANJANG',
+  'QRIS_DIUBARUI',
+  'JADWAL_BARU',
+  'JADWAL_DISETUJUI',
+  'JADWAL_DITOLAK',
+  'JADWAL_PERUBAHAN',
+  'PEMBATALAN',
+  'PEMBATALAN_OTOMATIS',
+  'REFUND_PENGAJUAN',
+  'REFUND_KEPUTUSAN',
+  'REFUND_SELESAI',
+])
+const POLA_UUID_TUNGGAL =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Kunci dedup per pesanan: semua notifikasi untuk satu penerima dan pesanan
+ * yang sama dianggap satu utas. Pendekatan ini sengaja lebih kuat daripada
+ * kunci jenis+konteks agar pesan lama tidak menumpuk di kotak masuk.
+ * Notifikasi non-pesanan (koreksi harga, sistem, outbox) tetap memakai kunci
+ * jenis+subjek melalui `kunciBakuNotifikasi`.
+ */
+export function kunciPesananNotifikasi(args: {
+  groupKey?: string | null
+  kategori?: string | null
+  entitasId?: string | null
+  message?: string | null
+  userId?: string | null
+  kanal?: string | null
+}): string | null {
+  const baku = kunciBakuNotifikasi(args)
+  const domainPesanan =
+    DOMAIN_PESANAN.has(baku.jenis) ||
+    baku.jenis.startsWith('PENGINGAT_') ||
+    baku.jenis.startsWith('PESANAN_') ||
+    baku.jenis.startsWith('REFUND_') ||
+    baku.jenis.startsWith('JADWAL_') ||
+    baku.jenis.startsWith('BUKTI_') ||
+    baku.jenis.startsWith('PEMBAYARAN_')
+  if (!domainPesanan) return null
+
+  const konteks = String(baku.konteks || '')
+  // Pesan multi-order memakai id berkas bukti di kunci grup. Nomor pesanan
+  // yang tunggal di pesan lebih representatif daripada id berkas tersebut.
+  const nomor = [...String(args.message || '').matchAll(/AKB-\d{8}-\d{6}/gi)].map(
+    (cocok) => cocok[0].toUpperCase()
+  )
+  const nomorUnik = [...new Set(nomor)]
+  if (nomorUnik.length === 1) return nomorUnik[0]
+  if (nomorUnik.length === 0 && POLA_NOMOR_PESANAN.test(konteks)) return konteks.toUpperCase()
+  if (nomorUnik.length === 0 && POLA_UUID_TUNGGAL.test(konteks)) return konteks.toLowerCase()
+  return null
+}
+
 /** Buang jejak teknis dari teks yang dibaca pengguna (legacy rows ikut dibersihkan). */
 export function bersihkanPesanNotifikasi(pesan: string | null | undefined): string {
   return String(pesan || '')

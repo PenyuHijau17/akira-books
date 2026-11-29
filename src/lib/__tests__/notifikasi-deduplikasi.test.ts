@@ -96,11 +96,13 @@ describe('Anti-bengkak notifikasi', () => {
         entitasId: idPesanan,
         client: db,
       })
-      expect(
-        (await db.notification.findUnique({ where: { id: pengingat[0].id } }))?.isRead
-      ).toBe(false)
+      const pengingatSetelahSimpan = await db.notification.findMany({
+        where: { userId: user.id, groupKey: `pengingat:PENGINGAT_JADWAL:${idPesanan}` },
+      })
+      expect(pengingatSetelahSimpan).toHaveLength(1)
+      expect(pengingatSetelahSimpan[0].isRead).toBe(false)
 
-      // Jenis kejadian berbeda pada pesanan yang sama tetap dua baris.
+      // Pesanan yang sama tetap satu baris walau jenis kejadiannya berbeda.
       await simpanNotifikasiBaku({
         userId: user.id,
         groupKey: `pengingat:PENGINGAT_BUKTI:${idPesanan}:1:${user.id}`,
@@ -109,7 +111,11 @@ describe('Anti-bengkak notifikasi', () => {
         entitasId: idPesanan,
         client: db,
       })
-      expect(await db.notification.count({ where: { userId: user.id } })).toBe(2)
+      const pesananTersisa = await db.notification.findMany({
+        where: { userId: user.id, kategori: { in: ['JADWAL', 'PEMBAYARAN'] } },
+      })
+      expect(pesananTersisa).toHaveLength(1)
+      expect(pesananTersisa[0].message).toBe('Bukti belum diperiksa.')
 
       // Dua deliveryKey berbeda tetap satu peringatan sistem.
       for (const kunci of ['uji-a', 'uji-b']) {

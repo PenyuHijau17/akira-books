@@ -104,7 +104,7 @@ describe('Kartu notifikasi — ringkas dan mudah dipindai', () => {
     expect(kartu.labelTautan).toBeNull()
   })
 
-  it('membedakan pembayaran dan jadwal pada pesanan yang sama', () => {
+  it('menggabungkan pembayaran dan jadwal pada pesanan yang sama menjadi satu kartu terbaru', () => {
     const bukti = item('bukti-1', '2026-11-28T01:30:00.000Z', {
       kategori: 'PEMBAYARAN',
       groupKey: `bukti:diunggah:${idPesanan}:penerima-1`,
@@ -117,15 +117,11 @@ describe('Kartu notifikasi — ringkas dan mudah dipindai', () => {
       pengguna,
     })
 
-    expect(kartu).toHaveLength(2)
-    expect(kartu.map((k) => k.judul)).toEqual([
-      'Verifikasi Pembayaran',
-      'Jadwal Pengambilan',
-    ])
-    expect(kartu.map((k) => k.labelTautan)).toEqual([
-      'Proses Pembayaran',
-      'Proses Jadwal',
-    ])
+    expect(kartu).toHaveLength(1)
+    expect(kartu[0].judul).toBe('Verifikasi Pembayaran')
+    expect(kartu[0].ids).toEqual(['bukti-1', 'jadwal-0'])
+    expect(kartu[0].tautan).toBe(`/admin/pesanan?tab=verifikasi-bayar&order=${idPesanan}`)
+    expect(kartu[0].labelTautan).toBe('Proses Pembayaran')
   })
 
   it('menggabungkan usul dan keputusan koreksi harga menjadi satu kartu', () => {
@@ -227,24 +223,24 @@ describe('Kartu notifikasi — judul jenis dan aksi utama', () => {
   it('memetakan aksi admin sesuai jenis notifikasi', () => {
     const dasar = { peran: 'ADMIN_BIASA' as const, tautanPesanan: null }
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'BUKTI_DIUNGGAH', kategori: 'PEMBAYARAN' })).toEqual({
-      tautan: '/admin/pembayaran',
+      tautan: '/admin/pesanan?tab=verifikasi-bayar',
       labelTautan: 'Proses Pembayaran',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'JADWAL_BARU', kategori: 'JADWAL' })).toEqual({
-      tautan: '/admin/jadwal',
+      tautan: '/admin/pesanan?tab=konfirmasi-jadwal',
       labelTautan: 'Proses Jadwal',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'PEMBATALAN', kategori: 'PESANAN' })).toEqual({
-      tautan: '/admin/pembatalan',
+      tautan: '/admin/pesanan?tab=pembatalan-refund',
       labelTautan: 'Tinjau Pembatalan',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'REFUND_KEPUTUSAN', kategori: 'PEMBAYARAN' })).toEqual({
-      tautan: '/admin/refund',
+      tautan: '/admin/pesanan?tab=pembatalan-refund',
       labelTautan: 'Proses Refund',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'PESANAN_DIBUAT', kategori: 'PESANAN' })).toEqual({
-      tautan: '/admin/pembayaran',
-      labelTautan: 'Proses Pembayaran',
+      tautan: '/admin/pesanan?tab=semua',
+      labelTautan: 'Buka Proses Pesanan',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'KOREKSI_OFFLINE', kategori: 'PENJUALAN' })).toEqual({
       tautan: '/admin/penjualan-offline',

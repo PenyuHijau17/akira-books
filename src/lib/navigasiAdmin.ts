@@ -1,6 +1,6 @@
 // src/lib/navigasiAdmin.ts
-// Konfigurasi navigasi admin yang dipakai bersama oleh Header (bar desktop &
-// FAB mobile) dan hub /admin/penjualan.
+// Konfigurasi navigasi admin yang dipakai bersama oleh FAB Header (desktop &
+// mobile) dan hub /admin/penjualan.
 //
 // GR-02: ini hanya pengelompokan tautan UI, bukan pembatas akses. Otorisasi
 //       tetap dilakukan di server pada masing-masing halaman/API.
@@ -17,27 +17,12 @@ export type TautanAdmin = {
   hanyaUtama?: boolean
 }
 
-/** Enam modul transaksi yang dikelompokkan di bawah hub Penjualan. */
+/** Modul transaksi yang dikelompokkan di bawah hub Penjualan. */
 export const MODUL_PENJUALAN: TautanAdmin[] = [
   {
-    href: '/admin/pembayaran',
-    label: 'Verifikasi Bayar',
-    deskripsi: 'Periksa bukti transfer QRIS pesanan masuk.',
-  },
-  {
-    href: '/admin/jadwal',
-    label: 'Jadwal Pengambilan',
-    deskripsi: 'Kelola antrean dan serah terima buku di booth CFD Minggu pagi.',
-  },
-  {
-    href: '/admin/pembatalan',
-    label: 'Pembatalan',
-    deskripsi: 'Tinjau pengajuan pembatalan pesanan pelanggan.',
-  },
-  {
-    href: '/admin/refund',
-    label: 'Refund',
-    deskripsi: 'Proses pengembalian dana untuk pesanan batal atau ditolak.',
+    href: '/admin/pesanan',
+    label: 'Proses Pesanan',
+    deskripsi: 'Verifikasi bayar, jadwal, pembatalan, dan refund dalam satu halaman.',
   },
   {
     href: '/admin/penjualan-offline',
@@ -52,7 +37,7 @@ export const MODUL_PENJUALAN: TautanAdmin[] = [
   },
 ]
 
-/** Tujuh item yang tampil di bar MENU ADMIN desktop. */
+/** Delapan menu utama yang tampil di panel FAB Menu Admin. */
 export const MENU_ADMIN: TautanAdmin[] = [
   {
     href: '/admin',
@@ -66,7 +51,7 @@ export const MENU_ADMIN: TautanAdmin[] = [
   },
   {
     href: '/admin/penjualan',
-    label: 'Penjualan',
+    label: 'Penjualan / Pesanan',
     deskripsi: 'Pusat seluruh operasional transaksi toko.',
   },
   {
@@ -112,16 +97,26 @@ export function daftarMenuAdmin(role: unknown): TautanAdmin[] {
   return adalahRoleAdmin(role) ? MENU_ADMIN.filter((t) => bolehBukaTautan(role, t)) : []
 }
 
-/** Enam modul penjualan yang boleh ditampilkan/dibuka sesuai peran. */
+/** Modul penjualan yang boleh ditampilkan/dibuka sesuai peran. */
 export function daftarModulPenjualan(role: unknown): TautanAdmin[] {
   return adalahRoleAdmin(role) ? MODUL_PENJUALAN.filter((t) => bolehBukaTautan(role, t)) : []
 }
+
+/** Alias lama tetap dikenali agar tautan lama tidak kehilangan penanda aktif. */
+export const RUTE_ALIAS_PENJUALAN = [
+  '/admin/pembayaran',
+  '/admin/jadwal',
+  '/admin/pembatalan',
+  '/admin/refund',
+]
 
 /** Hub Penjualan ikut menyala pada semua sub-halaman transaksi. */
 export function adalahRutePenjualan(pathname: string): boolean {
   const jalur = String(pathname ?? '').replace(/\/+$/, '') || '/'
   return (
     jalur === '/admin/penjualan' ||
+    jalur === '/admin/pesanan' ||
+    RUTE_ALIAS_PENJUALAN.includes(jalur) ||
     MODUL_PENJUALAN.some((t) => jalur === t.href || jalur.startsWith(`${t.href}/`))
   )
 }
@@ -193,19 +188,12 @@ export function badgeUntukModul(
   statusQris: StatusQrisHub
 ): BadgeModul | null {
   switch (href) {
-    case '/admin/pembayaran':
-      return ringkasan.pembayaran > 0
-        ? { teks: `${ringkasan.pembayaran} menunggu`, variant: 'warning' }
+    case '/admin/pesanan': {
+      const aktif = ringkasan.pembayaran + ringkasan.jadwal + ringkasan.pembatalanRefund
+      return aktif > 0
+        ? { teks: `${aktif} perlu diproses`, variant: 'warning' }
         : { teks: 'Antrean kosong', variant: 'success' }
-    case '/admin/jadwal':
-      return ringkasan.jadwal > 0
-        ? { teks: `${ringkasan.jadwal} pesanan`, variant: 'warning' }
-        : { teks: 'Antrean kosong', variant: 'success' }
-    case '/admin/pembatalan':
-    case '/admin/refund':
-      return ringkasan.pembatalanRefund > 0
-        ? { teks: `${ringkasan.pembatalanRefund} aktif`, variant: 'warning' }
-        : { teks: 'Tidak ada', variant: 'success' }
+    }
     case '/admin/qris':
       if (statusQris === 'terkunci') return { teks: 'Khusus Admin Utama', variant: 'neutral' }
       if (statusQris === 'aktif') return { teks: 'QRIS aktif', variant: 'success' }

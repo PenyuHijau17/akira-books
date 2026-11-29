@@ -15,14 +15,17 @@ import {
   Input,
   Select,
 } from '@/components/ui'
-import type { AkunPengguna, RingkasanPeran } from '@/lib/kelolaPengguna'
+import {
+  labelPeranKelola,
+  type AkunPengguna,
+  type RingkasanPeran,
+} from '@/lib/kelolaPengguna'
 
 type PeranTampilan = AkunPengguna['peran']
 
 const ringkasanKosong: RingkasanPeran = {
   CUSTOMER: 0,
   ADMIN_BIASA: 0,
-  ADMIN_UTAMA: 0,
   total: 0,
 }
 
@@ -32,7 +35,7 @@ const formAwal = {
   whatsapp: '',
   password: '',
   peran: 'ADMIN_BIASA',
-  otp: '',
+  adminPassword: '',
 }
 
 const pesanDari = (error: unknown, fallback: string) =>
@@ -59,12 +62,6 @@ const inisialNama = (nama: string) =>
     .slice(0, 2)
     .map((bagian) => bagian.charAt(0).toUpperCase())
     .join('') || 'A'
-
-const labelPeran: Record<PeranTampilan, string> = {
-  CUSTOMER: 'Pelanggan',
-  ADMIN_BIASA: 'Admin Biasa',
-  ADMIN_UTAMA: 'Admin Utama',
-}
 
 const varianPeran: Record<PeranTampilan, 'neutral' | 'info' | 'warning'> = {
   CUSTOMER: 'neutral',
@@ -108,24 +105,6 @@ export default function PanelPengguna() {
     muat()
   }, [muat])
 
-  async function mintaOtp() {
-    setMemproses('otp')
-    try {
-      const res = await fetch('/api/admin/pengguna', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'minta-otp' }),
-      })
-      const hasil = await res.json()
-      if (!res.ok) throw new Error(hasil?.error || 'Gagal mengirim OTP')
-      setPesan({ teks: hasil.pesan || 'OTP berhasil dikirim.', sukses: true })
-    } catch (error: unknown) {
-      setPesan({ teks: pesanDari(error, 'Gagal mengirim OTP'), sukses: false })
-    } finally {
-      setMemproses(null)
-    }
-  }
-
   async function tambahAkun() {
     if (!form.nama.trim() || !form.email.trim()) {
       setPesan({ teks: 'Nama dan email wajib diisi.', sukses: false })
@@ -135,8 +114,11 @@ export default function PanelPengguna() {
       setPesan({ teks: 'Kata sandi minimal 8 karakter.', sukses: false })
       return
     }
-    if (!/^\d{6}$/.test(form.otp)) {
-      setPesan({ teks: 'OTP 6 digit wajib diisi untuk membuat akun.', sukses: false })
+    if (!form.adminPassword) {
+      setPesan({
+        teks: 'Kata Sandi Admin Utama wajib diisi untuk membuat akun.',
+        sukses: false,
+      })
       return
     }
 
@@ -163,13 +145,16 @@ export default function PanelPengguna() {
   async function ubahPeran(akun: AkunPengguna) {
     const peranBaru = akun.peran === 'CUSTOMER' ? 'ADMIN_BIASA' : 'CUSTOMER'
     const kunci = `peran:${akun.id}`
-    if (!/^\d{6}$/.test(form.otp)) {
-      setPesan({ teks: 'OTP 6 digit wajib diisi untuk mengubah peran.', sukses: false })
+    if (!form.adminPassword) {
+      setPesan({
+        teks: 'Kata Sandi Admin Utama wajib diisi untuk mengubah peran.',
+        sukses: false,
+      })
       return
     }
     if (
       !window.confirm(
-        `Ubah peran ${akun.nama} menjadi ${labelPeran[peranBaru]}?`
+        `Ubah peran ${akun.nama} menjadi ${labelPeranKelola(peranBaru)}?`
       )
     ) {
       return
@@ -180,7 +165,7 @@ export default function PanelPengguna() {
       const res = await fetch(`/api/admin/pengguna/${akun.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: peranBaru, otp: form.otp }),
+        body: JSON.stringify({ role: peranBaru, adminPassword: form.adminPassword }),
       })
       const hasil = await res.json()
       if (!res.ok) throw new Error(hasil?.error || 'Gagal mengubah peran')
@@ -205,9 +190,9 @@ export default function PanelPengguna() {
         return
       }
     }
-    if (akun.peran === 'ADMIN_BIASA' && !/^\d{6}$/.test(form.otp)) {
+    if (!form.adminPassword) {
       setPesan({
-        teks: 'OTP 6 digit wajib diisi untuk mengubah akun Admin Biasa.',
+        teks: 'Kata Sandi Admin Utama wajib diisi untuk mengubah status akun.',
         sukses: false,
       })
       return
@@ -230,7 +215,7 @@ export default function PanelPengguna() {
         body: JSON.stringify({
           isActive: aktifBaru,
           alasan,
-          otp: akun.peran === 'ADMIN_BIASA' ? form.otp : '',
+          adminPassword: form.adminPassword,
         }),
       })
       const hasil = await res.json()
@@ -244,14 +229,80 @@ export default function PanelPengguna() {
     }
   }
 
+  // Pertahanan lapis kedua: API sudah membuang ADMIN_UTAMA, panel pun tidak merendernya.
+  const daftarTerkelola = daftar.filter((akun) => akun.peran !== 'ADMIN_UTAMA')
+  const daftarAdmin = daftarTerkelola.filter((akun) => akun.peran === 'ADMIN_BIASA')
+  const daftarPelanggan = daftarTerkelola.filter((akun) => akun.peran === 'CUSTOMER')
+
+  function barisAkun(akun: AkunPengguna, tampilkanPesanan: boolean) {
+    return (
+      <tr key={akun.id} className="border-b border-[#EFE7DC] last:border-0">
+        <td className="py-3 pr-3">
+          <div className="flex items-center gap-3">
+            {akun.avatarUrl ? (
+              <img
+                src={akun.avatarUrl}
+                alt={`Foto profil ${akun.nama}`}
+                className="h-9 w-9 shrink-0 rounded-full border border-[#D9C9BA] object-cover"
+              />
+            ) : (
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#D9C9BA] bg-[#F3ECE1] text-xs font-bold text-[#6B4F43]">
+                {inisialNama(akun.nama)}
+              </span>
+            )}
+            <div>
+              <p className="font-semibold">{akun.nama}</p>
+              <p className="text-xs text-[#6B4F43]">{akun.email}</p>
+            </div>
+          </div>
+        </td>
+        <td className="py-3 pr-3">{akun.whatsapp || '—'}</td>
+        <td className="py-3 pr-3">
+          <Badge variant={varianPeran[akun.peran]}>{labelPeranKelola(akun.peran)}</Badge>
+        </td>
+        <td className="py-3 pr-3">
+          <Badge variant={akun.isActive ? 'success' : 'danger'}>
+            {akun.isActive ? 'Aktif' : 'Nonaktif'}
+          </Badge>
+        </td>
+        {tampilkanPesanan && <td className="py-3 pr-3">{akun.jumlahPesanan}</td>}
+        <td className="py-3 pr-3">{formatTanggal(akun.tanggalDaftar)}</td>
+        <td className="py-3">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              className="px-3 py-1 text-xs"
+              onClick={() => ubahPeran(akun)}
+              isLoading={memproses === `peran:${akun.id}`}
+              loadingText="Menyimpan..."
+              disabled={memproses !== null}
+            >
+              Ubah Peran
+            </Button>
+            <Button
+              variant={akun.isActive ? 'danger' : 'primary'}
+              className="px-3 py-1 text-xs"
+              onClick={() => ubahStatus(akun)}
+              isLoading={memproses === `status:${akun.id}`}
+              loadingText="Menyimpan..."
+              disabled={memproses !== null}
+            >
+              {akun.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+            </Button>
+          </div>
+        </td>
+      </tr>
+    )
+  }
+
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 text-[#4A2C2A]">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-serif text-2xl font-bold">Kelola Pengguna</h1>
           <p className="mt-1 text-sm text-[#6B4F43]">
-            Lihat seluruh akun toko, atur peran, dan kelola status keaktifan. Hanya Admin Utama
-            yang dapat membuka halaman ini.
+            Kelola akun staf dan pelanggan toko, atur peran, dan status keaktifan. Akun Admin Utama
+            tidak ditampilkan di sini dan hanya Admin Utama yang dapat membuka halaman ini.
           </p>
         </div>
         <Button variant="secondary" onClick={muat} disabled={memuat || memproses !== null}>
@@ -265,11 +316,17 @@ export default function PanelPengguna() {
         </div>
       )}
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardContent>
             <p className="text-2xl font-bold">{ringkasan.total}</p>
-            <p className="text-xs text-[#6B4F43]">Total akun terdaftar</p>
+            <p className="text-xs text-[#6B4F43]">Total Akun Terkelola</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <p className="text-2xl font-bold">{ringkasan.ADMIN_BIASA}</p>
+            <p className="text-xs text-[#6B4F43]">Admin</p>
           </CardContent>
         </Card>
         <Card>
@@ -278,24 +335,33 @@ export default function PanelPengguna() {
             <p className="text-xs text-[#6B4F43]">Pelanggan</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent>
-            <p className="text-2xl font-bold">{ringkasan.ADMIN_BIASA}</p>
-            <p className="text-xs text-[#6B4F43]">Admin Biasa</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <p className="text-2xl font-bold">{ringkasan.ADMIN_UTAMA}</p>
-            <p className="text-xs text-[#6B4F43]">Admin Utama</p>
-          </CardContent>
-        </Card>
       </div>
 
       <Card style={{ marginTop: '1.5rem' }}>
         <CardHeader>
+          <h2 className="font-serif text-lg font-semibold">Verifikasi Tindakan Sensitif</h2>
+        </CardHeader>
+        <CardContent>
+          <div className="max-w-md">
+            <Input
+              label="Kata Sandi Admin Utama"
+              type="password"
+              value={form.adminPassword}
+              onChange={(event) =>
+                setForm((nilai) => ({ ...nilai, adminPassword: event.target.value }))
+              }
+              helperText="Wajib untuk membuat akun, mengubah peran, dan mengubah status akun."
+              placeholder="Masukkan kata sandi Admin Utama"
+              autoComplete="current-password"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card style={{ marginTop: '1rem' }}>
+        <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-serif text-lg font-semibold">Daftar Akun</h2>
+            <h2 className="font-serif text-lg font-semibold">Pencarian dan Filter</h2>
             <Button
               variant={bukaFormTambah ? 'secondary' : 'primary'}
               onClick={() => setBukaFormTambah((nilai) => !nilai)}
@@ -318,10 +384,9 @@ export default function PanelPengguna() {
               value={peran}
               onChange={(event) => setPeran(event.target.value)}
               options={[
-                { value: 'SEMUA', label: 'Semua Peran' },
+                { value: 'SEMUA', label: 'Semua' },
+                { value: 'ADMIN_BIASA', label: 'Admin' },
                 { value: 'CUSTOMER', label: 'Pelanggan' },
-                { value: 'ADMIN_BIASA', label: 'Admin Biasa' },
-                { value: 'ADMIN_UTAMA', label: 'Admin Utama' },
               ]}
             />
           </div>
@@ -361,7 +426,7 @@ export default function PanelPengguna() {
                 value={form.peran}
                 onChange={(event) => setForm((nilai) => ({ ...nilai, peran: event.target.value }))}
                 options={[
-                  { value: 'ADMIN_BIASA', label: 'Admin Biasa' },
+                  { value: 'ADMIN_BIASA', label: 'Admin' },
                   { value: 'CUSTOMER', label: 'Pelanggan' },
                 ]}
               />
@@ -374,12 +439,6 @@ export default function PanelPengguna() {
                 }
                 helperText="Minimal 8 karakter."
                 placeholder="••••••••"
-              />
-              <Input
-                label="OTP 6 digit"
-                value={form.otp}
-                onChange={(event) => setForm((nilai) => ({ ...nilai, otp: event.target.value }))}
-                placeholder="123456"
               />
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -401,132 +460,76 @@ export default function PanelPengguna() {
         </Card>
       )}
 
-      <Card style={{ marginTop: '1rem' }}>
-        <CardHeader>
-          <h2 className="font-serif text-lg font-semibold">Verifikasi Tindakan Sensitif</h2>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-xs text-[#6B4F43]">
-            OTP wajib untuk membuat akun, mengubah peran, dan mengelola akun Admin Biasa. OTP dikirim
-            ke terminal server dan berlaku 5 menit.
-          </p>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-full max-w-xs">
-              <Input
-                label="Kode OTP"
-                value={form.otp}
-                onChange={(event) => setForm((nilai) => ({ ...nilai, otp: event.target.value }))}
-                placeholder="123456"
-              />
-            </div>
-            <Button variant="secondary" onClick={mintaOtp} isLoading={memproses === 'otp'} disabled={memproses !== null}>
-              Minta OTP
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      {peran !== 'CUSTOMER' && (
+        <Card style={{ marginTop: '1.5rem' }}>
+          <CardHeader>
+            <h2 className="font-serif text-lg font-semibold">
+              Daftar Admin ({daftarAdmin.length})
+            </h2>
+          </CardHeader>
+          <CardContent>
+            {memuat ? (
+              <p className="text-sm text-[#6B4F43]">Memuat daftar admin…</p>
+            ) : daftarAdmin.length === 0 ? (
+              <p className="text-sm text-[#6B4F43]">
+                Tidak ada akun Admin yang cocok dengan pencarian atau filter ini.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[46rem] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#D9C9BA] text-xs uppercase tracking-wide text-[#6B4F43]">
+                      <th className="py-2 pr-3">Pengguna</th>
+                      <th className="py-2 pr-3">No. HP</th>
+                      <th className="py-2 pr-3">Peran</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3">Tanggal Daftar</th>
+                      <th className="py-2">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>{daftarAdmin.map((akun) => barisAkun(akun, false))}</tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-      <Card style={{ marginTop: '1.5rem' }}>
-        <CardHeader>
-          <h2 className="font-serif text-lg font-semibold">
-            Daftar Pengguna ({daftar.length})
-          </h2>
-        </CardHeader>
-        <CardContent>
-          {memuat ? (
-            <p className="text-sm text-[#6B4F43]">Memuat daftar akun…</p>
-          ) : daftar.length === 0 ? (
-            <p className="text-sm text-[#6B4F43]">
-              Tidak ada akun yang cocok dengan pencarian atau filter ini.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[#D9C9BA] text-xs uppercase tracking-wide text-[#6B4F43]">
-                    <th className="py-2 pr-3">Pengguna</th>
-                    <th className="py-2 pr-3">No. HP</th>
-                    <th className="py-2 pr-3">Peran</th>
-                    <th className="py-2 pr-3">Status</th>
-                    <th className="py-2 pr-3">Pesanan</th>
-                    <th className="py-2 pr-3">Tanggal Daftar</th>
-                    <th className="py-2">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {daftar.map((akun) => {
-                    const diriSendiri = akun.peran === 'ADMIN_UTAMA'
-                    return (
-                      <tr key={akun.id} className="border-b border-[#EFE7DC] last:border-0">
-                        <td className="py-3 pr-3">
-                          <div className="flex items-center gap-3">
-                            {akun.avatarUrl ? (
-                              <img
-                                src={akun.avatarUrl}
-                                alt={`Foto profil ${akun.nama}`}
-                                className="h-9 w-9 shrink-0 rounded-full border border-[#D9C9BA] object-cover"
-                              />
-                            ) : (
-                              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#D9C9BA] bg-[#F3ECE1] text-xs font-bold text-[#6B4F43]">
-                                {inisialNama(akun.nama)}
-                              </span>
-                            )}
-                            <div>
-                              <p className="font-semibold">{akun.nama}</p>
-                              <p className="text-xs text-[#6B4F43]">{akun.email}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 pr-3">{akun.whatsapp || '—'}</td>
-                        <td className="py-3 pr-3">
-                          <Badge variant={varianPeran[akun.peran]}>
-                            {labelPeran[akun.peran]}
-                          </Badge>
-                        </td>
-                        <td className="py-3 pr-3">
-                          <Badge variant={akun.isActive ? 'success' : 'danger'}>
-                            {akun.isActive ? 'Aktif' : 'Nonaktif'}
-                          </Badge>
-                        </td>
-                        <td className="py-3 pr-3">{akun.jumlahPesanan}</td>
-                        <td className="py-3 pr-3">{formatTanggal(akun.tanggalDaftar)}</td>
-                        <td className="py-3">
-                          {diriSendiri ? (
-                            <span className="text-xs text-[#6B4F43]">Akun Anda</span>
-                          ) : (
-                            <div className="flex flex-wrap gap-2">
-                              <Button
-                                variant="secondary"
-                                className="px-3 py-1 text-xs"
-                                onClick={() => ubahPeran(akun)}
-                                isLoading={memproses === `peran:${akun.id}`}
-                                loadingText="Menyimpan..."
-                                disabled={memproses !== null}
-                              >
-                                Ubah Peran
-                              </Button>
-                              <Button
-                                variant={akun.isActive ? 'danger' : 'primary'}
-                                className="px-3 py-1 text-xs"
-                                onClick={() => ubahStatus(akun)}
-                                isLoading={memproses === `status:${akun.id}`}
-                                loadingText="Menyimpan..."
-                                disabled={memproses !== null}
-                              >
-                                {akun.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-                              </Button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {peran !== 'ADMIN_BIASA' && (
+        <Card style={{ marginTop: '1.5rem' }}>
+          <CardHeader>
+            <h2 className="font-serif text-lg font-semibold">
+              Daftar Pelanggan ({daftarPelanggan.length})
+            </h2>
+          </CardHeader>
+          <CardContent>
+            {memuat ? (
+              <p className="text-sm text-[#6B4F43]">Memuat daftar pelanggan…</p>
+            ) : daftarPelanggan.length === 0 ? (
+              <p className="text-sm text-[#6B4F43]">
+                Tidak ada akun Pelanggan yang cocok dengan pencarian atau filter ini.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#D9C9BA] text-xs uppercase tracking-wide text-[#6B4F43]">
+                      <th className="py-2 pr-3">Pengguna</th>
+                      <th className="py-2 pr-3">No. HP</th>
+                      <th className="py-2 pr-3">Peran</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3">Pesanan</th>
+                      <th className="py-2 pr-3">Tanggal Daftar</th>
+                      <th className="py-2">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>{daftarPelanggan.map((akun) => barisAkun(akun, true))}</tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </main>
   )
 }

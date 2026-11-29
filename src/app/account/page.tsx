@@ -23,8 +23,8 @@ type Peran = 'CUSTOMER' | 'ADMIN_BIASA' | 'ADMIN_UTAMA' | string
 
 function infoPeran(peran: Peran): { label: string; variant: 'neutral' | 'info' | 'success' } {
   if (peran === 'ADMIN_UTAMA') return { label: 'Admin Utama', variant: 'success' }
-  if (peran === 'ADMIN_BIASA') return { label: 'Admin Biasa', variant: 'info' }
-  if (peran === 'CUSTOMER') return { label: 'Customer', variant: 'neutral' }
+  if (peran === 'ADMIN_BIASA') return { label: 'Admin', variant: 'info' }
+  if (peran === 'CUSTOMER') return { label: 'Pelanggan', variant: 'neutral' }
   return { label: 'Pengunjung', variant: 'neutral' }
 }
 

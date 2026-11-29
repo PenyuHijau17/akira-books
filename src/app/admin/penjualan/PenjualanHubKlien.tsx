@@ -1,7 +1,7 @@
 'use client'
 
 // src/app/admin/penjualan/PenjualanHubKlien.tsx
-// Hub Penjualan: enam kartu modul operasional dengan badge antrean/status.
+// Hub Penjualan: kartu modul operasional dengan badge antrean/status.
 // 100% Bahasa Indonesia, komponen @/components/ui, tema krem & cokelat.
 // GR-03: badge diambil lewat daftar putih ringkasBadgeDashboard; tidak ada
 // costPrice/laba yang diambil atau dirender untuk Admin Biasa.
@@ -88,7 +88,7 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
             ← Dashboard
           </a>
           <Badge variant="neutral">
-            {role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin Biasa'}
+            {role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin'}
           </Badge>
         </div>
       </div>

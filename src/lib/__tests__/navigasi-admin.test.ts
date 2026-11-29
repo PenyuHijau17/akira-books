@@ -12,13 +12,13 @@ import {
 } from '@/lib/navigasiAdmin'
 
 describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
-  it('menyediakan delapan menu utama dan enam modul penjualan', () => {
+  it('menyediakan delapan menu utama dan tiga modul penjualan', () => {
     expect(MENU_ADMIN).toHaveLength(8)
-    expect(MODUL_PENJUALAN).toHaveLength(6)
+    expect(MODUL_PENJUALAN).toHaveLength(3)
     expect(MENU_ADMIN.map((m) => m.label)).toEqual([
       'Dashboard Admin',
       'Kelola Buku',
-      'Penjualan',
+      'Penjualan / Pesanan',
       'Banner Promo',
       'Laporan Keuangan',
       'Peringatan Notifikasi',
@@ -48,6 +48,7 @@ describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
   it('menyorot Penjualan pada hub dan seluruh sub-halamannya', () => {
     for (const jalur of [
       '/admin/penjualan',
+      '/admin/pesanan',
       '/admin/pembayaran',
       '/admin/jadwal',
       '/admin/pembatalan',
@@ -93,13 +94,16 @@ describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
     const kosong = { pembayaran: 0, jadwal: 0, pembatalanRefund: 0 }
     const penuh = { pembayaran: 4, jadwal: 2, pembatalanRefund: 1 }
 
-    expect(badgeUntukModul('/admin/pembayaran', penuh, null)).toEqual({
-      teks: '4 menunggu',
+    expect(badgeUntukModul('/admin/pesanan', penuh, null)).toEqual({
+      teks: '7 perlu diproses',
       variant: 'warning',
     })
-    expect(badgeUntukModul('/admin/jadwal', kosong, null)?.teks).toBe('Antrean kosong')
-    expect(badgeUntukModul('/admin/refund', penuh, null)?.teks).toBe('1 aktif')
+    expect(badgeUntukModul('/admin/pesanan', kosong, null)).toEqual({
+      teks: 'Antrean kosong',
+      variant: 'success',
+    })
     expect(badgeUntukModul('/admin/penjualan-offline', penuh, null)).toBeNull()
+    expect(badgeUntukModul('/admin/pembayaran', penuh, null)).toBeNull()
 
     expect(statusQrisDariRespons({ aktif: { id: 'qris-1' } })).toBe('aktif')
     expect(statusQrisDariRespons({ aktif: null })).toBe('kosong')

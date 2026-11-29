@@ -1,6 +1,6 @@
 // src/app/api/admin/pengguna/[id]/route.ts
 // Ubah peran / status akun — hanya ADMIN_UTAMA (GR-02, GR-04, BR-005).
-// Tindakan pada akun admin memakai OTP sekali pakai (FR-ACC-004/007); audit tetap append-only (GR-06).
+// Setiap perubahan diverifikasi dengan Kata Sandi Admin Utama; audit tetap append-only (GR-06).
 
 import type { Prisma } from '@/generated/prisma/client'
 import { NextResponse } from 'next/server'
@@ -12,7 +12,7 @@ import {
   bolehUbahAkun,
   dtoAkunPengguna,
 } from '@/lib/kelolaPengguna'
-import { konsumsiOtpAdmin } from '@/lib/otpAdmin'
+import { verifikasiPasswordAdminUtama } from '@/lib/verifikasiPasswordAdmin'
 
 function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
@@ -50,7 +50,7 @@ export async function PATCH(
     let peranBaru: 'CUSTOMER' | 'ADMIN_BIASA' | null = null
     if (adaPeran) {
       if (!adalahPeranYangBolehDiubah(body.role)) {
-        return gagal('Peran hanya boleh Pelanggan atau Admin Biasa', 400)
+        return gagal('Peran hanya boleh Pelanggan atau Admin', 400)
       }
       peranBaru = body.role
       if (peranBaru === target.role) return gagal('Peran tidak berubah', 400)
@@ -67,20 +67,13 @@ export async function PATCH(
       }
     }
 
-    // OTP wajib untuk pengelolaan akun admin (buat/ubah peran/nonaktifkan).
-    const butuhOtp = adaPeran || target.role === 'ADMIN_BIASA'
-    const otp = String(body?.otp ?? '')
-    if (butuhOtp && !/^\d{6}$/.test(otp)) {
-      return gagal('OTP 6 digit wajib diisi untuk perubahan akun admin', 400)
-    }
+    // Setiap tindakan sensitif (ubah peran atau status) wajib Kata Sandi Admin Utama.
+    const adminPassword = body?.adminPassword
+    if (!adminPassword) return gagal('Kata Sandi Admin Utama wajib diisi', 400)
+    const sah = await verifikasiPasswordAdminUtama(user.id, adminPassword)
+    if (!sah) return gagal('Kata Sandi Admin Utama tidak valid', 401)
 
-    let otpSah = !butuhOtp
     const diperbarui = await db.$transaction(async (tx) => {
-      if (butuhOtp) {
-        otpSah = await konsumsiOtpAdmin(user.id, otp, tx)
-        if (!otpSah) return null
-      }
-
       const data: Prisma.UserUpdateInput = {}
       if (peranBaru) data.role = peranBaru
       if (aktifBaru !== null) {
@@ -117,7 +110,6 @@ export async function PATCH(
       return hasil
     })
 
-    if (!otpSah) return gagal('OTP tidak valid atau sudah kedaluarsa', 401)
     if (!diperbarui) return gagal('Gagal mengubah akun', 500)
 
     return NextResponse.json({
