@@ -1,21 +1,98 @@
 @import "tailwindcss";
 
 /* ============================================================
-   Akira Books — tema "kertas klasik".
-   CATATAN PENTING: semua aturan kustom berada di dalam @layer.
-   CSS di luar layer selalu mengalahkan @layer utilities di Tailwind
-   v4, sehingga aturan lama yang tidak dilayerkan membuat warna
-   tautan, border, dan bayangan dari utilitas Tailwind tertimpa.
+   Akira Books — sistem tema semantik (gelap hangat & cerah klasik).
+   Seluruh warna komponen mengacu ke CSS variable semantik di bawah.
+   Mode default: gelap hangat (data-theme="dark").
+   CATATAN PENTING: aturan kustom berada di dalam @layer agar
+   utilitas Tailwind tetap bisa menang saat diperlukan.
    ============================================================ */
 
-:root {
-  --warna-latar: #FAF6F0;        /* krem hangat */
-  --warna-kartu: #F3ECE1;        /* krem lembut untuk kartu sorotan */
-  --warna-navigasi: #3E2723;     /* cokelat tua */
-  --warna-aksen: #8D5B4C;        /* terakota / emas tua */
-  --warna-teks-utama: #3E2723;
-  --warna-teks-second: #6B4F43;
-  --warna-border: #E6DCD0;       /* border lembut, bukan hitam */
+:root,
+[data-theme="dark"] {
+  --bg-page: #181412;
+  --bg-surface: #221C19;
+  --bg-surface-muted: #2A221E;
+  --bg-elevated: #332924;
+  --bg-elevated-hover: #3A2E28;
+  --border-subtle: #382E29;
+  --border-strong: #6B4A33;
+  --text-primary: #F2EAE0;
+  --text-secondary: #B8AA9B;
+  --text-muted: #9C8F82;
+  --text-inverse: #181412;
+  --text-on-overlay: #F2EAE0;
+  --accent-primary: #C88A55;
+  --accent-primary-hover: #D89A64;
+  --accent-primary-active: #B87C4C;
+  --accent-soft: #E3B07E;
+  --accent-text: #181412;
+  --status-success-bg: #203326;
+  --status-success-text: #86EFAC;
+  --status-success-border: #2E5A3C;
+  --status-warning-bg: #33291B;
+  --status-warning-text: #EBCB8B;
+  --status-warning-border: #5A4630;
+  --status-danger-bg: #382020;
+  --status-danger-bg-hover: #43241F;
+  --status-danger-bg-active: #4A2824;
+  --status-danger-text: #FCA5A5;
+  --status-danger-border: #5A2E2E;
+  --status-info-bg: #1E2A33;
+  --status-info-text: #A8C7DB;
+  --status-info-border: #33475A;
+  --overlay: rgba(0, 0, 0, 0.65);
+  --overlay-strong: #0F0C0B;
+  --shadow-soft: 0 1px 14px -10px rgba(0, 0, 0, 0.9);
+  --shadow-nav: 0 2px 12px -8px rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 8px 20px -12px rgba(12, 9, 8, 0.75);
+  --shadow-floating: 0 12px 32px -12px rgba(0, 0, 0, 0.75);
+  --shadow-strong: 0 24px 60px -24px rgba(0, 0, 0, 0.9);
+  --ring: rgba(200, 138, 85, 0.25);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-page: #FAF5EE;
+  --bg-surface: #FFFDF9;
+  --bg-surface-muted: #F3ECE1;
+  --bg-elevated: #EFE3CF;
+  --bg-elevated-hover: #E7D8C1;
+  --border-subtle: #D9C9BA;
+  --border-strong: #B08D6D;
+  --text-primary: #3E2723;
+  --text-secondary: #5D4037;
+  --text-muted: #7A685D;
+  --text-inverse: #FFFDF9;
+  --text-on-overlay: #FFFDF9;
+  --accent-primary: #4D372D;
+  --accent-primary-hover: #5E4337;
+  --accent-primary-active: #3E2723;
+  --accent-soft: #8D5B4C;
+  --accent-text: #FFFDF9;
+  --status-success-bg: #E4F0E2;
+  --status-success-text: #2F5A35;
+  --status-success-border: #BFD9BB;
+  --status-warning-bg: #F7E9D2;
+  --status-warning-text: #6B4216;
+  --status-warning-border: #E8CFA5;
+  --status-danger-bg: #F9E3DB;
+  --status-danger-bg-hover: #F2CFC2;
+  --status-danger-bg-active: #EBBFB0;
+  --status-danger-text: #7B2D26;
+  --status-danger-border: #EAC3B4;
+  --status-info-bg: #E7EEF2;
+  --status-info-text: #2E4A5A;
+  --status-info-border: #C2D3DD;
+  --overlay: rgba(62, 39, 35, 0.35);
+  --overlay-strong: #3E2723;
+  --shadow-soft: 0 1px 14px -10px rgba(62, 39, 35, 0.25);
+  --shadow-nav: 0 2px 12px -8px rgba(62, 39, 35, 0.18);
+  --shadow-card: 0 8px 20px -12px rgba(62, 39, 35, 0.22);
+  --shadow-floating: 0 12px 32px -12px rgba(62, 39, 35, 0.28);
+  --shadow-strong: 0 24px 60px -24px rgba(62, 39, 35, 0.35);
+  --ring: rgba(77, 55, 45, 0.18);
+  color-scheme: light;
 }
 
 @layer base {
@@ -26,33 +103,28 @@
   body {
     font-family: 'Nunito', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     line-height: 1.6;
-    background-color: var(--warna-latar);
-    color: var(--warna-teks-utama);
-    caret-color: var(--warna-teks-utama);
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    caret-color: var(--accent-primary);
   }
-
-  /*
-   * Warna tautan sengaja TIDAK diatur di sini.
-   * Di Tailwind v4, selector `a` tanpa layer mengalahkan utilitas
-   * `text-[#FAF6F0]` pada navigasi/footer. Warna ditentukan per
-   * komponen memakai utilitas Tailwind.
-   */
 
   a:focus-visible,
   button:focus-visible {
-    outline: 2px solid var(--warna-aksen);
+    outline: 2px solid var(--accent-primary);
     outline-offset: 2px;
   }
 
-  /*
-   * Tailwind v4 memakai currentColor sebagai warna border bawaan.
-   * Pengaman ini memastikan `border` tanpa warna eksplisit tetap
-   * tampil lembut, tidak berubah menjadi garis hitam.
-   * Utilitas `border-[#...]` tetap menang karena berada di layer utilities.
-   */
   *,
   *::before,
   *::after {
-    border-color: var(--warna-border);
+    border-color: var(--border-subtle);
+  }
+
+  input,
+  textarea,
+  select,
+  option,
+  button {
+    color-scheme: inherit;
   }
 }

@@ -12,9 +12,6 @@ import {
   bolehUsulAdmin,
   penilaianNoShow,
   ringkasanUsulan,
-  statusPesananSetelahJadwalDisetujui,
-  statusSetelahSetujuAdmin,
-  statusSetelahTolakAdmin,
   validasiAlasan,
   validasiPenggabungan,
   validasiPerpanjangTahan,
@@ -22,6 +19,8 @@ import {
   validasiStokPenyerahan,
   validasiTanggalPengambilan,
 } from '@/lib/jadwal'
+import { jalankanKeputusanJadwalUtama } from '@/lib/keputusanUtamaServer'
+import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import {
   ambilUsulanTertunda,
   anggotaGrupJadwal,
@@ -138,7 +137,10 @@ export async function POST(
 
     const aksi = String(body.action || '').toUpperCase()
     const alasan = String(body.alasan || '').trim()
-    const actor = { id: user.id, role: user.role }
+    const actor = {
+      id: user.id,
+      role: user.role as 'ADMIN_BIASA' | 'ADMIN_UTAMA',
+    }
     const sekarang = new Date()
 
     const hasil = await prisma().$transaction(
@@ -216,139 +218,22 @@ export async function POST(
         if (!order) throw new Error('Pesanan tidak ditemukan')
         const usulan = await ambilUsulanTertunda(tx, orderId)
 
-        if (aksi === 'SETUJU_TANGGAL' || aksi === 'SETUJU_PERUBAHAN') {
-          const statusBaru = statusSetelahSetujuAdmin(order.pickupStatus)
-          if (!statusBaru) throw new Error('Tidak ada pengajuan jadwal yang menunggu keputusan')
-          let tanggalAktif = order.pickupSundayDate
-          if (order.pickupStatus === 'PERUBAHAN_MENUNGGU_PERSETUJUAN') {
-            if (!usulan || usulan.jenis !== 'PENGAJUAN_CUSTOMER') {
-              throw new Error('Usulan customer tidak ditemukan')
-            }
-            tanggalAktif = usulan.tanggalBaru
-            await tx.jadwalPerubahan.update({
-              where: { id: usulan.id },
-              data: {
-                status: 'DISETUJUI',
-                diputuskanOleh: actor.id,
-                diputuskanPeran: actor.role,
-                alasanKeputusan: alasan || null,
-                diputuskanPada: sekarang,
-              },
-            })
-          }
-          const cek = validasiTanggalPengambilan(tanggalAktif.toISOString(), sekarang)
-          if (!cek.valid || !cek.tanggal) throw new Error(cek.alasan || 'Tanggal tidak sah')
-
-          const statusOrder = statusPesananSetelahJadwalDisetujui({
-            orderStatus: order.orderStatus,
-            paymentProofStatus: order.paymentProofStatus,
-            paymentReviewStatus: order.paymentReviewStatus,
-          })
-          await tx.order.update({
-            where: { id: orderId },
-            data: {
-              pickupStatus: statusBaru,
-              pickupSundayDate: cek.tanggal,
-              noShowHoldDeadline: null,
-              noShowReason: null,
-              ...(statusOrder ? { orderStatus: statusOrder } : {}),
-            },
-          })
-          if (
-            statusOrder &&
-            statusOrder !== order.orderStatus
-          ) {
-            await catatRiwayatStatus({
-              orderId,
-              domain: 'ORDER',
-              oldStatus: order.orderStatus,
-              newStatus: statusOrder,
-              reason: 'OD-01: pembayaran final lebih dulu; jadwal kini disetujui',
-              actorId: actor.id,
-              actorRole: actor.role,
-              client: tx,
-            })
-          }
-          await catatRiwayatStatus({
-            orderId,
-            domain: 'PICKUP',
-            oldStatus: order.pickupStatus,
-            newStatus: statusBaru,
-            reason: `Admin menyetujui jadwal ${cek.tanggal.toISOString()}`,
-            actorId: actor.id,
-            actorRole: actor.role,
-            client: tx,
-          })
-          await selesaikanPengingatJadwal(tx, orderId)
-          await catatAudit({
-            actorId: actor.id,
-            actorRole: actor.role,
-            action: 'SETUJU_JADWAL',
-            targetEntity: 'Order',
-            targetId: orderId,
-            oldValue: { pickupStatus: order.pickupStatus, pickupSundayDate: order.pickupSundayDate },
-            newValue: { pickupStatus: statusBaru, pickupSundayDate: cek.tanggal },
-            reason: alasan || 'Persetujuan jadwal oleh admin',
-            client: tx,
-          })
-          await notifikasiJadwal(
+        if (
+          aksi === 'SETUJU_TANGGAL' ||
+          aksi === 'SETUJU_PERUBAHAN' ||
+          aksi === 'TOLAK_TANGGAL' ||
+          aksi === 'TOLAK_PERUBAHAN'
+        ) {
+          ringkasan = await jalankanKeputusanJadwalUtama({
             tx,
-            order.customerId,
-            `jadwal:disetujui:${orderId}:${sekarang.getTime()}`,
-            `Jadwal pesanan ${order.orderNumber} disetujui untuk ${cek.tanggal.toISOString()}.`
-          )
-          ringkasan = {
-            pickupStatus: statusBaru,
-            pickupSundayDate: cek.tanggal,
-            orderStatus: statusOrder || order.orderStatus,
-          }
-        } else if (aksi === 'TOLAK_TANGGAL' || aksi === 'TOLAK_PERUBAHAN') {
-          const cekAlasan = validasiAlasan(alasan)
-          if (!cekAlasan.valid) throw new Error(cekAlasan.alasan || 'Alasan penolakan wajib diisi')
-          const statusBaru = statusSetelahTolakAdmin(order.pickupStatus)
-          if (!statusBaru) throw new Error('Tidak ada pengajuan jadwal yang menunggu keputusan')
-          if (usulan && usulan.status === 'MENUNGGU_PERSETUJUAN') {
-            await tx.jadwalPerubahan.update({
-              where: { id: usulan.id },
-              data: {
-                status: 'DITOLAK',
-                diputuskanOleh: actor.id,
-                diputuskanPeran: actor.role,
-                alasanKeputusan: alasan,
-                diputuskanPada: sekarang,
-              },
-            })
-          }
-          await tx.order.update({ where: { id: orderId }, data: { pickupStatus: statusBaru } })
-          await catatRiwayatStatus({
             orderId,
-            domain: 'PICKUP',
-            oldStatus: order.pickupStatus,
-            newStatus: statusBaru,
-            reason: `Admin menolak jadwal: ${alasan}`,
-            actorId: actor.id,
-            actorRole: actor.role,
-            client: tx,
+            order,
+            usulan,
+            actor,
+            aksi,
+            alasan,
+            sekarang,
           })
-          await selesaikanPengingatJadwal(tx, orderId)
-          await catatAudit({
-            actorId: actor.id,
-            actorRole: actor.role,
-            action: 'TOLAK_JADWAL',
-            targetEntity: 'Order',
-            targetId: orderId,
-            oldValue: { pickupStatus: order.pickupStatus, pickupSundayDate: order.pickupSundayDate },
-            newValue: { pickupStatus: statusBaru },
-            reason: alasan,
-            client: tx,
-          })
-          await notifikasiJadwal(
-            tx,
-            order.customerId,
-            `jadwal:ditolak:${orderId}:${sekarang.getTime()}`,
-            `Jadwal pesanan ${order.orderNumber} ditolak. Alasan: ${alasan}. Silakan pilih tanggal baru.`
-          )
-          ringkasan = { pickupStatus: statusBaru }
         } else if (aksi === 'USUL_UBAH') {
           const cekHak = bolehUsulAdmin({ orderStatus: order.orderStatus, pickupStatus: order.pickupStatus })
           if (!cekHak.valid) throw new Error(cekHak.alasan || 'Usulan ditolak')
@@ -550,7 +435,10 @@ export async function POST(
 
           // Kunci semua baris buku dengan urutan konsisten, lalu validasi seluruh stok
           // sebelum penurunan pertama. Transaksi menjamin all-or-nothing (BR-001).
-          const petaStok: Record<string, { stockTotal: number; stockReserved: number }> = {}
+          const petaStok: Record<
+            string,
+            { stockTotal: number; stockReserved: number; status: string }
+          > = {}
           const petaJudul: Record<string, string> = {}
           const daftarBookId: string[] = [
             ...new Set<string>(items.map((item: any) => String(item.bookId))),
@@ -562,7 +450,11 @@ export async function POST(
             if (terkunciBuku.length === 0) throw new Error(`Buku tidak ditemukan: ${bookId}`)
             const buku = await tx.book.findUnique({ where: { id: bookId } })
             if (!buku) throw new Error(`Buku tidak ditemukan: ${bookId}`)
-            petaStok[bookId] = { stockTotal: buku.stockTotal, stockReserved: buku.stockReserved }
+            petaStok[bookId] = {
+              stockTotal: buku.stockTotal,
+              stockReserved: buku.stockReserved,
+              status: buku.status,
+            }
             petaJudul[bookId] = buku.title
           }
           const cekStok = validasiStokPenyerahan(
@@ -573,11 +465,15 @@ export async function POST(
           if (!cekStok.valid) throw new Error(cekStok.alasan || 'Stok tidak mencukupi')
 
           for (const item of items) {
+            const bukuTerkunci = petaStok[item.bookId]
+            const stokSesudah = Math.max(0, Number(bukuTerkunci.stockTotal) - Number(item.quantity))
+            bukuTerkunci.stockTotal = stokSesudah
             await tx.book.update({
               where: { id: item.bookId },
               data: {
                 stockTotal: { decrement: item.quantity },
                 stockReserved: { decrement: item.quantity },
+                status: statusBukuOtomatis(bukuTerkunci.status, stokSesudah),
               },
             })
             await tx.stockMovement.create({

@@ -7,6 +7,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { statusPanelFormBuku } from '@/lib/admin-buku-form'
+import {
+  KOLOM_TABEL_BUKU_ADMIN,
+  TEKS_TANPA_SAMPUL,
+  labelStatusBuku,
+  sumberSampulBuku,
+  varianStatusBuku,
+} from '@/lib/bukuTampilan'
 import { daftarNamaUnik, rapikanNama, saranKoreksi } from '@/lib/namaBuku'
 import {
   AlertBanner,
@@ -16,6 +23,8 @@ import {
   CardContent,
   CardHeader,
   Input,
+  NoticeBox,
+  PageHeader,
   Select,
   Textarea,
 } from '@/components/ui'
@@ -32,6 +41,7 @@ type Buku = {
   publisher: string
   publishYear: number
   imageUrl: string | null
+  coverUrl?: string | null
   description: string | null
   sellingPrice: number
   costPrice?: number
@@ -70,12 +80,6 @@ const formKosong: FormBuku = {
 
 const rupiah = (nilai: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(nilai || 0)
-
-function varianStatus(status: string): 'success' | 'danger' | 'neutral' {
-  if (status === 'TERSEDIA') return 'success'
-  if (status === 'NONAKTIF') return 'danger'
-  return 'neutral'
-}
 
 export default function AdminBukuKlien() {
   const router = useRouter()
@@ -337,22 +341,21 @@ export default function AdminBukuKlien() {
   return (
     // Layout root sudah menyediakan <main>; pakai <div> agar tidak ada <main> bersarang.
     <div className="mx-auto max-w-7xl px-4 py-8 sm:py-10">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#8D5B4C]">
+      <PageHeader
+        title="Pengelolaan Buku"
+        subtitle="Kelola judul, kategori, stok, dan sampul. Data modal hanya tersedia untuk Admin Utama."
+        badge={
+          <span className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--accent-primary)]">
             Panel Admin
-          </p>
-          <h1 className="mt-2 font-serif text-2xl text-[#3E2723] sm:text-3xl">
-            Pengelolaan Buku
-          </h1>
-          <p className="mt-1 text-sm text-[#6B4F43]">
-            Kelola judul, kategori, stok, dan sampul. Data modal hanya tersedia untuk Admin Utama.
-          </p>
-        </div>
-        <Button onClick={bukaTambah} disabled={memproses}>
-          + Tambah Buku Baru
-        </Button>
-      </div>
+          </span>
+        }
+        className="mb-6"
+        actions={
+          <Button onClick={bukaTambah} disabled={memproses}>
+            + Tambah Buku Baru
+          </Button>
+        }
+      />
 
       {pesan && (
         <div className="mb-6">
@@ -363,20 +366,20 @@ export default function AdminBukuKlien() {
       {panelForm.tampil && (
       <Card
         ref={panelFormRef}
-        className="mb-6 scroll-mt-6 rounded-xl border border-[#E6DCD0] bg-[#FFFDF9] p-6 shadow-sm"
+        className="mb-6 scroll-mt-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm"
       >
         <CardHeader>
           <div className="flex w-full flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className="font-serif text-lg text-[#3E2723]">
+                <h2 className="font-serif text-lg text-[var(--text-primary)]">
                   {panelForm.judul}
                 </h2>
                 <Badge variant="neutral">{panelForm.kode}</Badge>
               </div>
-              <p className="mt-1 text-xs text-[#6B4F43]">
+              <NoticeBox variant="muted" className="mt-2 text-xs">
                 Kode buku (BK-0001, BK-0002, …) dibuat sistem dan tidak dapat diubah.
-              </p>
+              </NoticeBox>
             </div>
             <Button
               variant="ghost"
@@ -435,11 +438,11 @@ export default function AdminBukuKlien() {
                 </Button>
               </div>
               {saranPenulis && (
-                <div className="rounded-lg border border-[#E8CFA5] bg-[#F7E9D2] px-3 py-2 text-xs text-[#8A5B22]">
+                <div className="rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-xs text-[var(--status-warning-text)]">
                   Apakah maksud Anda <strong>{saranPenulis}</strong>?{' '}
                   <button
                     type="button"
-                    className="font-semibold underline underline-offset-2 hover:text-[#6B4216]"
+                    className="font-semibold underline underline-offset-2 hover:text-[var(--status-warning-text)]"
                     onClick={() => {
                       setForm((nilai) => ({ ...nilai, author: saranPenulis }))
                       setPenulisBaru('')
@@ -481,11 +484,11 @@ export default function AdminBukuKlien() {
                 </Button>
               </div>
               {saranPenerbit && (
-                <div className="rounded-lg border border-[#E8CFA5] bg-[#F7E9D2] px-3 py-2 text-xs text-[#8A5B22]">
+                <div className="rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-3 py-2 text-xs text-[var(--status-warning-text)]">
                   Apakah maksud Anda <strong>{saranPenerbit}</strong>?{' '}
                   <button
                     type="button"
-                    className="font-semibold underline underline-offset-2 hover:text-[#6B4216]"
+                    className="font-semibold underline underline-offset-2 hover:text-[var(--status-warning-text)]"
                     onClick={() => {
                       setForm((nilai) => ({ ...nilai, publisher: saranPenerbit }))
                       setPenerbitBaru('')
@@ -528,14 +531,14 @@ export default function AdminBukuKlien() {
             </div>
           </div>
 
-          <div className="mt-5 border-t border-[#E6DCD0] pt-5">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#6B4F43]">
+          <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
               Sampul Buku
             </p>
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_150px]">
               <div className="space-y-4">
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#6B4F43]">
+                  <label className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)]">
                     Unggah dari perangkat
                   </label>
                   <input
@@ -546,9 +549,9 @@ export default function AdminBukuKlien() {
                       const berkas = e.target.files?.[0]
                       if (berkas) unggahSampul(berkas)
                     }}
-                    className="block w-full cursor-pointer rounded-lg border border-[#D9C9BA] bg-[#FFFDF9] px-3 py-2 text-xs text-[#6B4F43] shadow-sm file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-[#4A2C2A] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#FAF6F0] hover:file:bg-[#5E3935]"
+                    className="block w-full cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)] shadow-sm file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-[var(--accent-primary)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[var(--accent-text)] hover:file:bg-[var(--accent-primary-hover)]"
                   />
-                  <p className="mt-1 text-xs text-[#8D5B4C]">
+                  <p className="mt-1 text-xs text-[var(--accent-primary)]">
                     JPEG, PNG, atau WebP · maksimal 5 MB.
                   </p>
                 </div>
@@ -559,17 +562,17 @@ export default function AdminBukuKlien() {
                   onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
                 />
                 {mengunggah && (
-                  <p className="text-xs text-[#8D5B4C]">Mengunggah sampul…</p>
+                  <p className="text-xs text-[var(--accent-primary)]">Mengunggah sampul…</p>
                 )}
                 {pesanUnggah && (
-                  <p className={`text-xs ${pesanUnggah.sukses ? 'text-[#3F6B45]' : 'text-[#9A4A34]'}`}>
+                  <p className={`text-xs ${pesanUnggah.sukses ? 'text-[var(--status-success-text)]' : 'text-[var(--status-danger-text)]'}`}>
                     {pesanUnggah.teks}
                   </p>
                 )}
               </div>
               <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#6B4F43]">Pratinjau</p>
-                <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-[#E6DCD0] bg-[#EFE4D2]">
+                <p className="mb-1.5 text-xs font-semibold text-[var(--text-secondary)]">Pratinjau</p>
+                <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]">
                   {form.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -578,7 +581,7 @@ export default function AdminBukuKlien() {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full items-center justify-center px-3 text-center text-[11px] text-[#8D5B4C]">
+                    <div className="flex h-full items-center justify-center px-3 text-center text-[11px] text-[var(--accent-primary)]">
                       Belum ada sampul
                     </div>
                   )}
@@ -596,7 +599,7 @@ export default function AdminBukuKlien() {
             />
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[#E6DCD0] pt-5">
+          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[var(--border-subtle)] pt-5">
             <Button onClick={simpan} isLoading={memproses}>Simpan Buku</Button>
             {menyunting && (
               <Button
@@ -616,8 +619,8 @@ export default function AdminBukuKlien() {
         <CardHeader>
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-serif text-lg text-[#3E2723]">Daftar Buku</h2>
-              <p className="mt-1 text-xs text-[#6B4F43]">
+              <h2 className="font-serif text-lg text-[var(--text-primary)]">Daftar Buku</h2>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
                 {memuat ? 'Memuat judul…' : `${daftar.length} judul tercatat`}
               </p>
             </div>
@@ -625,24 +628,24 @@ export default function AdminBukuKlien() {
         </CardHeader>
         <CardContent>
           {memuat && (
-            <p className="rounded-xl border border-dashed border-[#D9C9BA] bg-[#F3ECE1] p-6 text-center text-sm text-[#6B4F43]">
+            <p className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6 text-center text-sm text-[var(--text-secondary)]">
               Sedang memuat daftar buku…
             </p>
           )}
           {!memuat && daftar.length === 0 && (
-            <p className="rounded-xl border border-dashed border-[#D9C9BA] bg-[#F3ECE1] p-6 text-center text-sm text-[#6B4F43]">
+            <NoticeBox variant="muted" className="text-center">
               Belum ada buku. Gunakan tombol + Tambah Buku Baru di atas untuk menambah judul pertama.
-            </p>
+            </NoticeBox>
           )}
           {!memuat && daftar.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-[#E6DCD0] bg-[#F3ECE1]">
-                    {['Kode', 'Judul', 'Kategori', 'Harga Jual', 'Stok', 'Status', 'Aksi'].map((header) => (
+                  <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]">
+                    {KOLOM_TABEL_BUKU_ADMIN.map((header) => (
                       <th
                         key={header}
-                        className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-[#6B4F43]"
+                        className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]"
                       >
                         {header}
                       </th>
@@ -653,19 +656,56 @@ export default function AdminBukuKlien() {
                   {daftar.map((buku) => (
                     <tr
                       key={buku.id}
-                      className="border-b border-[#E6DCD0] transition-colors last:border-0 hover:bg-[#FAF6F0]"
+                      className="border-b border-[var(--border-subtle)] transition-colors last:border-0 hover:bg-[var(--bg-page)]"
                     >
                       <td className="px-3 py-3">
                         <Badge variant="neutral">{buku.code}</Badge>
                       </td>
-                      <td className="px-3 py-3 font-medium text-[#3E2723]">{buku.title}</td>
-                      <td className="px-3 py-3 text-[#6B4F43]">
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-3">
+                          {sumberSampulBuku(buku) ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={sumberSampulBuku(buku)}
+                              alt={`Sampul ${buku.title}`}
+                              className="h-14 w-10 shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] object-cover"
+                            />
+                          ) : (
+                            <div
+                              role="img"
+                              aria-label={`${TEKS_TANPA_SAMPUL}: ${buku.title}`}
+                              className="flex h-14 w-10 shrink-0 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--accent-primary)]"
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="h-6 w-6 opacity-60"
+                                aria-hidden="true"
+                              >
+                                <path d="M12 5.5C10.5 4.4 8.7 4 6 4H4v15h2c2.7 0 4.5.4 6 1.5 1.5-1.1 3.3-1.5 6-1.5h2V4h-2c-2.7 0-4.5.4-6 1.5Z" />
+                                <path d="M12 5.5v15" />
+                              </svg>
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[var(--text-primary)]">{buku.title}</p>
+                            <p className="text-xs text-[var(--text-secondary)]">{buku.author}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-[var(--text-secondary)]">
                         {kategori.find((item) => item.id === buku.categoryId)?.name ?? '—'}
                       </td>
-                      <td className="px-3 py-3 text-[#6B4F43]">{rupiah(buku.sellingPrice)}</td>
-                      <td className="px-3 py-3 text-[#6B4F43]">{buku.stockTotal}</td>
+                      <td className="px-3 py-3 text-[var(--text-secondary)]">{rupiah(buku.sellingPrice)}</td>
+                      <td className="px-3 py-3 text-[var(--text-secondary)]">{buku.stockTotal}</td>
                       <td className="px-3 py-3">
-                        <Badge variant={varianStatus(buku.status)}>{buku.status}</Badge>
+                        <Badge variant={varianStatusBuku(buku.status, buku.stockTotal)}>
+                          {labelStatusBuku(buku.status, buku.stockTotal)}
+                        </Badge>
                       </td>
                       <td className="px-3 py-3">
                         <div className="flex flex-wrap gap-2">

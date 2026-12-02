@@ -8,6 +8,7 @@ import { getSessionUser } from '@/lib/auth'
 import { boleLihatModalLaba, butuhAksesAdmin } from '@/lib/rbac'
 import { catatAudit } from '@/lib/pembayaranServer'
 import { dtoBuku } from '@/lib/buku'
+import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { samakanNamaBuku } from '@/lib/normalisasiNama'
 
 function gagal(pesan: string, status: number) {
@@ -39,6 +40,10 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
           body?.publisher ?? bukuLama.publisher
         )
 
+    const stockBaru = hanyaNonaktifkan
+      ? Number(bukuLama.stockTotal)
+      : Number(body?.stockTotal ?? bukuLama.stockTotal)
+
     const data: any = {
       // Kode buku bersifat permanen (dibuat otomatis saat pembuatan).
       code: bukuLama.code,
@@ -50,8 +55,10 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       description: hanyaNonaktifkan ? bukuLama.description : String(body?.description ?? bukuLama.description),
       categoryId: hanyaNonaktifkan ? bukuLama.categoryId : String(body?.categoryId ?? bukuLama.categoryId),
       sellingPrice: hanyaNonaktifkan ? bukuLama.sellingPrice : Number(body?.sellingPrice ?? bukuLama.sellingPrice),
-      stockTotal: hanyaNonaktifkan ? bukuLama.stockTotal : Number(body?.stockTotal ?? bukuLama.stockTotal),
-      status: statusBaru,
+      stockTotal: stockBaru,
+      // Stok 0 otomatis TERJUAL; pengisian ulang stok mengembalikan ke TERSEDIA.
+      // NONAKTIF tetap dipertahankan oleh helper.
+      status: statusBukuOtomatis(statusBaru, stockBaru),
     }
     // Admin Biasa tidak boleh menyentuh modal; nilai lama tetap dipertahankan.
     if (bolehModal && body?.costPrice !== undefined && !hanyaNonaktifkan) {

@@ -5,11 +5,13 @@
 import prisma from '@/lib/prisma'
 import { simpanNotifikasiBaku } from '@/lib/notifikasiPenyimpanan'
 import {
+  hitungJumlahKeranjang,
   hitungPenyesuaianKeranjang,
   hitungStokTersedia,
   pesanPenyesuaianKeranjang,
   type BukuUntukKeranjang,
   type PenyesuaianKeranjang,
+  type RingkasanJumlahKeranjang,
 } from '@/lib/keranjang'
 
 export type ItemKeranjangTampil = {
@@ -58,6 +60,25 @@ export async function ambilAtauBuatKeranjang(userId: string) {
       needsReview: false,
     },
   })
+}
+
+/**
+ * Ringkasan ringan untuk badge navbar: tidak membuat keranjang baru dan tidak
+ * menjalankan sinkronisasi stok. Hanya membaca jumlah baris dan eksemplar.
+ */
+export async function ringkasKeranjang(userId: string): Promise<RingkasanJumlahKeranjang> {
+  const client = prisma()
+  const keranjang = await client.cart.findUnique({
+    where: { userId },
+    select: { id: true },
+  })
+  if (!keranjang) return { jumlahItem: 0, totalEksemplar: 0 }
+
+  const items = await client.cartItem.findMany({
+    where: { cartId: keranjang.id },
+    select: { quantity: true },
+  })
+  return hitungJumlahKeranjang(items)
 }
 
 function bentukPayload(

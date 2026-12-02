@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 // src/components/TombolTandaiBuku.tsx
 // Tombol "Tandai / Ditandai" pada kartu katalog, detail buku, dan halaman ditandai.
@@ -35,10 +35,10 @@ export function TombolTandaiBuku({
         event.stopPropagation()
         toggle(bookId, judul)
       }}
-      className={`inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8D5B4C] ${
+      className={`inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
         ditandai
-          ? 'border-[#8D5B4C] bg-[#8D5B4C] text-[#FAF6F0] hover:bg-[#6D463B]'
-          : 'border-[#C8B6A6] bg-[#FFFDF9] text-[#4A2C2A] hover:bg-[#F3ECE1]'
+          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-text)] hover:bg-[var(--accent-primary-hover)]'
+          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated-hover)]'
       } ${className}`}
     >
       <svg

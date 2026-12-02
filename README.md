@@ -72,7 +72,7 @@ Kriteria: semua migrasi **up to date**, `tsc` **0 error**, seluruh test **PASS**
 
 - **Customer:** registrasi/login, katalog + pencarian/filter, keranjang, checkout atomik dengan snapshot & idempotensi, QRIS + unggah bukti multi-pesanan, jadwal Minggu, no-show, pembatalan, refund, notifikasi.
 - **Admin Biasa:** kelola buku & stok, verifikasi awal bukti 2 tahap, jadwal, penjualan offline, usul koreksi harga.
-- **Admin Utama:** modal & laporan laba, persetujuan final pembayaran, QRIS (OTP), akun admin (OTP), Toko Libur, banner, refund, audit append-only, backup/pemulihan.
+- **Admin Utama:** modal & laporan keuangan ringkas, persetujuan final pembayaran, QRIS (OTP), akun admin (OTP), Toko Libur, banner, refund, audit append-only, backup/pemulihan.
 
 Lihat `docs/panduan-customer.md` dan `docs/panduan-admin.md` untuk alur lengkap.
 

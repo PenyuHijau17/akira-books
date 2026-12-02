@@ -95,8 +95,10 @@ Harga dan identitas buku yang sudah Anda pesan **tidak berubah** walaupun admin 
 ## 6. Keranjang Belanja
 
 1. Pada detail buku, tambahkan jumlah yang diinginkan ke **Keranjang**.
-2. Di halaman **Keranjang**, Anda dapat mengubah jumlah atau menghapus item.
-3. **Keranjang tidak menahan stok.** Stok baru ditahan saat checkout berhasil.
+2. Di navbar atas, menu **Keranjang** menampilkan *badge* jumlah eksemplar saat ada item, agar Anda cepat melihat isi keranjang.
+3. Di halaman **Keranjang**, header menampilkan ringkasan judul/eksemplar. Anda dapat mengubah jumlah atau menghapus item.
+4. **Keranjang tidak menahan stok.** Stok baru ditahan saat checkout berhasil.
+5. Kartu **Ringkasan Belanja** menampilkan catatan penting: tombol **Lanjut ke Checkout** memproses **seluruh buku** yang ada di keranjang sekaligus menjadi satu pesanan.
 
 **Penyesuaian otomatis:** Jika penjualan di booth (offline) membuat stok buku habis atau berkurang, sistem dapat menghapus/menyesuaikan item di keranjang Anda dan mengirim notifikasi. Anda **wajib meninjau ulang dan menyetujui** kembali isi keranjang sebelum checkout.
 

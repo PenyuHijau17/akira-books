@@ -39,6 +39,18 @@ export type ItemLaba = {
   costPrice: number
 }
 
+/**
+ * DTO buku yang boleh masuk ke form penjualan offline.
+ * Sengaja hanya memuat data publik: tidak ada modal/laba (GR-03).
+ */
+export type BukuFormPenjualan = {
+  id: string
+  code: string
+  title: string
+  sellingPrice: number
+  stokTersedia: number
+}
+
 export type PeriodeLaporan = {
   jenis: 'harian' | 'bulanan' | 'tahunan'
   mulai: Date
@@ -64,6 +76,61 @@ export function validasiHargaSatuan(harga: number): { valid: boolean; alasan?: s
     return { valid: false, alasan: 'Harga jual per unit harus bilangan bulat lebih dari 0' }
   }
   return { valid: true }
+}
+
+/** Format rupiah untuk tampilan penjualan offline (tanpa desimal). */
+export function formatRupiahPenjualan(nilai: number | string | null | undefined): string {
+  const angka = Number(nilai ?? 0)
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Number.isFinite(angka) ? angka : 0)
+}
+
+/**
+ * Saring daftar buku untuk dropdown penjualan: hanya judul aktif, belum digabung,
+ * dengan sisa stok dan harga katalog valid. Field modal/laba sengaja dibuang.
+ */
+export function saringBukuFormPenjualan(daftar: unknown): BukuFormPenjualan[] {
+  if (!Array.isArray(daftar)) return []
+
+  return daftar.flatMap((asli: any) => {
+    const status = String(asli?.status ?? '')
+    const boleh =
+      !asli?.mergedIntoBookId &&
+      (status === '' || ['TERSEDIA', 'SEDANG_DIPESAN'].includes(status)) &&
+      Number(asli?.stokTersedia) > 0 &&
+      Number.isFinite(Number(asli?.sellingPrice)) &&
+      Number(asli?.sellingPrice) > 0 &&
+      String(asli?.id ?? '') !== '' &&
+      String(asli?.title ?? '').trim() !== ''
+    if (!boleh) return []
+
+    const buku: BukuFormPenjualan = {
+      id: String(asli.id),
+      code: String(asli.code ?? ''),
+      title: String(asli.title),
+      sellingPrice: Number(asli.sellingPrice),
+      stokTersedia: Number(asli.stokTersedia),
+    }
+    return [buku]
+  })
+}
+
+/** Label ringkas untuk pilihan judul buku di form penjualan. */
+export function labelBukuFormPenjualan(buku: BukuFormPenjualan): string {
+  return `${buku.title} — sisa ${buku.stokTersedia} eksemplar`
+}
+
+/** Harga katalog dipakai sebagai referensi sekaligus harga awal yang masih bisa diubah. */
+export function teksHargaKatalog(buku: BukuFormPenjualan | null | undefined): string {
+  if (!buku) return ''
+  return `Harga katalog: ${formatRupiahPenjualan(buku.sellingPrice)} per unit`
+}
+
+export function hargaAwalPenjualan(buku: BukuFormPenjualan | null | undefined): string {
+  return buku ? String(buku.sellingPrice) : ''
 }
 
 /**

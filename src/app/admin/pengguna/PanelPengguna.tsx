@@ -13,6 +13,8 @@ import {
   CardContent,
   CardHeader,
   Input,
+  NoticeBox,
+  PageHeader,
   Select,
 } from '@/components/ui'
 import {
@@ -236,23 +238,23 @@ export default function PanelPengguna() {
 
   function barisAkun(akun: AkunPengguna, tampilkanPesanan: boolean) {
     return (
-      <tr key={akun.id} className="border-b border-[#EFE7DC] last:border-0">
+      <tr key={akun.id} className="border-b border-[var(--border-subtle)] last:border-0">
         <td className="py-3 pr-3">
           <div className="flex items-center gap-3">
             {akun.avatarUrl ? (
               <img
                 src={akun.avatarUrl}
                 alt={`Foto profil ${akun.nama}`}
-                className="h-9 w-9 shrink-0 rounded-full border border-[#D9C9BA] object-cover"
+                className="h-9 w-9 shrink-0 rounded-full border border-[var(--border-subtle)] object-cover"
               />
             ) : (
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#D9C9BA] bg-[#F3ECE1] text-xs font-bold text-[#6B4F43]">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-xs font-bold text-[var(--text-secondary)]">
                 {inisialNama(akun.nama)}
               </span>
             )}
             <div>
               <p className="font-semibold">{akun.nama}</p>
-              <p className="text-xs text-[#6B4F43]">{akun.email}</p>
+              <p className="text-xs text-[var(--text-secondary)]">{akun.email}</p>
             </div>
           </div>
         </td>
@@ -296,19 +298,17 @@ export default function PanelPengguna() {
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 text-[#4A2C2A]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-2xl font-bold">Kelola Pengguna</h1>
-          <p className="mt-1 text-sm text-[#6B4F43]">
-            Kelola akun staf dan pelanggan toko, atur peran, dan status keaktifan. Akun Admin Utama
-            tidak ditampilkan di sini dan hanya Admin Utama yang dapat membuka halaman ini.
-          </p>
-        </div>
-        <Button variant="secondary" onClick={muat} disabled={memuat || memproses !== null}>
-          Muat Ulang
-        </Button>
-      </div>
+    <main className="mx-auto max-w-7xl px-4 py-8 text-[var(--text-primary)]">
+      <PageHeader
+        title="Kelola Pengguna"
+        subtitle="Kelola akun staf dan pelanggan toko, atur peran, dan status keaktifan. Akun Admin Utama tidak ditampilkan di sini dan hanya Admin Utama yang dapat membuka halaman ini."
+        className="mb-6"
+        actions={
+          <Button variant="secondary" onClick={muat} disabled={memuat || memproses !== null}>
+            Muat Ulang
+          </Button>
+        }
+      />
 
       {pesan && (
         <div className="mt-4">
@@ -320,19 +320,19 @@ export default function PanelPengguna() {
         <Card>
           <CardContent>
             <p className="text-2xl font-bold">{ringkasan.total}</p>
-            <p className="text-xs text-[#6B4F43]">Total Akun Terkelola</p>
+            <p className="text-xs text-[var(--text-secondary)]">Total Akun Terkelola</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent>
             <p className="text-2xl font-bold">{ringkasan.ADMIN_BIASA}</p>
-            <p className="text-xs text-[#6B4F43]">Admin</p>
+            <p className="text-xs text-[var(--text-secondary)]">Admin</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent>
             <p className="text-2xl font-bold">{ringkasan.CUSTOMER}</p>
-            <p className="text-xs text-[#6B4F43]">Pelanggan</p>
+            <p className="text-xs text-[var(--text-secondary)]">Pelanggan</p>
           </CardContent>
         </Card>
       </div>
@@ -469,16 +469,16 @@ export default function PanelPengguna() {
           </CardHeader>
           <CardContent>
             {memuat ? (
-              <p className="text-sm text-[#6B4F43]">Memuat daftar admin…</p>
+              <p className="text-sm text-[var(--text-secondary)]">Memuat daftar admin…</p>
             ) : daftarAdmin.length === 0 ? (
-              <p className="text-sm text-[#6B4F43]">
+              <NoticeBox variant="muted">
                 Tidak ada akun Admin yang cocok dengan pencarian atau filter ini.
-              </p>
+              </NoticeBox>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[46rem] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-[#D9C9BA] text-xs uppercase tracking-wide text-[#6B4F43]">
+                    <tr className="border-b border-[var(--border-subtle)] text-xs uppercase tracking-wide text-[var(--text-secondary)]">
                       <th className="py-2 pr-3">Pengguna</th>
                       <th className="py-2 pr-3">No. HP</th>
                       <th className="py-2 pr-3">Peran</th>
@@ -504,16 +504,16 @@ export default function PanelPengguna() {
           </CardHeader>
           <CardContent>
             {memuat ? (
-              <p className="text-sm text-[#6B4F43]">Memuat daftar pelanggan…</p>
+              <p className="text-sm text-[var(--text-secondary)]">Memuat daftar pelanggan…</p>
             ) : daftarPelanggan.length === 0 ? (
-              <p className="text-sm text-[#6B4F43]">
+              <NoticeBox variant="muted">
                 Tidak ada akun Pelanggan yang cocok dengan pencarian atau filter ini.
-              </p>
+              </NoticeBox>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-[#D9C9BA] text-xs uppercase tracking-wide text-[#6B4F43]">
+                    <tr className="border-b border-[var(--border-subtle)] text-xs uppercase tracking-wide text-[var(--text-secondary)]">
                       <th className="py-2 pr-3">Pengguna</th>
                       <th className="py-2 pr-3">No. HP</th>
                       <th className="py-2 pr-3">Peran</th>

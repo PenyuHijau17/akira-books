@@ -19,6 +19,11 @@ export type ItemKeranjang = {
   quantity: number
 }
 
+export type RingkasanJumlahKeranjang = {
+  jumlahItem: number
+  totalEksemplar: number
+}
+
 export type JenisPenyesuaian = 'DIHAPUS' | 'DIKURANGI'
 
 export type PenyesuaianKeranjang = {
@@ -43,6 +48,34 @@ export function bukuDapatDijual(buku: BukuUntukKeranjang | null | undefined): bo
   if (buku.mergedIntoBookId) return false
   if (!buku.status) return true
   return buku.status === 'TERSEDIA' || buku.status === 'SEDANG_DIPESAN'
+}
+
+/**
+ * Ringkasan isi keranjang untuk header halaman dan badge navbar.
+ * `jumlahItem` menghitung baris/judul, `totalEksemplar` menjumlahkan kuantitas.
+ */
+export function hitungJumlahKeranjang(
+  items: Array<{ quantity: number }> | null | undefined
+): RingkasanJumlahKeranjang {
+  if (!Array.isArray(items)) return { jumlahItem: 0, totalEksemplar: 0 }
+
+  return items.reduce<RingkasanJumlahKeranjang>(
+    (hasil, item) => {
+      const kuantitas = Number(item?.quantity)
+      if (!Number.isInteger(kuantitas) || kuantitas < 1) return hasil
+      return {
+        jumlahItem: hasil.jumlahItem + 1,
+        totalEksemplar: hasil.totalEksemplar + kuantitas,
+      }
+    },
+    { jumlahItem: 0, totalEksemplar: 0 }
+  )
+}
+
+/** Badge navbar: kosong saat tidak ada item, dibatasi 99+ agar tidak melebar. */
+export function formatBadgeKeranjang(jumlah: number): string {
+  if (!Number.isFinite(jumlah) || jumlah <= 0) return ''
+  return jumlah > 99 ? '99+' : String(Math.floor(jumlah))
 }
 
 /**

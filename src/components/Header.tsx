@@ -9,12 +9,24 @@
 import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
 import { formatBadgeBelumDibaca } from "@/lib/notifikasi"
+import { formatBadgeKeranjang } from "@/lib/keranjang"
+import { EVENT_KERANJANG_BERUBAH } from "@/lib/keranjangKlien"
+import { tautanNavigasiUntukPeran } from "@/lib/aksesBelanja"
 import {
   MODUL_PENJUALAN,
+  adalahRoleAdmin,
   bolehBukaTautan,
   daftarMenuAdmin,
   tautanSedangAktif,
 } from "@/lib/navigasiAdmin"
+import {
+  KUNCI_TEMA,
+  TEMA_DEFAULT,
+  adalahTemaValid,
+  labelTombolTema,
+  temaBerikutnya,
+  type TemaAplikasi,
+} from "@/lib/tema"
 
 type User = {
   id: string
@@ -23,19 +35,18 @@ type User = {
   role: "PENGUNGGUNG" | "CUSTOMER" | "ADMIN_BIASA" | "ADMIN_UTAMA"
 }
 
-const tautanPublik = [
-  { href: "/katalog", label: "Katalog" },
-  { href: "/keranjang", label: "Keranjang" },
-  { href: "/pesanan", label: "Pesanan" },
-  { href: "/account", label: "Akun" },
-]
+// Menu belanja pelanggan disembunyikan untuk Admin Utama/Admin Biasa.
+// Katalog, Akun, Notifikasi, dan FAB Menu Admin tetap tersedia.
+// Daftar menu diambil dari helper agar aturannya bisa diuji (GR-02).
 
 export default function Header() {
   const pathname = usePathname()
   const [user, setUser] = useState<User | null>(null)
   const [belumDibaca, setBelumDibaca] = useState(0)
+  const [jumlahKeranjang, setJumlahKeranjang] = useState(0)
   const [memuat, setMemuat] = useState(true)
   const [panelAdminTerbuka, setPanelAdminTerbuka] = useState(false)
+  const [tema, setTema] = useState<TemaAplikasi>(TEMA_DEFAULT)
 
   // Cek ulang sesi setiap pathname berubah. Menjaga navbar tetap sinkron
   // setelah login/logout dengan navigasi klien (tanpa refresh manual).
@@ -76,6 +87,41 @@ export default function Header() {
     }
   }, [pathname])
 
+  // Badge Keranjang hanya untuk Customer. Angka diperbarui saat pindah halaman
+  // atau ketika halaman katalog/keranjang mengirim event perubahan keranjang.
+  useEffect(() => {
+    let aktif = true
+
+    if (user?.role !== 'CUSTOMER') {
+      setJumlahKeranjang(0)
+      return () => {
+        aktif = false
+      }
+    }
+
+    async function muatJumlahKeranjang() {
+      try {
+        const res = await fetch('/api/keranjang?ringkas=1', { cache: 'no-store' })
+        const data = await res.json().catch(() => null)
+        if (!res.ok) throw new Error('Gagal memuat jumlah keranjang')
+        if (aktif) setJumlahKeranjang(Number(data?.totalEksemplar) || 0)
+      } catch {
+        if (aktif) setJumlahKeranjang(0)
+      }
+    }
+
+    function perbaruiJumlah() {
+      void muatJumlahKeranjang()
+    }
+
+    void muatJumlahKeranjang()
+    window.addEventListener(EVENT_KERANJANG_BERUBAH, perbaruiJumlah)
+    return () => {
+      aktif = false
+      window.removeEventListener(EVENT_KERANJANG_BERUBAH, perbaruiJumlah)
+    }
+  }, [pathname, user?.role])
+
   // Tutup panel FAB berpindah halaman atau menekan Escape.
   useEffect(() => {
     setPanelAdminTerbuka(false)
@@ -89,6 +135,34 @@ export default function Header() {
     window.addEventListener("keydown", tutupDenganEscape)
     return () => window.removeEventListener("keydown", tutupDenganEscape)
   }, [panelAdminTerbuka])
+
+  // Sinkronkan status tombol dengan tema yang sudah dipasang skrip anti-flash
+  // di <head>, lalu cadangkan ke localStorage agar bertahan antar kunjungan.
+  useEffect(() => {
+    const terpasang = document.documentElement.getAttribute("data-theme")
+    if (adalahTemaValid(terpasang)) {
+      setTema(terpasang)
+      return
+    }
+    try {
+      const tersimpan = window.localStorage.getItem(KUNCI_TEMA)
+      if (adalahTemaValid(tersimpan)) setTema(tersimpan)
+    } catch {
+      // localStorage bisa diblokir; tema default tetap aman.
+    }
+  }, [])
+
+  function gantiTema() {
+    const berikutnya = temaBerikutnya(tema)
+    setTema(berikutnya)
+    document.documentElement.setAttribute("data-theme", berikutnya)
+    document.documentElement.style.colorScheme = berikutnya
+    try {
+      window.localStorage.setItem(KUNCI_TEMA, berikutnya)
+    } catch {
+      // Abaikan bila penyimpanan lokal tidak tersedia.
+    }
+  }
 
   async function keluar() {
     try {
@@ -104,37 +178,58 @@ export default function Header() {
     }
   }
 
-  const adalahAdmin = user?.role === "ADMIN_UTAMA" || user?.role === "ADMIN_BIASA"
+  const adalahAdmin = adalahRoleAdmin(user?.role)
   const badge = formatBadgeBelumDibaca(belumDibaca)
+  const badgeKeranjang = formatBadgeKeranjang(jumlahKeranjang)
   const menuAdmin = daftarMenuAdmin(user?.role)
+  // Selama sesi belum diketahui, tautan belanja ikut disembunyikan agar akun
+  // admin tidak melihat Keranjang/Pesanan sebelum perannya terverifikasi.
+  const tautanTampil = tautanNavigasiUntukPeran(user?.role, memuat)
 
   return (
     <nav
       aria-label="Navigasi utama"
-      className="sticky top-0 z-50 w-full border-b border-[#8D5B4C]/50 bg-[#3E2723] text-[#FAF6F0] shadow-[0_2px_12px_-8px_rgba(0,0,0,0.6)]"
+      className="sticky top-0 z-50 w-full border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-nav)]"
     >
       <div className="mx-auto max-w-7xl px-4">
         {/* Baris utama: identitas toko + navigasi pembeli */}
         <div className="flex flex-nowrap items-center justify-between gap-4 py-3">
           <a href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Akira Books — beranda">
-            <span className="grid h-8 w-8 place-items-center rounded-sm border border-[#D9A679]/60 font-serif text-sm text-[#E8C98A] transition group-hover:border-[#E8C98A]">
+            <span className="grid h-8 w-8 place-items-center rounded-sm border border-[var(--border-strong)]/60 font-serif text-sm text-[var(--accent-soft)] transition group-hover:border-[var(--accent-soft)]">
               A
             </span>
             <span className="font-serif text-lg tracking-wide">
-              Akira <span className="text-[#D9A679]">Books</span>
+              Akira <span className="text-[var(--accent-soft)]">Books</span>
             </span>
           </a>
 
           <div className="flex min-w-0 flex-nowrap items-center gap-x-4 overflow-x-auto whitespace-nowrap text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-x-5">
-            {tautanPublik.map((tautan) => (
-              <a
-                key={tautan.href}
-                href={tautan.href}
-                className="inline-flex h-8 shrink-0 items-center whitespace-nowrap text-[#FAF6F0]/90 transition hover:text-[#E8C98A]"
-              >
-                {tautan.label}
-              </a>
-            ))}
+            {tautanTampil.map((tautan) => {
+              const tampilBadgeKeranjang =
+                tautan.href === '/keranjang' && badgeKeranjang.length > 0
+              return (
+                <a
+                  key={tautan.href}
+                  href={tautan.href}
+                  aria-label={
+                    tampilBadgeKeranjang
+                      ? `Keranjang, ${jumlahKeranjang} eksemplar`
+                      : undefined
+                  }
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap text-[var(--text-primary)]/90 transition hover:text-[var(--accent-soft)]"
+                >
+                  <span>{tautan.label}</span>
+                  {tampilBadgeKeranjang && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex min-w-[1.2rem] items-center justify-center rounded-full border border-[var(--accent-soft)]/70 bg-[var(--accent-primary)] px-1 text-[10px] font-bold leading-4 text-[var(--accent-text)]"
+                    >
+                      {badgeKeranjang}
+                    </span>
+                  )}
+                </a>
+              )
+            })}
 
             {/* Wishlist hanya untuk Customer yang sedang masuk (GR-02). */}
             {!memuat && user?.role === 'CUSTOMER' && (
@@ -143,8 +238,8 @@ export default function Header() {
                 aria-current={pathname === '/ditandai' ? 'page' : undefined}
                 className={
                   pathname === '/ditandai'
-                    ? "inline-flex h-8 shrink-0 items-center whitespace-nowrap font-semibold text-[#E8C98A] underline decoration-[#E8C98A]/70 underline-offset-4"
-                    : "inline-flex h-8 shrink-0 items-center whitespace-nowrap text-[#FAF6F0]/90 transition hover:text-[#E8C98A]"
+                    ? "inline-flex h-8 shrink-0 items-center whitespace-nowrap font-semibold text-[var(--accent-soft)] underline decoration-[var(--accent-soft)]/70 underline-offset-4"
+                    : "inline-flex h-8 shrink-0 items-center whitespace-nowrap text-[var(--text-primary)]/90 transition hover:text-[var(--accent-soft)]"
                 }
               >
                 Ditandai
@@ -158,7 +253,7 @@ export default function Header() {
                 type="button"
                 onClick={keluar}
                 aria-label="Keluar dari akun"
-                className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-sm border border-[#D9A679]/70 bg-[#8D5B4C]/25 px-3 text-xs font-semibold text-[#FFF7EA] transition hover:bg-[#8D5B4C] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8C98A]"
+                className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-sm border border-[var(--border-strong)]/70 bg-[var(--accent-primary)]/25 px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent-primary)] hover:text-[var(--accent-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
               >
                 Keluar
               </button>
@@ -170,7 +265,7 @@ export default function Header() {
                 title="Notifikasi"
                 aria-label={`Notifikasi${badge ? `, ${belumDibaca} belum dibaca` : ''}`}
                 aria-current={pathname === '/notifikasi' ? 'page' : undefined}
-                className="relative inline-grid h-8 w-8 shrink-0 place-items-center rounded-md border border-[#D9A679]/60 text-[#FAF6F0]/90 transition hover:border-[#E8C98A] hover:text-[#E8C98A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8C98A]"
+                className="relative inline-grid h-8 w-8 shrink-0 place-items-center rounded-md border border-[var(--border-strong)]/60 text-[var(--text-primary)]/90 transition hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
               >
                 <svg
                   aria-hidden="true"
@@ -187,24 +282,64 @@ export default function Header() {
                   />
                 </svg>
                 {badge && (
-                  <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full border border-[#E8C98A]/60 bg-[#8D5B4C] px-1 text-center text-[10px] font-semibold leading-5 text-[#FFF7EA]">
+                  <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full border border-[var(--accent-soft)]/60 bg-[var(--accent-primary)] px-1 text-center text-[10px] font-semibold leading-5 text-[var(--accent-text)]">
                     {badge}
                   </span>
                 )}
               </a>
             )}
 
+            <button
+              type="button"
+              onClick={gantiTema}
+              aria-label={labelTombolTema(tema)}
+              title={labelTombolTema(tema)}
+              className="inline-grid h-8 w-8 shrink-0 place-items-center rounded-md border border-[var(--border-strong)]/60 text-[var(--text-secondary)] transition hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
+            >
+              {tema === "dark" ? (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <circle cx="12" cy="12" r="4" />
+                  <path
+                    strokeLinecap="round"
+                    d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"
+                  />
+                </svg>
+              )}
+            </button>
+
             {!memuat && !user && (
               <>
                 <a
                   href="/login"
-                  className="rounded-sm border border-[#D9A679]/60 px-3.5 py-1.5 text-xs font-semibold text-[#E8C98A] transition hover:bg-[#D9A679]/15"
+                  className="rounded-sm border border-[var(--border-strong)]/60 px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-soft)] transition hover:bg-[var(--accent-primary)]/15"
                 >
                   Masuk
                 </a>
                 <a
                   href="/register"
-                  className="rounded-sm bg-[#8D5B4C] px-3.5 py-1.5 text-xs font-semibold text-[#FFF7EA] transition hover:bg-[#A06A59]"
+                  className="rounded-sm bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent-primary-hover)]"
                 >
                   Daftar
                 </a>
@@ -224,30 +359,30 @@ export default function Header() {
                 type="button"
                 aria-label="Tutup panel menu admin"
                 onClick={() => setPanelAdminTerbuka(false)}
-                className="fixed inset-0 z-30 bg-[#1E1210]/50"
+                className="fixed inset-0 z-30 bg-[var(--overlay-strong)]/50"
               />
               <div
                 id="panel-menu-admin"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Menu Admin"
-                className="fixed bottom-24 right-6 z-40 max-h-[70vh] w-[min(20rem,calc(100vw-3rem))] overflow-y-auto rounded-xl border border-[#D9A679]/60 bg-[#FFFDF9] p-3 text-[#4A2C2A] shadow-2xl"
+                className="fixed bottom-24 right-6 z-40 max-h-[70vh] w-[min(20rem,calc(100vw-3rem))] overflow-y-auto rounded-xl border border-[var(--border-strong)]/60 bg-[var(--bg-surface)] p-3 text-[var(--text-primary)] shadow-2xl"
               >
-                <div className="mb-2 flex items-center justify-between border-b border-[#E6DCD0] pb-2">
-                  <span className="font-serif text-sm font-bold uppercase tracking-[0.12em] text-[#4A2C2A]">
+                <div className="mb-2 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+                  <span className="font-serif text-sm font-bold uppercase tracking-[0.12em] text-[var(--text-primary)]">
                     Menu Admin
                   </span>
                   <button
                     type="button"
                     aria-label="Tutup menu admin"
                     onClick={() => setPanelAdminTerbuka(false)}
-                    className="grid h-7 w-7 place-items-center rounded-md text-lg leading-none text-[#6B4F43] hover:bg-[#F3ECE1]"
+                    className="grid h-7 w-7 place-items-center rounded-md text-lg leading-none text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]"
                   >
                     ×
                   </button>
                 </div>
 
-                <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-[#8D5B4C]">
+                <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-[var(--accent-primary)]">
                   Menu utama
                 </p>
                 <ul className="space-y-1">
@@ -261,8 +396,8 @@ export default function Header() {
                           aria-current={aktif ? "page" : undefined}
                           className={`block rounded-md px-2 py-2 text-sm transition ${
                             aktif
-                              ? "bg-[#F3ECE1] font-semibold text-[#4A2C2A]"
-                              : "text-[#6B4F43] hover:bg-[#F7EFE2]"
+                              ? "bg-[var(--bg-surface-muted)] font-semibold text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]"
                           }`}
                         >
                           {tautan.label}
@@ -272,7 +407,7 @@ export default function Header() {
                   })}
                 </ul>
 
-                <p className="mt-3 px-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-[#8D5B4C]">
+                <p className="mt-3 px-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-[var(--accent-primary)]">
                   Penjualan
                 </p>
                 <ul className="space-y-1">
@@ -282,7 +417,7 @@ export default function Header() {
                       <>
                         <span>{modul.label}</span>
                         {!boleh && (
-                          <span className="ml-2 rounded-full border border-[#D9C4AD] bg-[#F7EFE2] px-1.5 py-0.5 text-[9px] font-semibold text-[#8D5B4C]">
+                          <span className="ml-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent-primary)]">
                             Admin Utama
                           </span>
                         )}
@@ -294,14 +429,14 @@ export default function Header() {
                           <a
                             href={modul.href}
                             onClick={() => setPanelAdminTerbuka(false)}
-                            className="block rounded-md px-2 py-2 text-sm text-[#6B4F43] transition hover:bg-[#F7EFE2]"
+                            className="block rounded-md px-2 py-2 text-sm text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-muted)]"
                           >
                             {konten}
                           </a>
                         ) : (
                           <span
                             aria-disabled="true"
-                            className="block cursor-not-allowed rounded-md px-2 py-2 text-sm text-[#9A887A]"
+                            className="block cursor-not-allowed rounded-md px-2 py-2 text-sm text-[var(--text-muted)]"
                           >
                             {konten}
                           </span>
@@ -322,7 +457,7 @@ export default function Header() {
             aria-haspopup="dialog"
             aria-label={panelAdminTerbuka ? "Tutup Menu Admin" : "Buka Menu Admin"}
             title={panelAdminTerbuka ? "Tutup Menu Admin" : "Buka Menu Admin"}
-            className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-[#4A2C2A] px-4 py-3 text-sm font-semibold text-[#FAF5EE] shadow-[0_12px_32px_-12px_rgba(0,0,0,0.75)] transition hover:bg-[#5E3935] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8C98A]"
+            className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-3 text-sm font-semibold text-[var(--accent-text)] shadow-[var(--shadow-floating)] transition hover:bg-[var(--accent-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
           >
             {panelAdminTerbuka ? (
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">

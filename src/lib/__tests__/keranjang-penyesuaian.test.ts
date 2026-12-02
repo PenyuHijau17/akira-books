@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   bukuDapatDijual,
+  formatBadgeKeranjang,
+  hitungJumlahKeranjang,
   hitungPenyesuaianKeranjang,
   hitungStokTersedia,
   hitungTotalKeranjang,
@@ -109,5 +111,25 @@ describe('Tahap 7 — Penyesuaian keranjang saat stok berubah (BR-012)', () => {
     )
 
     expect(total).toBe(175000)
+  })
+
+  it('meringkas jumlah judul dan total eksemplar untuk header/badge', () => {
+    expect(hitungJumlahKeranjang(null)).toEqual({ jumlahItem: 0, totalEksemplar: 0 })
+    expect(
+      hitungJumlahKeranjang([
+        { quantity: 2 },
+        { quantity: 1 },
+        { quantity: 0 },
+        { quantity: -3 },
+        { quantity: 1.5 },
+      ])
+    ).toEqual({ jumlahItem: 2, totalEksemplar: 3 })
+  })
+
+  it('memformat badge keranjang dengan batas 99+', () => {
+    expect(formatBadgeKeranjang(0)).toBe('')
+    expect(formatBadgeKeranjang(3)).toBe('3')
+    expect(formatBadgeKeranjang(99)).toBe('99')
+    expect(formatBadgeKeranjang(120)).toBe('99+')
   })
 })

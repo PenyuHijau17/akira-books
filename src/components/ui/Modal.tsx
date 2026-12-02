@@ -2,6 +2,7 @@
 
 // src/components/ui/Modal.tsx
 // Dialog modal responsif untuk konfirmasi aksi & form cepat
+// Tema baca gelap hangat: panel var(--bg-surface), border var(--border-subtle), aksen var(--accent-primary).
 
 import * as React from "react"
 
@@ -31,9 +32,9 @@ export const Modal = ({
   if (!open) return null
 
   return (
-    <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: "#f5f0e5", border: "1px solid #d7ccc8", borderRadius: 8, padding: 20, maxWidth: 500, color: "#4d372d" }}>
-        <h3 style={{ margin: 0, marginBottom: 16, fontSize: 18, color: "#333" }}>
+    <div style={{ position: "fixed", top: 0, left: 0, width: "100%", height: "100%", background: "var(--overlay)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", borderRadius: 12, padding: 20, maxWidth: 500, width: "100%", color: "var(--text-primary)", boxShadow: "var(--shadow-strong)" }}>
+        <h3 style={{ margin: 0, marginBottom: 16, fontSize: 18, color: "var(--text-primary)" }}>
           {title}
         </h3>
         {children}
@@ -41,17 +42,19 @@ export const Modal = ({
           {/* Jangan bungkus elemen dalam array literal: React akan mengira itu
               daftar dan memberi peringatan "unique key prop" di dev overlay. */}
           {onCancel && (
-            <button style={{ marginRight: 8, background: "#f5f0e5", border: "1px solid #ccc", padding: "6px 12px", cursor: "pointer" }} onClick={() => { onCancel?.(); onOpenChange(false) }}>
+            <button style={{ marginRight: 8, background: "var(--bg-elevated)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)", borderRadius: 8, padding: "6px 12px", cursor: "pointer" }} onClick={() => { onCancel?.(); onOpenChange(false) }}>
               {cancelText ?? "Batal"}
             </button>
           )}
           {onConfirm && (
             <button
               style={{
-                background: "#4d372d",
-                color: "white",
+                background: "var(--accent-primary)",
+                color: "var(--accent-text)",
                 border: "none",
+                borderRadius: 8,
                 padding: "6px 12px",
+                fontWeight: 600,
                 cursor: "pointer",
               }}
               onClick={() => {
@@ -68,4 +71,3 @@ export const Modal = ({
     </div>
   )
 }
-

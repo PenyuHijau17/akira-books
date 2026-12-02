@@ -1,10 +1,9 @@
-"use client"
+﻿"use client"
 
 // src/components/ui/Button.tsx
 // Tombol UI dengan varian primary, secondary, danger, ghost.
-// Tema kertas klasik: krem #FAF6F0, cokelat #4A2C2A, aksen #8D5B4C.
-// CATATAN: memakai nilai arbitrary Tailwind v4, bukan nama warna kustom
-// (bg-brown-600/bg-cream) yang tidak dikenal dan tidak menghasilkan CSS.
+// Tema baca gelap hangat: aksen karamel var(--accent-primary) dengan teks arang var(--bg-page),
+// permukaan var(--bg-surface)/var(--bg-surface-muted), dan border halus var(--border-subtle).
 
 import * as React from "react"
 
@@ -18,13 +17,13 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variants = {
   primary:
-    "bg-[#4A2C2A] text-[#FAF6F0] shadow-sm hover:bg-[#5E3935] hover:shadow active:bg-[#35201E]",
+    "bg-[var(--accent-primary)] text-[var(--accent-text)] shadow-sm hover:bg-[var(--accent-primary-hover)] hover:shadow active:bg-[var(--accent-primary-active)]",
   secondary:
-    "border border-[#C8B6A6] bg-[#FFFDF9] text-[#4A2C2A] hover:bg-[#F3ECE1] active:bg-[#EADBC8]",
+    "border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated-hover)] active:bg-[var(--bg-surface-muted)]",
   danger:
-    "border border-[#EAC3B4] bg-[#F9E3DB] text-[#9A4A34] hover:bg-[#F3CFC1] active:bg-[#E9B8A5]",
+    "border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-text)] hover:bg-[var(--status-danger-bg-hover)] active:bg-[var(--status-danger-bg-active)]",
   ghost:
-    "text-[#6B4F43] hover:bg-[#F3ECE1] hover:text-[#4A2C2A]",
+    "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]",
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>((props, ref) => {
@@ -47,7 +46,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>((props, r
       className={[
         "inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold",
         "transition duration-200",
-        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8D5B4C]",
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]",
         "disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant] ?? variants.primary,
         isLoading ? "cursor-not-allowed opacity-50" : "cursor-pointer",
@@ -59,7 +58,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>((props, r
       {isLoading ? (
         <span className="flex items-center justify-center">
           <svg
-            className="mr-2 h-4 w-4 animate-spin text-[#FAF6F0]"
+            className="mr-2 h-4 w-4 animate-spin"
             viewBox="0 0 24 24"
           >
             <circle

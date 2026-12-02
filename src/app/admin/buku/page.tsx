@@ -13,7 +13,7 @@ export default function AdminBukuPage() {
     <Suspense
       fallback={
         <div className="mx-auto max-w-7xl px-4 py-8">
-          <p className="text-sm text-[#6B4F43]">Sedang menyiapkan halaman pengelolaan buku…</p>
+          <p className="text-sm text-[var(--text-secondary)]">Sedang menyiapkan halaman pengelolaan buku…</p>
         </div>
       }
     >

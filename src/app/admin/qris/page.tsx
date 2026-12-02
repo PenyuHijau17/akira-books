@@ -15,6 +15,8 @@ import {
   CardHeader,
   Input,
   Modal,
+  NoticeBox,
+  PageHeader,
 } from '@/components/ui'
 
 type QrisRingkas = {
@@ -121,10 +123,13 @@ export default function HalamanKelolaQris() {
 
   return (
     <div className="container" style={{ padding: '2rem 0' }}>
-      <h1 style={{ color: '#4d372d', marginBottom: '0.5rem' }}>Kelola QRIS Toko</h1>
-      <p style={{ color: '#5d4037', marginBottom: '1.5rem' }}>
-        Hanya Admin Utama yang dapat mengganti QRIS. Riwayat QRIS lama tetap disimpan.
-      </p>
+      <PageHeader
+        title="Kelola QRIS Toko"
+        subtitle="Kelola metode pembayaran QRIS toko untuk pesanan pelanggan."
+        notice="Hanya Admin Utama yang dapat mengganti QRIS. Riwayat QRIS lama tetap disimpan."
+        noticeVariant="muted"
+        className="mb-6"
+      />
 
       {pesan && (
         <AlertBanner
@@ -153,7 +158,7 @@ export default function HalamanKelolaQris() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
             <Card>
               <CardHeader>
-                <h2 style={{ margin: 0, color: '#4d372d' }}>QRIS Aktif</h2>
+                <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>QRIS Aktif</h2>
               </CardHeader>
               <CardContent>
                 {data?.aktif ? (
@@ -163,22 +168,24 @@ export default function HalamanKelolaQris() {
                       alt="QRIS toko yang sedang aktif"
                       style={{ maxWidth: '100%', maxHeight: 280, borderRadius: 8 }}
                     />
-                    <p style={{ marginTop: '0.75rem', color: '#5d4037' }}>
+                    <p style={{ marginTop: '0.75rem', color: 'var(--text-secondary)' }}>
                       Diunggah: {tanggalLengkap(data.aktif.createdAt)} WIB
                     </p>
-                    <p style={{ color: '#5d4037' }}>
+                    <p style={{ color: 'var(--text-secondary)' }}>
                       Keterangan: {data.aktif.keterangan || '-'}
                     </p>
                   </>
                 ) : (
-                  <p>Belum ada QRIS aktif. Unggah gambar QRIS toko melalui formulir di samping.</p>
+                  <NoticeBox variant="warning">
+                    Belum ada QRIS aktif. Unggah gambar QRIS toko melalui formulir di samping.
+                  </NoticeBox>
                 )}
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <h2 style={{ margin: 0, color: '#4d372d' }}>Ganti QRIS</h2>
+                <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Ganti QRIS</h2>
               </CardHeader>
               <CardContent style={{ display: 'grid', gap: '0.85rem' }}>
                 <Input
@@ -233,7 +240,7 @@ export default function HalamanKelolaQris() {
 
           <Card style={{ marginTop: '1rem' }}>
             <CardHeader>
-              <h2 style={{ margin: 0, color: '#4d372d' }}>Riwayat QRIS</h2>
+              <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Riwayat QRIS</h2>
             </CardHeader>
             <CardContent style={{ display: 'grid', gap: '0.75rem' }}>
               {data?.riwayat.length ? (
@@ -244,7 +251,7 @@ export default function HalamanKelolaQris() {
                       display: 'flex',
                       gap: '1rem',
                       alignItems: 'center',
-                      borderBottom: '1px solid #d7ccc8',
+                      borderBottom: '1px solid var(--border-subtle)',
                       paddingBottom: '0.75rem',
                     }}
                   >
@@ -254,10 +261,10 @@ export default function HalamanKelolaQris() {
                       style={{ width: 72, height: 72, objectFit: 'contain', borderRadius: 6 }}
                     />
                     <div>
-                      <div style={{ color: '#3e2723', fontWeight: 600 }}>
+                      <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
                         Diunggah {tanggalLengkap(item.createdAt)} WIB
                       </div>
-                      <div style={{ color: '#5d4037', fontSize: '0.9rem' }}>
+                      <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
                         {item.keterangan || 'Tanpa keterangan'}
                       </div>
                       {item.replacedAt && (
@@ -269,7 +276,7 @@ export default function HalamanKelolaQris() {
                   </div>
                 ))
               ) : (
-                <p>Belum ada riwayat penggantian QRIS.</p>
+                <NoticeBox variant="muted">Belum ada riwayat penggantian QRIS.</NoticeBox>
               )}
             </CardContent>
           </Card>
@@ -285,10 +292,10 @@ export default function HalamanKelolaQris() {
           cancelText="Periksa Kembali"
           onConfirm={simpanQris}
         >
-          <p style={{ color: '#5d4037' }}>
+          <NoticeBox variant="warning">
             QRIS aktif akan diganti. QRIS lama tetap tersimpan sebagai riwayat dan pelanggan
             dengan pesanan aktif akan menerima notifikasi. Pastikan kata sandi dan OTP sudah benar.
-          </p>
+          </NoticeBox>
         </Modal>
       )}
     </div>

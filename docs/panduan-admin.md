@@ -21,7 +21,7 @@
 |---|:---:|:---:|
 | Kelola data buku, stok, foto, kategori | Ya | Ya |
 | Lihat dan koreksi **modal per unit** | **Tidak** | Ya |
-| Lihat **laporan laba** | **Tidak** | Ya |
+| Lihat **laporan keuangan** | **Tidak** | Ya |
 | Gabung buku duplikat | Tidak | Ya |
 | Buka/tutup Toko Libur | Lihat saja | Ya |
 | Periksa awal bukti pembayaran | Ya | Ya |
@@ -69,7 +69,7 @@ Setelah masuk sebagai admin, Anda diarahkan ke **Kelola Buku**. Menu admin di He
 
 ### 3.2 Modal (Admin Utama saja)
 - Isi/koreksi **modal per unit** dengan **alasan wajib**. Riwayat modal lama, modal baru, alasan, pelaku, dan waktu tersimpan.
-- Koreksi modal **tidak mengubah laba historis** penjualan yang sudah `Selesai`. Laporan menampilkan laba historis dan hitung ulang secara terpisah.
+- Koreksi modal **tidak mengubah data transaksi** yang sudah `Selesai`. Riwayat modal lama, modal baru, dan alasan tetap tersimpan; rincian laba tidak ditampilkan di halaman laporan.
 - Admin Biasa yang mencoba mengakses endpoint modal mendapat **403**, dan field modal tidak pernah dikirim ke browser.
 
 ### 3.3 Hapus dan gabung duplikat
@@ -167,7 +167,8 @@ Yang dicatat: nominal, waktu proses, metode/bukti, admin pemroses, dan riwayat r
 ## 9. Penjualan Offline dan Laporan
 
 ### Penjualan offline (Admin Biasa & Admin Utama)
-- Catat penjualan langsung di booth: judul, jumlah unit, **harga jual aktual** (boleh berbeda dari katalog), dan keterangan.
+- Catat penjualan langsung di booth: judul, jumlah unit, **harga jual aktual** (boleh berbeda dari katalog), dan catatan singkat.
+- Dropdown **Judul buku** hanya menampilkan judul dengan sisa stok lebih dari 0. Saat judul dipilih, **harga katalog** tampil sebagai referensi dan mengisi harga awal; harga tersebut masih boleh diubah sesuai harga kesepakatan lapak.
 - Transaksi langsung berstatus **Selesai**; `stockTotal` dikurangi atomik per buku.
 - Jika stok berkurang, keranjang Customer terdampak otomatis disesuaikan/dihapus, diberi `needsReview`, dan Customer wajib menyetujui ulang sebelum checkout.
 - Kunci `idempotencyKey` mencegah duplikat akibat klik ganda.
@@ -177,13 +178,13 @@ Yang dicatat: nominal, waktu proses, metode/bukti, admin pemroses, dan riwayat r
 - **Hanya Admin Utama** yang memutuskan. Semua keputusan tercatat di audit append-only.
 
 ### Laporan (Admin Utama saja)
-Buka **Laporan Keuangan**. Filter harian, bulanan, atau tahunan (WIB). Menampilkan:
-- total pembayaran terverifikasi (uang diterima) vs penjualan selesai;
-- unit terjual, kanal online vs offline;
-- pembatalan dan refund;
-- **laba historis** (memakai snapshot modal saat transaksi) dan **hitung ulang** (memakai modal terbaru) secara terpisah.
+Buka **Laporan Keuangan**. Pilih periode **Harian**, **Bulanan**, atau **Tahunan** beserta tanggal, bulan, atau tahunnya. Seluruh periode memakai zona waktu **WIB (Asia/Jakarta)**. Halaman ini sengaja ringkas dan hanya menampilkan:
 
-Pembayaran terverifikasi yang bukunya belum diserahkan dihitung sebagai **uang diterima**, bukan penjualan selesai, bukan laba terealisasi.
+- **Ringkasan Penjualan** — Total Pemasukan, Penjualan Online, dan Penjualan Offline.
+- **Ringkasan Transaksi & Buku** — Total Buku Terjual (unit), Jumlah Transaksi Online, Jumlah Transaksi Offline, serta jumlah dan nominal Pesanan Dibatalkan.
+- **Riwayat Transaksi** — waktu, kanal Online/Offline, kode transaksi/pesanan, dan nominal.
+
+Pemasukan dihitung dari pembayaran terverifikasi. Pembayaran yang bukunya belum diserahkan tetap dihitung sebagai **pemasukan**, bukan penjualan selesai. Rincian laba, modal, dan refund tidak ditampilkan di halaman ini; pengelolaan refund tetap dilakukan lewat menu **Refund**.
 
 ---
 

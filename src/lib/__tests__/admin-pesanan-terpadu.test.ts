@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   TAB_PROSES_PESANAN,
+  pembatalanMenungguKeputusan,
   gabungkanDaftarPesanan,
+  jadwalMenungguKonfirmasi,
   labelAksiNotifikasi,
   labelTab,
+  pembayaranMenungguVerifikasi,
+  penandaStatusPesanan,
   saringDaftarPesanan,
   tabDariJenisNotifikasi,
   tabDariQuery,
@@ -17,7 +21,7 @@ describe('Halaman Proses Pesanan terpadu', () => {
       'Semua',
       'Perlu Verifikasi Bayar',
       'Perlu Konfirmasi Jadwal',
-      'Pembatalan & Refund',
+      'Pembatalan',
       'Siap Diambil / Selesai',
     ])
     for (const tab of TAB_PROSES_PESANAN) {
@@ -44,40 +48,123 @@ describe('Halaman Proses Pesanan terpadu', () => {
     expect(tabDariJenisNotifikasi('REFUND_KEPUTUSAN')).toBe('pembatalan-refund')
     expect(tabDariJenisNotifikasi('PESANAN_DIBUAT')).toBe('semua')
     expect(labelAksiNotifikasi('pembatalan-refund', 'PEMBATALAN')).toBe('Tinjau Pembatalan')
-    expect(labelAksiNotifikasi('pembatalan-refund', 'REFUND_KEPUTUSAN')).toBe('Proses Refund')
+    expect(labelAksiNotifikasi('pembatalan-refund', 'REFUND_KEPUTUSAN')).toBe('Tinjau Pembatalan')
   })
 
-  it('menggabungkan empat antrean menjadi satu pesanan tanpa duplikat', () => {
+  it('menggabungkan tiga antrean menjadi satu pesanan tanpa duplikat', () => {
     const dasar = {
       id: 'order-1',
       orderNumber: 'AKB-20261129-000001',
       orderStatus: 'MENUNGGU_DIAMBIL',
       paymentProofStatus: 'TERVERIFIKASI',
       paymentReviewStatus: 'DISETUJUI',
+      paidAt: '2026-11-29T02:00:00.000Z',
       totalAmount: 150000,
       pickupStatus: 'DISETUJUI',
       pickupSundayDate: '2026-12-06',
-      refundStatus: null,
+      refundStatus: 'PERLU_DIPROSES',
       cancelReason: null,
+      cancelledAt: null,
     }
     const hasil = gabungkanDaftarPesanan({
-      pembayaran: [{ ...dasar, paymentProofStatus: 'MENUNGGU_VERIFIKASI' }],
+      pembayaran: [{ ...dasar, paymentProofStatus: 'MENUNGGU_VERIFIKASI', paidAt: null }],
       jadwal: [dasar],
       pembatalan: [dasar],
-      refund: [{ ...dasar, refundStatus: 'PERLU_DIPROSES' }],
     })
 
     expect(hasil).toHaveLength(1)
     expect(hasil[0]).toMatchObject({
       id: 'order-1',
-      perluBayar: true,
-      perluJadwal: true,
-      perluPembatalanRefund: true,
+      perluBayar: false,
+      perluJadwal: false,
+      perluPembatalan: false,
       siapAtauSelesai: true,
       refundStatus: 'PERLU_DIPROSES',
     })
+    // Status final dari sumber mana pun mengalahkan antrean pembayaran basi,
+    // dan refund tidak lagi menambah penanda pembatalan.
+    expect(penandaStatusPesanan(hasil[0])).toEqual([
+      { label: 'Siap Diambil', variant: 'success' },
+    ])
     expect(saringDaftarPesanan(hasil, 'siap-diambil-selesai')).toHaveLength(1)
     expect(saringDaftarPesanan(gabungkanDaftarPesanan({ jadwal: [dasar] }), 'verifikasi-bayar')).toHaveLength(0)
+  })
+
+  it('menghapus badge Perlu bayar begitu pembayaran lunas', () => {
+    const lunas = {
+      orderStatus: 'MENUNGGU_DIAMBIL',
+      paymentProofStatus: 'TERVERIFIKASI',
+      paymentReviewStatus: 'DISETUJUI',
+      paidAt: '2026-11-29T02:00:00.000Z',
+    }
+    expect(pembayaranMenungguVerifikasi({ ...lunas, paymentProofStatus: 'MENUNGGU_VERIFIKASI' })).toBe(false)
+    expect(pembayaranMenungguVerifikasi(lunas)).toBe(false)
+    expect(
+      pembayaranMenungguVerifikasi({
+        ...lunas,
+        paidAt: null,
+        paymentProofStatus: 'MENUNGGU_VERIFIKASI',
+        paymentReviewStatus: 'BELUM_DIPERIKSA',
+      })
+    ).toBe(true)
+    expect(
+      pembayaranMenungguVerifikasi({ orderStatus: 'MENUNGGU_PEMBAYARAN', paymentProofStatus: 'BELUM_DIUNGGAH' })
+    ).toBe(true)
+  })
+
+  it('hanya menandai Perlu jadwal saat MENUNGGU_KONFIRMASI', () => {
+    expect(jadwalMenungguKonfirmasi({ pickupStatus: 'MENUNGGU_KONFIRMASI' })).toBe(true)
+    expect(jadwalMenungguKonfirmasi({ pickupStatus: 'DISETUJUI' })).toBe(false)
+    expect(jadwalMenungguKonfirmasi({ pickupStatus: 'PERUBAHAN_MENUNGGU_PERSETUJUAN' })).toBe(false)
+    expect(jadwalMenungguKonfirmasi({ pickupStatus: 'PERLU_TANGGAL_BARU' })).toBe(false)
+  })
+
+  it('tidak menganggap penolakan final pertama sebagai keputusan pembayaran selesai', () => {
+    // BR-014: tolak ke-1 kembali ke pemeriksa awal yang sama.
+    expect(
+      pembayaranMenungguVerifikasi({
+        orderStatus: 'MENUNGGU_PEMBAYARAN',
+        paymentProofStatus: 'MENUNGGU_VERIFIKASI',
+        paymentReviewStatus: 'DIKEMBALIKAN_KE_PEMERIKSA',
+        paidAt: null,
+      })
+    ).toBe(true)
+  })
+
+  it('menandai pembatalan hanya bila pengajuannya belum final', () => {
+    expect(pembatalanMenungguKeputusan({ orderStatus: 'MENUNGGU_DIAMBIL', cancelReason: 'Ubah rencana' })).toBe(true)
+    expect(
+      pembatalanMenungguKeputusan({
+        orderStatus: 'DIBATALKAN',
+        cancelReason: 'Ubah rencana',
+        cancelledAt: '2026-11-29T02:00:00.000Z',
+      })
+    ).toBe(false)
+    expect(pembatalanMenungguKeputusan({ orderStatus: 'MENUNGGU_DIAMBIL', cancelReason: null })).toBe(false)
+  })
+
+  it('menampilkan status ringkas bila tidak ada aksi tertunda', () => {
+    const dasar = {
+      id: 'order-2',
+      orderNumber: 'AKB-20261129-000002',
+      orderStatus: 'MENUNGGU_DIAMBIL',
+      paymentProofStatus: 'TERVERIFIKASI',
+      paymentReviewStatus: 'DISETUJUI',
+      paidAt: '2026-11-29T02:00:00.000Z',
+      totalAmount: 90000,
+      pickupStatus: 'DISETUJUI',
+      pickupSundayDate: '2026-12-06',
+      cancelReason: null,
+    }
+    const [siap] = gabungkanDaftarPesanan({ jadwal: [dasar] })
+    expect(penandaStatusPesanan(siap)).toEqual([{ label: 'Siap Diambil', variant: 'success' }])
+
+    const [selesai] = gabungkanDaftarPesanan({
+      pembatalan: [{ ...dasar, orderStatus: 'SELESAI' }],
+    })
+    expect(penandaStatusPesanan(selesai)).toEqual([{ label: 'Selesai', variant: 'success' }])
+    expect(JSON.stringify(penandaStatusPesanan(siap)).toLowerCase()).not.toContain('modal')
+    expect(JSON.stringify(penandaStatusPesanan(siap)).toLowerCase()).not.toContain('costprice')
   })
 })
 

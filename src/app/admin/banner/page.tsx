@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 // src/app/admin/banner/page.tsx
 // Halaman pengelolaan Banner Promosi (FR-BNR).
@@ -7,7 +7,16 @@
 // 100% Bahasa Indonesia, tema kertas klasik.
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Button, Input, Card, CardContent, Badge, AlertBanner } from "@/components/ui"
+import {
+  Button,
+  Input,
+  Card,
+  CardContent,
+  Badge,
+  AlertBanner,
+  NoticeBox,
+  PageHeader,
+} from "@/components/ui"
 
 type Role = "PENGUNGGUNG" | "CUSTOMER" | "ADMIN_BIASA" | "ADMIN_UTAMA"
 
@@ -211,7 +220,7 @@ export default function AdminBannerPage() {
   if (cekSesi) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-12">
-        <p className="text-center text-sm text-brown-500">Memuat sesi...</p>
+        <p className="text-center text-sm text-[var(--text-secondary)]">Memuat sesi...</p>
       </div>
     )
   }
@@ -224,21 +233,26 @@ export default function AdminBannerPage() {
           title="Akses ditolak"
           description="Halaman ini hanya dapat diakses oleh Admin Biasa atau Admin Utama."
         />
-        <p className="mt-4 text-center text-sm">
-          Silakan <a href="/login" className="text-brown-600 underline">masuk</a> dengan akun admin.
-        </p>
+        <NoticeBox variant="info" className="mt-4 text-center">
+          Silakan{' '}
+          <a href="/login" className="text-[var(--text-secondary)] underline">
+            masuk
+          </a>{' '}
+          dengan akun admin.
+        </NoticeBox>
       </div>
     )
   }
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
-      <h1 className="mb-2 text-center text-3xl font-bold text-brown-700">
-        Banner Promosi
-      </h1>
-      <p className="mb-8 text-center text-sm text-brown-500">
-        Kelola banner promosi yang tampil di halaman beranda dan katalog.
-      </p>
+      <PageHeader
+        title="Banner Promosi"
+        subtitle="Kelola banner promosi yang tampil di halaman beranda dan katalog."
+        notice="Admin Biasa maksimal memiliki 3 banner berstatus Menunggu. Banner yang disetujui Admin Utama akan tampil otomatis di halaman publik."
+        noticeVariant="muted"
+        className="mb-8"
+      />
 
       {error && <AlertBanner type="error" title="Terjadi kesalahan" description={error} />}
       {pesan && <AlertBanner type="success" title="Berhasil" description={pesan} />}
@@ -246,13 +260,9 @@ export default function AdminBannerPage() {
       {/* Form pengajuan banner */}
       <Card className="mb-8">
         <CardContent>
-          <h2 className="mb-4 text-lg font-semibold text-brown-700">
+          <h2 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">
             Ajukan Banner Baru
           </h2>
-          <p className="mb-4 text-xs text-brown-500">
-            Admin Biasa maksimal memiliki 3 banner berstatus Menunggu. Banner yang
-            disetujui Admin Utama akan tampil otomatis di halaman publik.
-          </p>
 
           <form onSubmit={ajukanBanner} className="space-y-4">
             <Input
@@ -306,13 +316,13 @@ export default function AdminBannerPage() {
       </div>
 
       {loading && (
-        <p className="py-8 text-center text-sm text-brown-500">Memuat banner...</p>
+        <p className="py-8 text-center text-sm text-[var(--text-secondary)]">Memuat banner...</p>
       )}
 
       {!loading && banners.length === 0 && (
         <Card>
           <CardContent>
-            <p className="py-6 text-center text-sm text-brown-500">
+            <p className="py-6 text-center text-sm text-[var(--text-secondary)]">
               Belum ada banner pada kategori ini.
             </p>
           </CardContent>
@@ -340,26 +350,26 @@ export default function AdminBannerPage() {
                       <Badge variant={varianStatus[b.status] || "neutral"}>
                         {labelStatus[b.status] || b.status}
                       </Badge>
-                      <span className="text-xs text-brown-400">
+                      <span className="text-xs text-[var(--text-muted)]">
                         Urutan: {b.sortOrder}
                       </span>
                     </div>
 
-                    <h3 className="font-semibold text-brown-700">
+                    <h3 className="font-semibold text-[var(--text-primary)]">
                       {b.title || "(Tanpa judul)"}
                     </h3>
                     {b.description && (
-                      <p className="text-sm text-brown-500">{b.description}</p>
+                      <p className="text-sm text-[var(--text-secondary)]">{b.description}</p>
                     )}
                     {b.url && (
-                      <p className="mt-1 break-all text-xs text-brown-400">
+                      <p className="mt-1 break-all text-xs text-[var(--text-muted)]">
                         {b.url}
                       </p>
                     )}
 
                     {/* Alasan penolakan HANYA untuk Admin Utama (GR-03) */}
                     {adalahAdminUtama && b.rejectReason && (
-                      <p className="mt-2 rounded bg-red-50 p-2 text-xs text-red-700">
+                      <p className="mt-2 rounded bg-[var(--status-danger-bg)] p-2 text-xs text-[var(--status-danger-text)]">
                         Alasan penolakan: {b.rejectReason}
                       </p>
                     )}
@@ -424,7 +434,7 @@ export default function AdminBannerPage() {
                       )}
 
                       {milikSendiri && (
-                        <span className="self-center text-xs text-brown-400">
+                        <span className="self-center text-xs text-[var(--text-muted)]">
                           Diajukan oleh Anda
                         </span>
                       )}

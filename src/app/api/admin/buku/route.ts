@@ -8,6 +8,7 @@ import { getSessionUser } from '@/lib/auth'
 import { boleLihatModalLaba, butuhAksesAdmin } from '@/lib/rbac'
 import { catatAudit } from '@/lib/pembayaranServer'
 import { dtoBuku } from '@/lib/buku'
+import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { kodeBukuBerikutnya } from '@/lib/kodeBuku'
 import { daftarNamaUnik } from '@/lib/namaBuku'
 import { samakanNamaBuku } from '@/lib/normalisasiNama'
@@ -55,7 +56,12 @@ export async function GET(request: Request) {
     ])
 
     return NextResponse.json({
-      books: books.map((book: any) => dtoBuku(book, user.role)),
+      // Status turunan ikut disanutasi saat dibaca agar data lama dengan stok 0
+      // tetap terbaca "Terjual" walaupun belum pernah disimpan ulang.
+      books: books.map((book: any) => ({
+        ...dtoBuku(book, user.role),
+        status: statusBukuOtomatis(book.status, book.stockTotal),
+      })),
       penulis: daftarNamaUnik(semuaBuku.map((book) => book.author)),
       penerbit: daftarNamaUnik(semuaBuku.map((book) => book.publisher)),
     })
@@ -111,7 +117,7 @@ export async function POST(request: Request) {
             costPrice: modal,
             stockTotal: Number(stockTotal || 0),
             stockReserved: 0,
-            status: 'TERSEDIA',
+            status: statusBukuOtomatis('TERSEDIA', stockTotal),
             categoryId: String(categoryId || ''),
           },
         })

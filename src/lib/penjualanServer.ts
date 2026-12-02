@@ -3,6 +3,7 @@
 // dan agregasi laporan keuangan. Semua akses DB memakai prisma()/client transaksi (GR-03).
 
 import prisma from '@/lib/prisma'
+import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { buatNotifikasi, catatAudit } from '@/lib/pembayaranServer'
 import { nominalPembayaran } from '@/lib/pembatalanServer'
 import {
@@ -37,14 +38,17 @@ export async function daftarBukuPenjualan(client?: Klien) {
       status: true,
     },
   })
-  return buku.map((b: any) => ({
-    id: b.id,
-    code: b.code,
-    title: b.title,
-    sellingPrice: b.sellingPrice,
-    status: b.status,
-    stokTersedia: Math.max(0, Number(b.stockTotal) - Number(b.stockReserved)),
-  }))
+  return buku
+    .map((b: any) => ({
+      id: b.id,
+      code: b.code,
+      title: b.title,
+      sellingPrice: b.sellingPrice,
+      status: b.status,
+      stokTersedia: Math.max(0, Number(b.stockTotal) - Number(b.stockReserved)),
+    }))
+    // Buku habis tidak ditawarkan di form penjualan offline.
+    .filter((b: any) => Number(b.stokTersedia) > 0 && Number(b.sellingPrice) > 0)
 }
 
 async function ambilCostTerkini(client: Klien, bookIds: string[]) {
@@ -199,11 +203,21 @@ export async function catatPenjualanOffline(args: {
   const tersimpan: any[] = []
   const bukuTerdampak: Record<string, BukuPenjualan> = {}
   const judulMap: Record<string, string> = {}
+  const stokBerjalan: Record<string, number> = {}
 
   for (const r of rencana.rencana) {
+    // Hitung stok akhir sendiri agar status tetap benar bila satu judul muncul
+    // lebih dari sekali dalam transaksi yang sama.
+    const stokSebelum = stokBerjalan[r.bookId] ?? Number(petaBuku[r.bookId].stockTotal)
+    const stokSesudah = Math.max(0, stokSebelum - r.quantity)
+    stokBerjalan[r.bookId] = stokSesudah
+
     await client.book.update({
       where: { id: r.bookId },
-      data: { stockTotal: { decrement: r.quantity } },
+      data: {
+        stockTotal: { decrement: r.quantity },
+        status: statusBukuOtomatis(petaBuku[r.bookId].status, stokSesudah),
+      },
     })
     const item = await client.offlineSaleItem.create({
       data: {
@@ -221,7 +235,7 @@ export async function catatPenjualanOffline(args: {
     })
     tersimpan.push(item)
     judulMap[r.bookId] = r.title
-    bukuTerdampak[r.bookId] = { ...petaBuku[r.bookId], stockTotal: r.stokSesudah }
+    bukuTerdampak[r.bookId] = { ...petaBuku[r.bookId], stockTotal: stokSesudah }
     await client.stockMovement.create({
       data: {
         bookId: r.bookId,

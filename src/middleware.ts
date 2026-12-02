@@ -10,7 +10,7 @@ import type { NextRequest } from 'next/server';
 
 // Fungsi helper cek butuh login
 function butuhLogin(path: string): boolean {
-  const halamanButuhLogin = ['/account', '/admin', '/order', '/checkout', '/keranjang', '/pesanan', '/profil'];
+  const halamanButuhLogin = ['/account', '/admin', '/order', '/checkout', '/keranjang', '/pesanan', '/profil', '/store-status'];
   return halamanButuhLogin.some(
     (awalan) => path === awalan || path.startsWith(`${awalan}/`)
   );

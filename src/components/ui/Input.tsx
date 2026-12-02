@@ -2,7 +2,7 @@
 
 // src/components/ui/Input.tsx
 // Input, Textarea, dan Select dengan label, helper text, dan pesan error
-// Tema kertas klasik: krem #f5f0e5, cokelat #4d372d, border #d7ccc8
+// Tema baca gelap hangat: permukaan var(--bg-surface-muted), border var(--border-subtle), teks var(--text-primary).
 
 import * as React from "react"
 
@@ -47,13 +47,13 @@ export const Input = (props: InputProps) => {
   } = props as InputProps & { className?: string }
 
   const baseClass =
-    "w-full rounded-lg border border-[#D9C9BA] bg-[#FFFDF9] px-3 py-2 text-sm text-[#3E2723] shadow-sm placeholder:text-[#9A8578] transition-colors focus:outline-none focus:border-[#8D5B4C] focus:ring-2 focus:ring-[#8D5B4C]/20"
+    "w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-sm placeholder:text-[var(--text-muted)] transition-colors focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-primary)]/25"
   const mergedClass = className ? `${baseClass} ${className}` : baseClass
 
   return (
     <div className="space-y-1.5">
       {label && (
-        <label className="mb-1.5 block text-xs font-semibold text-[#6B4F43]">{label}</label>
+        <label className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)]">{label}</label>
       )}
 
       {as === "select" ? (
@@ -84,10 +84,10 @@ export const Input = (props: InputProps) => {
       )}
 
       {helperText && !error && (
-        <p className="text-xs text-[#8D5B4C]">{helperText}</p>
+        <p className="text-xs text-[var(--text-secondary)]">{helperText}</p>
       )}
 
-      {error && <p className="text-xs text-[#9A4A34]">{error}</p>}
+      {error && <p className="text-xs text-[var(--status-danger-text)]">{error}</p>}
     </div>
   )
 }
@@ -98,7 +98,7 @@ export type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement> & 
   error?: string
 }
 
-/** Textarea — pembungkus <Input as="textarea"> dengan gaya kertas klasik. */
+/** Textarea — pembungkus <Input as="textarea"> dengan gaya gelap hangat. */
 export const Textarea = ({ label, helperText, error, ...rest }: TextareaProps) => (
   <Input as="textarea" label={label} helperText={helperText} error={error} {...rest} />
 )
@@ -110,7 +110,7 @@ export type SelectProps = React.SelectHTMLAttributes<HTMLSelectElement> & {
   options: Array<{ value: string | number; label: string }>
 }
 
-/** Select — dropdown dengan gaya kertas klasik yang sama dengan Input. */
+/** Select — dropdown dengan gaya gelap hangat yang sama dengan Input. */
 export const Select = ({ label, helperText, error, options, ...rest }: SelectProps) => (
   <Input
     as="select"

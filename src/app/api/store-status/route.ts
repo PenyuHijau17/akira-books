@@ -1,100 +1,128 @@
+// src/app/api/store-status/route.ts
+// Status Toko Libur / Tutup Toko — otorisasi server-side (GR-02),
+// alasan wajib dari Admin Utama, riwayat dengan actor asli, dan audit
+// append-only (GR-06). 100% Bahasa Indonesia.
+
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
+import { getSessionUser } from '@/lib/auth'
+import { catatAudit } from '@/lib/pembayaranServer'
+import { pesanHasilStatusToko, validasiAlasanTutup } from '@/lib/statusToko'
 
-// GET /api/store-status - Dapatkan status toko saat ini
+function gagal(pesan: string, status: number) {
+  return NextResponse.json({ success: false, error: pesan }, { status })
+}
+
+// GET /api/store-status — status toko saat ini (publik, tanpa data sensitif).
 export async function GET() {
   try {
-    // Cari status toko yang aktif (atau terakhir jika tidak ada yang aktif)
-    const storeStatus = await prisma().storeStatus.findFirst({
+    const client = prisma()
+    // Kompatibel dengan data lama yang id-nya uuid, bukan '1'.
+    const didapat = await client.storeStatus.findFirst({
       orderBy: { updatedAt: 'desc' },
     })
-
-    // Jika tidak ada record, buat default (toko terbuka)
-    const defaultStatus = await prisma().storeStatus.create({
-      data: { isOpen: true },
-      select: { id: true, isOpen: true, activeClosureReason: true, updatedAt: true },
-    })
-
-    // Ambil riwayat penutupan terkini
-    const recentClosures = await prisma().storeClosureHistory.findMany({
-      orderBy: { closedAt: 'desc' },
-      take: 5,
-      select: {
-        closedAt: true,
-        actorNameSnapshot: true,
-        lastReason: true,
-      },
-    })
+    const status =
+      didapat ??
+      (await client.storeStatus.create({
+        data: { id: '1', isOpen: true },
+      }))
 
     return NextResponse.json({
-      isOpen: storeStatus?.isOpen ?? defaultStatus.isOpen,
-      activeClosureReason: storeStatus?.activeClosureReason,
-      lastUpdated: storeStatus?.updatedAt,
-      recentClosures,
+      isOpen: status.isOpen,
+      activeClosureReason: status.activeClosureReason,
+      lastUpdated: status.updatedAt,
     })
   } catch (error) {
     console.error('Error fetching store status:', error)
-    return NextResponse.json(
-      { error: 'Gagal mengambil status toko' },
-      { status: 500 }
-    )
+    return gagal('Gagal mengambil status toko', 500)
   }
 }
 
-// POST /api/store-status - Perbarui status toko (hanya Admin Utama)
+// POST /api/store-status — ubah status toko (hanya Admin Utama).
 export async function POST(request: Request) {
   try {
-    const body = await request.json()
-    const { isOpen, reason } = body
+    const user = await getSessionUser(request)
+    if (!user) return gagal('Sesi tidak valid. Silakan masuk kembali.', 401)
+    if (user.role !== 'ADMIN_UTAMA') {
+      return gagal('Hanya Admin Utama yang dapat mengubah status toko', 403)
+    }
+
+    const body = await request.json().catch(() => null)
+    const isOpen = body?.isOpen
 
     if (typeof isOpen !== 'boolean') {
-      return NextResponse.json(
-        { error: 'Parameter isOpen wajib diisi' },
-        { status: 400 }
-      )
+      return gagal('Parameter isOpen wajib diisi', 400)
     }
 
-    // Cek role - hanya Admin Utama yang boleh mengubah status toko
-    // Middleware RBAC akan memvalidasi ini, tetapi kita juga check di sini
-
-    const updated = await prisma().storeStatus.upsert({
-      where: { id: '1' }, // Single record pattern
-      update: {
-        isOpen,
-        activeClosureReason: isOpen ? null : reason || '',
-        updatedAt: new Date(),
-      },
-      create: {
-        isOpen,
-        activeClosureReason: !isOpen ? reason || 'Toko libur' : '',
-        updatedAt: new Date(),
-      },
-      select: { id: true, isOpen: true, activeClosureReason: true, updatedAt: true },
-    })
-
-    // Catat ke riwayat closure - gunakan field yang sesuai dengan schema
+    let alasan = ''
     if (!isOpen) {
-      await prisma().storeClosureHistory.create({
-        data: {
-          closedAt: new Date(),
-          actorNameSnapshot: 'Admin Utama',
-          actorRoleSnapshot: 'ADMIN_UTAMA',
-          lastReason: reason || 'Toko libur',
-          actorUserId: '', // Akan diisi dari sesi admin saat implementasi lengkap
-        },
-      })
+      const hasil = validasiAlasanTutup(body?.reason)
+      if (!hasil.valid) {
+        return gagal(hasil.pesan ?? 'Alasan tutup toko wajib diisi', 400)
+      }
+      alasan = hasil.alasan
     }
+
+    const client = prisma()
+    const tersimpan = await client.$transaction(async (tx: any) => {
+      const sebelumnya = await tx.storeStatus.findFirst({
+        orderBy: { updatedAt: 'desc' },
+      })
+      const nilaiBaru = {
+        isOpen,
+        activeClosureReason: isOpen ? null : alasan,
+        updatedAt: new Date(),
+      }
+
+      const status = sebelumnya
+        ? await tx.storeStatus.update({
+            where: { id: sebelumnya.id },
+            data: nilaiBaru,
+          })
+        : await tx.storeStatus.create({
+            data: { id: '1', ...nilaiBaru },
+          })
+
+      if (!isOpen) {
+        await tx.storeClosureHistory.create({
+          data: {
+            closedAt: new Date(),
+            actorNameSnapshot: user.name ?? user.email,
+            actorRoleSnapshot: 'ADMIN_UTAMA',
+            lastReason: alasan,
+            actorUserId: user.id,
+          },
+        })
+      }
+
+      await catatAudit({
+        client: tx,
+        actorId: user.id,
+        actorRole: 'ADMIN_UTAMA',
+        action: isOpen ? 'BUKA_TOKO' : 'TUTUP_TOKO',
+        targetEntity: 'STORE_STATUS',
+        targetId: status.id,
+        oldValue: {
+          isOpen: sebelumnya?.isOpen ?? true,
+          activeClosureReason: sebelumnya?.activeClosureReason ?? null,
+        },
+        newValue: {
+          isOpen,
+          activeClosureReason: isOpen ? null : alasan,
+        },
+        reason: isOpen ? null : alasan,
+      })
+
+      return status
+    })
 
     return NextResponse.json({
       success: true,
-      data: updated,
-      message: isOpen ? 'Toko dibuka kembali' : 'Toko dikirim libur',
+      data: tersimpan,
+      message: pesanHasilStatusToko(isOpen),
     })
   } catch (error: any) {
     console.error('Error updating store status:', error)
-    return NextResponse.json(
-      { error: error.message || 'Gagal memperbarui status toko' },
-      { status: 500 }
-    )
+    return gagal(error?.message || 'Gagal memperbarui status toko', 500)
   }
 }

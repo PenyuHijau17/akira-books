@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
+  aksiDasarPembayaran,
   ajukanPemeriksaanAwal,
   ambilAlih,
   bolehUnggahBukti,
   bolehUnggahUlang,
   mintaBuktiBaru,
+  pembayaranSudahFinal,
+  penilaianAksiPembayaran,
   putuskanFinal,
   saringDataAdminBiasa,
   statusPesananSetelahLunas,
@@ -227,5 +230,63 @@ describe('Tahap 8 — Koreksi, CFD, dan isolasi modal (BR-017, GR-03)', () => {
     expect(JSON.stringify(hasil)).not.toContain('margin')
     expect(hasil.item.snapshotTitle).toBe('Buku')
     expect(hasil.riwayat[0].isLatest).toBe(true)
+  })
+})
+
+describe('Kunci aksi pembayaran yang sudah diputuskan', () => {
+  it('mengenal pembayaran lunas dari bukti, putusan, waktu bayar, atau status pesanan', () => {
+    expect(pembayaranSudahFinal({ paymentProofStatus: 'TERVERIFIKASI' })).toBe(true)
+    expect(pembayaranSudahFinal({ paymentReviewStatus: 'DISETUJUI' })).toBe(true)
+    expect(pembayaranSudahFinal({ paidAt: '2026-11-29T02:00:00.000Z' })).toBe(true)
+    expect(pembayaranSudahFinal({ orderStatus: 'MENUNGGU_DIAMBIL' })).toBe(true)
+    expect(pembayaranSudahFinal({ orderStatus: 'SELESAI' })).toBe(true)
+    expect(
+      pembayaranSudahFinal({
+        orderStatus: 'MENUNGGU_PEMBAYARAN',
+        paymentProofStatus: 'MENUNGGU_VERIFIKASI',
+        paymentReviewStatus: 'BELUM_DIPERIKSA',
+      })
+    ).toBe(false)
+  })
+
+  it('mengubah pilihan dropdown dua tahap menjadi nama aksi API', () => {
+    expect(aksiDasarPembayaran('PERIKSA_AWAL_DITERUSKAN')).toBe('PERIKSA_AWAL')
+    expect(aksiDasarPembayaran('PUTUS_FINAL_DISETUJUI')).toBe('PUTUS_FINAL')
+    expect(aksiDasarPembayaran('BAYAR_CFD')).toBe('BAYAR_CFD')
+  })
+
+  it('memblokir verifikasi ganda setelah lunas', () => {
+    for (const aksi of [
+      'PERIKSA_AWAL_DITERUSKAN',
+      'PERIKSA_AWAL_DITOLAK',
+      'PUTUS_FINAL_DISETUJUI',
+      'PUTUS_FINAL_DITOLAK',
+      'MINTA_BUKTI_BARU',
+      'AMBIL_ALIH',
+    ]) {
+      const hasil = penilaianAksiPembayaran(aksi, { sudahFinal: true, adaBukti: true })
+      expect(hasil.boleh).toBe(false)
+      expect(hasil.alasan).toContain('sudah terverifikasi')
+    }
+  })
+
+  it('menonaktifkan verifikasi bukti sebelum bukti diunggah', () => {
+    expect(
+      penilaianAksiPembayaran('PUTUS_FINAL_DISETUJUI', { sudahFinal: false, adaBukti: false }).boleh
+    ).toBe(false)
+    expect(
+      penilaianAksiPembayaran('PERIKSA_AWAL_DITERUSKAN', { sudahFinal: false, adaBukti: false })
+        .alasan
+    ).toContain('Belum ada bukti')
+    // Meminta bukti baru justru sah saat bukti belum tersedia.
+    expect(
+      penilaianAksiPembayaran('MINTA_BUKTI_BARU', { sudahFinal: false, adaBukti: false }).boleh
+    ).toBe(true)
+    expect(penilaianAksiPembayaran('BAYAR_CFD', { sudahFinal: false, adaBukti: false }).boleh).toBe(
+      true
+    )
+    expect(
+      penilaianAksiPembayaran('PUTUS_FINAL_DISETUJUI', { sudahFinal: false, adaBukti: true }).boleh
+    ).toBe(true)
   })
 })

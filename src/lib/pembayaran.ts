@@ -356,6 +356,103 @@ export function statusPesananSetelahLunas(
   return pickupStatus === 'DISETUJUI' ? 'MENUNGGU_DIAMBIL' : 'SUDAH_DIBAYAR'
 }
 
+/** Status minim untuk menilai apakah pembayaran sudah final/lunas. */
+export type StatusPembayaranRingkas = {
+  orderStatus?: string | null
+  paymentProofStatus?: string | null
+  paymentReviewStatus?: string | null
+  paidAt?: Date | string | null
+}
+
+/**
+ * Sumber kebenaran tunggal untuk "sudah diverifikasi/lunas". Dipakai baik oleh
+ * tampilan (menyembunyikan tombol verifikasi) maupun API (menolak pemrosesan
+ * ganda). OD-01: jadwal yang lebih dulu disetujui menaikkan status ke
+ * MENUNGGU_DIAMBIL, tetapi tetap termasuk pembayaran lunas.
+ */
+export function pembayaranSudahFinal(order: StatusPembayaranRingkas): boolean {
+  return (
+    String(order.paymentProofStatus || '') === 'TERVERIFIKASI' ||
+    String(order.paymentReviewStatus || '') === 'DISETUJUI' ||
+    Boolean(order.paidAt) ||
+    ['SUDAH_DIBAYAR', 'MENUNGGU_DIAMBIL', 'SELESAI'].includes(
+      String(order.orderStatus || '')
+    )
+  )
+}
+
+const AKSI_TERBATAS_SETELAH_FINAL = new Set([
+  'PERIKSA_AWAL',
+  'PUTUS_FINAL',
+  'MINTA_BUKTI_BARU',
+  'AMBIL_ALIH',
+])
+
+// Hanya verifikasi bukti yang memerlukan berkas terunggah. "Minta bukti baru"
+// justru sah ketika bukti belum ada, sehingga sengaja tidak dimasukkan.
+const AKSI_MEMBUTUHKAN_BUKTI = new Set(['PERIKSA_AWAL', 'PUTUS_FINAL', 'AMBIL_ALIH'])
+
+/** Ubah nilai aksi UI menjadi nama aksi API (dua tahap memakai awalan). */
+export function aksiDasarPembayaran(aksi: string): string {
+  const nilai = String(aksi || '').toUpperCase()
+  if (nilai.startsWith('PERIKSA_AWAL_')) return 'PERIKSA_AWAL'
+  if (nilai.startsWith('PUTUS_FINAL_')) return 'PUTUS_FINAL'
+  return nilai
+}
+
+/**
+ * Penilaian satu aksi pembayaran berdasarkan status terkini. Dipakai UI untuk
+ * mengunci tombol dan API untuk menolak aksi yang tidak sah (GR-02).
+ */
+export function penilaianAksiPembayaran(
+  aksi: string,
+  kondisi: {
+    sudahFinal: boolean
+    adaBukti: boolean
+    paymentProofStatus?: string | null
+    paymentReviewStatus?: string | null
+  }
+): { boleh: boolean; alasan: string | null } {
+  const dasar = aksiDasarPembayaran(aksi)
+  if (kondisi.sudahFinal && AKSI_TERBATAS_SETELAH_FINAL.has(dasar)) {
+    return {
+      boleh: false,
+      alasan: 'Pembayaran sudah terverifikasi/lunas; tindakan ini tidak dapat diproses ganda.',
+    }
+  }
+  if (!kondisi.adaBukti && AKSI_MEMBUTUHKAN_BUKTI.has(dasar)) {
+    return {
+      boleh: false,
+      alasan: 'Belum ada bukti pembayaran yang diunggah. Verifikasi bukti tidak tersedia.',
+    }
+  }
+
+  const statusBukti = typeof kondisi.paymentProofStatus === 'string' ? kondisi.paymentProofStatus : ''
+  const statusReview = typeof kondisi.paymentReviewStatus === 'string' ? kondisi.paymentReviewStatus : ''
+  if (
+    dasar === 'PERIKSA_AWAL' &&
+    statusBukti &&
+    (statusBukti !== 'MENUNGGU_VERIFIKASI' ||
+      !['BELUM_DIPERIKSA', 'DIKEMBALIKAN_KE_PEMERIKSA'].includes(statusReview))
+  ) {
+    return {
+      boleh: false,
+      alasan: 'Pemeriksaan awal hanya tersedia untuk bukti yang menunggu pemeriksaan.',
+    }
+  }
+  if (
+    dasar === 'PUTUS_FINAL' &&
+    statusReview &&
+    !['MENUNGGU_PUTUSAN_UTAMA', 'DIAMBIL_ALIH_UTAMA'].includes(statusReview)
+  ) {
+    return {
+      boleh: false,
+      alasan: 'Putusan final hanya tersedia setelah pemeriksaan awal diteruskan atau kasus diambil alih.',
+    }
+  }
+  return { boleh: true, alasan: null }
+}
+
 /**
  * Tahap 2 — Hanya Admin Utama. Tolak ke-1 kembali ke pemeriksa awal yang sama;
  * tolak ke-2 langsung diambil alih Admin Utama. Tidak ada persetujuan otomatis.

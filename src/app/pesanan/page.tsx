@@ -5,7 +5,18 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertBanner, Badge, Button, Card, CardContent, CardFooter, CardHeader } from '@/components/ui'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  NoticeBox,
+  PageHeader,
+} from '@/components/ui'
+import { BatasanPelanggan } from '@/components/BatasanPelanggan'
 import { labelStatusPesanan } from '@/lib/pesanan'
 
 type ItemPesanan = {
@@ -50,7 +61,7 @@ function warnaStatus(status: string) {
   return 'info' as const
 }
 
-export default function HalamanPesanan() {
+function IsiHalamanPesanan() {
   const router = useRouter()
   const [daftar, setDaftar] = useState<Pesanan[]>([])
   const [memuat, setMemuat] = useState(true)
@@ -96,7 +107,11 @@ export default function HalamanPesanan() {
 
   return (
     <div className="container" style={{ padding: '2rem 0' }}>
-      <h1 style={{ color: '#4d372d', marginBottom: '1.5rem' }}>Pesanan Saya</h1>
+      <PageHeader
+        title="Pesanan Saya"
+        subtitle="Lihat status pembayaran dan jadwal pengambilan pesanan Anda."
+        style={{ marginBottom: '1.5rem' }}
+      />
 
       {pesanError && (
         <AlertBanner type="error" title="Gagal memuat pesanan" description={pesanError} />
@@ -107,7 +122,7 @@ export default function HalamanPesanan() {
       ) : daftar.length === 0 ? (
         <Card>
           <CardContent>
-            <p>Anda belum memiliki pesanan.</p>
+            <NoticeBox variant="muted">Anda belum memiliki pesanan.</NoticeBox>
           </CardContent>
           <CardFooter>
             <Button onClick={() => router.push('/katalog')}>Mulai Belanja</Button>
@@ -126,29 +141,29 @@ export default function HalamanPesanan() {
                   gap: '0.5rem',
                 }}
               >
-                <strong style={{ color: '#4d372d' }}>{pesanan.orderNumber}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{pesanan.orderNumber}</strong>
                 <Badge variant={warnaStatus(pesanan.orderStatus)}>
                   {labelStatusPesanan(pesanan.orderStatus)}
                 </Badge>
               </CardHeader>
               <CardContent style={{ display: 'grid', gap: '0.35rem' }}>
-                <span style={{ fontSize: '0.9rem', color: '#5d4037' }}>
+                <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                   Dibuat: {tanggalSingkat(pesanan.createdAt)}
                 </span>
-                <span style={{ fontSize: '0.9rem', color: '#5d4037' }}>
+                <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                   Tenggat pembayaran: {tanggalSingkat(pesanan.paymentDeadline)} WIB
                 </span>
-                <span style={{ fontSize: '0.9rem', color: '#5d4037' }}>
+                <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                   Metode: {pesanan.paymentMethod === 'QRIS' ? 'QRIS' : 'Tunai di Tempat (CFD)'}
                 </span>
-                <span style={{ fontSize: '0.9rem', color: '#5d4037' }}>
+                <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                   {pesanan.orderItems.length} judul buku
                 </span>
               </CardContent>
               <CardFooter
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
-                <strong style={{ color: '#4d372d' }}>{rupiah(pesanan.totalAmount)}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{rupiah(pesanan.totalAmount)}</strong>
                 <Button variant="secondary" onClick={() => router.push(`/pesanan/${pesanan.id}`)}>
                   Lihat Detail
                 </Button>
@@ -158,5 +173,13 @@ export default function HalamanPesanan() {
         </div>
       )}
     </div>
+  )
+}
+
+export default function HalamanPesanan() {
+  return (
+    <BatasanPelanggan>
+      <IsiHalamanPesanan />
+    </BatasanPelanggan>
   )
 }

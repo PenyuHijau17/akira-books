@@ -102,7 +102,8 @@ Lakukan pada lingkungan produksi atau staging dengan data uji, lalu bersihkan da
 - [ ] **Daftar** akun Customer baru; pastikan email ganda ditolak.
 - [ ] **Masuk** dan **Keluar** berhasil; sesi baru menggantikan sesi lama.
 - [ ] Cari/filter buku di **Katalog**; buka detail buku.
-- [ ] Tambah buku ke **Keranjang**, ubah jumlah, hapus item.
+- [ ] Tambah buku ke **Keranjang**, ubah jumlah, hapus item; cek badge Keranjang di navbar bertambah/berkurang.
+- [ ] Cek header Keranjang menampilkan ringkasan judul/eksemplar, dan kartu **Ringkasan Belanja** memberi keterangan bahwa **Lanjut ke Checkout** memproses seluruh buku di keranjang sekaligus.
 - [ ] **Checkout**: pilih tanggal Minggu; pastikan tanggal bukan Minggu / lampau ditolak.
 - [ ] Klik **Buat Pesanan** dua kali cepat → hanya **satu** pesanan terbentuk.
 - [ ] Unggah bukti QRIS; cek bukti lama tetap ada saat diganti.
@@ -115,7 +116,7 @@ Lakukan pada lingkungan produksi atau staging dengan data uji, lalu bersihkan da
 - [ ] Coba akses endpoint laporan/modal → ditolak **403**.
 - [ ] Periksa bukti dan ajukan hasil pemeriksaan awal; pastikan **tidak bisa** menyetujui final.
 - [ ] Tolak pemeriksaan tanpa alasan → ditolak sistem.
-- [ ] Catat penjualan offline; pastikan stok dan keranjang Customer terdampak tersinkron.
+- [ ] Catat penjualan offline; pastikan dropdown hanya menampilkan buku bersisa stok, harga katalog tampil sebagai referensi, dan stok serta keranjang Customer terdampak tersinkron.
 
 ### Admin Utama
 - [ ] Setujui pembayaran final → status menjadi **Sudah Dibayar**; setelah jadwal disetujui → **Menunggu Diambil**.
@@ -123,7 +124,7 @@ Lakukan pada lingkungan produksi atau staging dengan data uji, lalu bersihkan da
 - [ ] Buat/nonaktifkan Admin Biasa dengan OTP; pastikan sesi lama langsung dicabut.
 - [ ] Buka/tutup Toko Libur dengan alasan; cek checkout ditolak saat tutup.
 - [ ] Setujui koreksi harga offline; cek keputusan tercatat di audit.
-- [ ] Buka **Laporan Keuangan**; bandingkan laba historis vs hitung ulang.
+- [ ] Buka **Laporan Keuangan**; pastikan ringkasan penjualan, transaksi, buku terjual, dan pembatalan sesuai periode WIB, dengan riwayat transaksi yang menampilkan kanal dan nominal.
 - [ ] Lihat **Peringatan Notifikasi** dan **Backup & Pemulihan**.
 - [ ] Pastikan catatan audit **tidak bisa** diubah/dihapus lewat aplikasi.
 

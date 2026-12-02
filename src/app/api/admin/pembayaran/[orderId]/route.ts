@@ -8,17 +8,18 @@ import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import {
   ambilAlih,
-  ajukanPemeriksaanAwal,
   hitungTenggatPerpanjangan,
   lanjutkanTimer,
   mintaBuktiBaru,
-  putuskanFinal,
+  pembayaranSudahFinal,
+  penilaianAksiPembayaran,
   saringDataAdminBiasa,
   statusPesananSetelahLunas,
   validasiBayarCfd,
   validasiKoreksi,
   type StateVerifikasi,
 } from '@/lib/pembayaran'
+import { jalankanKeputusanPembayaranUtama } from '@/lib/keputusanUtamaServer'
 import {
   ambilBuktiTerkini,
   buatNotifikasi,
@@ -176,6 +177,18 @@ export async function POST(
         if (!order) throw new Error('Pesanan tidak ditemukan')
 
         const bukti = await ambilBuktiTerkini(orderId, tx)
+
+        // Kunci aksi verifikasi di server, bukan hanya di tampilan (GR-02):
+        // pembayaran lunas tidak boleh diproses ganda, dan verifikasi bukti
+        // tidak dapat dijalankan sebelum bukti diunggah.
+        const penilaianAksi = penilaianAksiPembayaran(aksi, {
+          sudahFinal: pembayaranSudahFinal(order),
+          adaBukti: Boolean(bukti),
+          paymentProofStatus: order.paymentProofStatus,
+          paymentReviewStatus: order.paymentReviewStatus,
+        })
+        if (!penilaianAksi.boleh) throw new Error(penilaianAksi.alasan || 'Aksi pembayaran tidak tersedia')
+
         const state: StateVerifikasi = {
           orderStatus: order.orderStatus,
           paymentProofStatus: order.paymentProofStatus,
@@ -186,206 +199,22 @@ export async function POST(
 
         let ringkasan: Record<string, unknown> = {}
 
-        if (aksi === 'PERIKSA_AWAL') {
-          const keputusan = String(body.keputusan || '').toUpperCase()
-          if (keputusan !== 'DITERUSKAN' && keputusan !== 'DITOLAK') {
-            throw new Error('Keputusan pemeriksaan tidak valid')
-          }
-          const verifikasiHasil = ajukanPemeriksaanAwal(
-            state,
-            actor,
-            keputusan as 'DITERUSKAN' | 'DITOLAK',
-            alasan
-          )
-          if (!verifikasiHasil.boleh) throw new Error(verifikasiHasil.alasan || 'Ditolak')
-
-          const statusBukti = verifikasiHasil.statusBuktiAkhir
-          await tx.order.update({
-            where: { id: orderId },
-            data: {
-              paymentReviewStatus: verifikasiHasil.state.paymentReviewStatus,
-              paymentReviewerId: verifikasiHasil.state.paymentReviewerId,
-              paymentProofStatus: statusBukti,
-              paymentRejectReason: keputusan === 'DITOLAK' ? alasan : null,
-            },
-          })
-          if (bukti) {
-            await tx.paymentEvidence.update({
-              where: { id: bukti.id },
-              data: {
-                status: statusBukti,
-                initialCheckedById: actor.id,
-                initialCheckedAt: sekarang,
-                rejectionReason: keputusan === 'DITOLAK' ? alasan : null,
-              },
-            })
-          }
-          await tx.paymentVerificationRecord.create({
-            data: {
-              orderId,
-              evidenceId: bukti?.id || '',
-              stage: 'PEMERIKSAAN_AWAL',
-              decision: keputusan,
-              actorId: actor.id,
-              actorRole: actor.role,
-              reason: alasan || null,
-            },
-          })
-          await catatRiwayatStatus({
+        if (aksi === 'PERIKSA_AWAL' || aksi === 'PUTUS_FINAL') {
+          ringkasan = await jalankanKeputusanPembayaranUtama({
+            tx,
             orderId,
-            domain: 'PAYMENT',
-            oldStatus: order.paymentProofStatus,
-            newStatus: statusBukti,
-            reason:
-              keputusan === 'DITERUSKAN'
-                ? 'Pemeriksaan awal diteruskan ke Admin Utama'
-                : `Pemeriksaan awal menolak bukti: ${alasan}`,
-            actorId: actor.id,
-            actorRole: actor.role,
-            client: tx,
-          })
-
-          if (keputusan === 'DITERUSKAN') {
-            await selesaikanReminder({
-              orderId,
-              types: ['PENGINGAT_BUKTI'],
-              client: tx,
-            })
-            await buatReminder({ orderId, type: 'PENGINGAT_PUTUSAN', client: tx })
-            await notifikasiAdmins({
-              groupKey: `putusan:menunggu:${orderId}:${sekarang.getTime()}`,
-              message: `Bukti pesanan ${order.orderNumber} menunggu putusan final Admin Utama.`,
-              client: tx,
-            })
-          } else {
-            await selesaikanReminder({
-              orderId,
-              types: ['PENGINGAT_BUKTI', 'PENGINGAT_PUTUSAN'],
-              client: tx,
-            })
-            await buatNotifikasi({
-              userId: order.customerId,
-              groupKey: `bukti:ditolak-awal:${orderId}:${sekarang.getTime()}`,
-              message: `Bukti pesanan ${order.orderNumber} perlu diganti. Alasan: ${alasan}`,
-              client: tx,
-            })
-          }
-
-          await catatAudit({
-            actorId: actor.id,
-            actorRole: actor.role,
-            action: 'PERIKSA_AWAL_PEMBAYARAN',
-            targetEntity: 'PaymentEvidence',
-            targetId: bukti?.id || orderId,
-            oldValue: { status: order.paymentProofStatus },
-            newValue: { status: statusBukti, keputusan },
-            reason: alasan || 'Pemeriksaan awal diteruskan',
-            client: tx,
-          })
-          ringkasan = { keputusan, statusBukti, statusReview: verifikasiHasil.state.paymentReviewStatus }
-        } else if (aksi === 'PUTUS_FINAL') {
-          const keputusan = String(body.keputusan || '').toUpperCase()
-          if (keputusan !== 'DISETUJUI' && keputusan !== 'DITOLAK') {
-            throw new Error('Keputusan final tidak valid')
-          }
-          const verifikasiHasil = putuskanFinal(
+            order,
+            bukti,
             state,
             actor,
-            keputusan as 'DISETUJUI' | 'DITOLAK',
+            aksi,
+            keputusan: String(body.keputusan || '').toUpperCase() as
+              | 'DITERUSKAN'
+              | 'DISETUJUI'
+              | 'DITOLAK',
             alasan,
-            order.pickupStatus
-          )
-          if (!verifikasiHasil.boleh) throw new Error(verifikasiHasil.alasan || 'Ditolak')
-
-          const statusBuktiAkhir = verifikasiHasil.statusBuktiAkhir
-          const statusOrder = verifikasiHasil.state.orderStatus
-          await tx.order.update({
-            where: { id: orderId },
-            data: {
-              orderStatus: statusOrder,
-              paymentProofStatus: statusBuktiAkhir,
-              paymentReviewStatus: verifikasiHasil.state.paymentReviewStatus,
-              paymentRejectedCount: verifikasiHasil.state.paymentRejectedCount,
-              paymentRejectReason: keputusan === 'DITOLAK' ? alasan : null,
-              paidAt: keputusan === 'DISETUJUI' ? sekarang : null,
-            },
+            sekarang,
           })
-          if (bukti) {
-            await tx.paymentEvidence.update({
-              where: { id: bukti.id },
-              data: {
-                status: statusBuktiAkhir,
-                rejectionCount: verifikasiHasil.state.paymentRejectedCount,
-                rejectionReason: keputusan === 'DITOLAK' ? alasan : null,
-                finalApprovedById: keputusan === 'DISETUJUI' ? actor.id : null,
-                finalDecisionAt: sekarang,
-              },
-            })
-          }
-          await tx.paymentVerificationRecord.create({
-            data: {
-              orderId,
-              evidenceId: bukti?.id || '',
-              stage: 'KEPUTUSAN_FINAL',
-              decision: keputusan,
-              actorId: actor.id,
-              actorRole: actor.role,
-              reason: alasan || null,
-            },
-          })
-          await catatRiwayatStatus({
-            orderId,
-            domain: 'PAYMENT',
-            oldStatus: order.paymentProofStatus,
-            newStatus: statusBuktiAkhir,
-            reason: `Putusan final Admin Utama: ${keputusan}`,
-            actorId: actor.id,
-            actorRole: actor.role,
-            client: tx,
-          })
-          if (statusOrder !== order.orderStatus) {
-            await catatRiwayatStatus({
-              orderId,
-              domain: 'ORDER',
-              oldStatus: order.orderStatus,
-              newStatus: statusOrder,
-              reason: 'Pembayaran disetujui final Admin Utama (OD-01)',
-              actorId: actor.id,
-              actorRole: actor.role,
-              client: tx,
-            })
-          }
-          await selesaikanReminder({
-            orderId,
-            types: ['PENGINGAT_BUKTI', 'PENGINGAT_PUTUSAN'],
-            client: tx,
-          })
-          await buatNotifikasi({
-            userId: order.customerId,
-            groupKey: `pembayaran:putusan:${orderId}:${sekarang.getTime()}`,
-            message:
-              keputusan === 'DISETUJUI'
-                ? `Pembayaran pesanan ${order.orderNumber} disetujui.`
-                : `Pembayaran pesanan ${order.orderNumber} ditolak. Alasan: ${alasan}`,
-            client: tx,
-          })
-          await catatAudit({
-            actorId: actor.id,
-            actorRole: actor.role,
-            action: 'PUTUS_FINAL_PEMBAYARAN',
-            targetEntity: 'Order',
-            targetId: orderId,
-            oldValue: { orderStatus: order.orderStatus, statusBukti: order.paymentProofStatus },
-            newValue: { orderStatus: statusOrder, statusBukti: statusBuktiAkhir },
-            reason: alasan || 'Persetujuan final Admin Utama',
-            client: tx,
-          })
-          ringkasan = {
-            keputusan,
-            statusOrder,
-            statusBukti: statusBuktiAkhir,
-            jumlahPenolakan: verifikasiHasil.state.paymentRejectedCount,
-          }
         } else if (aksi === 'MINTA_BUKTI_BARU') {
           const tenggatDiajukan =
             body.tenggatBaru ||

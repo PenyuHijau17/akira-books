@@ -1,8 +1,9 @@
-'use client';
+﻿'use client';
 
 // src/app/forgot-password/page.tsx
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { AlertBanner, Button, Card, CardContent, Input, NoticeBox, PageHeader } from '@/components/ui';
 
 export default function LupaSandiPage() {
   const [email, setEmail] = useState('');
@@ -39,29 +40,42 @@ export default function LupaSandiPage() {
 
   return (
     <div className="max-w-md mx-auto py-12 px-4">
-      <h2 className="text-center text-3xl font-bold mb-8">Lupa Kata Sandi?</h2>
-      {error && (
-        <div className="mb-4 p-3 rounded border-red-100 bg-red-100 text-red-800">
-          {error}
-        </div>
-      )}
+      <PageHeader
+        title="Lupa Kata Sandi?"
+        subtitle="Masukkan email terdaftar untuk menerima bantuan pemulihan kata sandi."
+        className="mb-6"
+      />
+
+      {error && <AlertBanner type="error" title="Gagal Mengirim" description={error} />}
       {success && (
-        <div className="mb-4 p-3 rounded border-green-100 bg-green-100 text-green-800">
-          <p>Tautan telah dikirim</p>
-        </div>
+        <AlertBanner
+          type="success"
+          title="Tautan Terkirim"
+          description="Jika email terdaftar, tautan pemulihan kata sandi akan dikirim."
+        />
       )}
-      <p className="text-center mb-6">Masukkan email terdaftar</p>
-      <form>
-        <div>
-          <label>Email</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </div>
-        <button type="submit" className="w-full py-3 px-6 bg-primary-600 text-white" disabled={loading}>
-          {loading ? 'Mengirim...' : 'Kirim'}
-        </button>
-      </form>
-      <p className="text-center text-sm mt-6">
-        <a href="/login">Masuk ke akun</a>
+
+      <Card>
+        <CardContent>
+          <NoticeBox variant="info" className="mb-4">
+            Masukkan email terdaftar pada akun Anda.
+          </NoticeBox>
+          <div className="space-y-4">
+            <Input
+              type="email"
+              label="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="contoh@domain.com"
+            />
+            <Button onClick={handleKirim} isLoading={loading} loadingText="Mengirim...">
+              Kirim Tautan
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+      <p className="text-center text-sm mt-6 text-[var(--text-secondary)]">
+        <a href="/login" className="font-semibold text-[var(--accent-primary)] hover:underline">Masuk ke akun</a>
       </p>
     </div>
   );

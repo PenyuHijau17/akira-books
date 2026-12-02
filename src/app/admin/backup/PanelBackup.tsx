@@ -6,7 +6,17 @@
 // GR-02/GR-03: otorisasi dan penyaringan data dilakukan di server.
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertBanner, Badge, Button, Card, CardContent, CardHeader, Input } from '@/components/ui'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  Input,
+  NoticeBox,
+  PageHeader,
+} from '@/components/ui'
 
 type Riwayat = {
   id: string
@@ -123,18 +133,17 @@ export default function PanelBackup() {
 
   return (
     <main className="container" style={{ padding: '2rem 1rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={{ marginBottom: '0.25rem' }}>Backup &amp; Pemulihan</h1>
-          <p style={{ margin: 0, color: '#6b584e' }}>
-            Database dan seluruh berkas media dikemas, dikompresi, lalu dienkripsi dengan age.
-            Hanya Admin Utama yang dapat memicu backup manual.
-          </p>
-        </div>
-        <Button variant="secondary" onClick={muat} disabled={memuat}>
-          Muat Ulang
-        </Button>
-      </div>
+      <PageHeader
+        title="Backup & Pemulihan"
+        notice="Database dan seluruh berkas media dikemas, dikompresi, lalu dienkripsi dengan age. Hanya Admin Utama yang dapat memicu backup manual."
+        noticeVariant="muted"
+        className="mb-6"
+        actions={
+          <Button variant="secondary" onClick={muat} disabled={memuat}>
+            Muat Ulang
+          </Button>
+        }
+      />
 
       {pesan && (
         <div style={{ marginTop: '1rem' }}>
@@ -217,13 +226,15 @@ export default function PanelBackup() {
         </CardHeader>
         <CardContent>
           {memuat && <p>Sedang memuat riwayat…</p>}
-          {!memuat && daftar.length === 0 && <p>Belum ada arsip backup.</p>}
+          {!memuat && daftar.length === 0 && (
+            <NoticeBox variant="muted">Belum ada arsip backup.</NoticeBox>
+          )}
           {!memuat && daftar.length > 0 && (
             <div style={{ display: 'grid', gap: '0.75rem' }}>
               {daftar.map((item) => (
                 <div
                   key={item.id}
-                  style={{ borderBottom: '1px solid #d7ccc8', paddingBottom: '0.75rem' }}
+                  style={{ borderBottom: '1px solid var(--border-subtle)', paddingBottom: '0.75rem' }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <strong>{item.namaFile}</strong>
@@ -231,11 +242,11 @@ export default function PanelBackup() {
                       {LABEL_STATUS[item.status] || item.status}
                     </Badge>
                   </div>
-                  <p style={{ margin: '0.35rem 0', color: '#6b584e', fontSize: '0.9rem' }}>
+                  <p style={{ margin: '0.35rem 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
                     {LABEL_JENIS[item.jenis] || item.jenis} · {item.ukuranTampil} · {waktuWIB(item.dibuatPada)} WIB · {item.dibuatOleh}
                   </p>
                   {item.keterangan && (
-                    <p style={{ margin: '0.25rem 0', color: '#6b584e', fontSize: '0.85rem' }}>
+                    <p style={{ margin: '0.25rem 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
                       {item.keterangan}
                     </p>
                   )}

@@ -3,6 +3,7 @@
 // notifikasi, dan riwayat domain. Akses database selamanya memakai prisma()/client transaksi.
 
 import prisma from '@/lib/prisma'
+import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import {
   buatNotifikasi,
   catatRiwayatStatus,
@@ -181,12 +182,16 @@ export async function kembalikanStokSelesai(args: {
   const daftarBuku = bookIds.length
     ? await client.book.findMany({
         where: { id: { in: bookIds } },
-        select: { id: true, status: true },
+        select: { id: true, status: true, stockTotal: true },
       })
     : []
-  const petaBuku: Record<string, { id: string; status: string }> = {}
-  for (const buku of daftarBuku as Array<{ id: string; status: string }>) {
-    petaBuku[buku.id] = { id: buku.id, status: buku.status }
+  const petaBuku: Record<string, { id: string; status: string; stockTotal: number }> = {}
+  for (const buku of daftarBuku as Array<{ id: string; status: string; stockTotal: number }>) {
+    petaBuku[buku.id] = {
+      id: buku.id,
+      status: buku.status,
+      stockTotal: Number(buku.stockTotal),
+    }
   }
 
   const cek = validasiStokKoreksi(items as Array<{ bookId: string; quantity: number }>, petaBuku)
@@ -197,13 +202,18 @@ export async function kembalikanStokSelesai(args: {
     jumlahPerBuku.set(item.bookId, (jumlahPerBuku.get(item.bookId) || 0) + item.quantity)
   }
   const hasil: Array<{ bookId: string; quantity: number }> = []
+  const stokBerjalan: Record<string, number> = {}
   for (const bookId of cek.urutanBookId) {
     const quantity = jumlahPerBuku.get(bookId) || 0
+    const stokSebelum = stokBerjalan[bookId] ?? petaBuku[bookId].stockTotal
+    const stokSesudah = stokSebelum + quantity
+    stokBerjalan[bookId] = stokSesudah
     await client.book.update({
       where: { id: bookId },
       data: {
         stockTotal: { increment: quantity },
         stockReserved: { increment: quantity },
+        status: statusBukuOtomatis(petaBuku[bookId].status, stokSesudah),
       },
     })
     await client.stockMovement.create({
@@ -310,7 +320,7 @@ export async function riwayatPembatalan(client?: any, orderId?: string) {
   const orm = client ?? prisma()
   if (!orderId) return []
   return orm.orderStatusHistory.findMany({
-    where: { orderId, domain: { in: ['ORDER', 'REFUND'] } },
+    where: { orderId, domain: { in: ['ORDER', 'REFUND', 'PEMBATALAN'] } },
     orderBy: { createdAt: 'desc' },
     take: 40,
   })

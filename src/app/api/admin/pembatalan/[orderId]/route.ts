@@ -9,6 +9,7 @@ import {
   penilaianPembatalan,
   statusSebelumSelesai,
   sudahDisetujuiFinal,
+  validasiAlasanTeks,
   validasiKoreksiSelesai,
 } from '@/lib/pembatalan'
 import {
@@ -386,6 +387,50 @@ export async function POST(
             stockSold: false,
             stokDikembalikan: stok.length,
           }
+        } else if (aksi === 'TOLAK_PEMBATALAN') {
+          if (['SELESAI', 'DIBATALKAN'].includes(order.orderStatus)) {
+            throw new Error('Pesanan sudah selesai atau dibatalkan; penolakan tidak tersedia')
+          }
+          const cekAlasan = validasiAlasanTeks(alasan)
+          if (!cekAlasan.valid) throw new Error(cekAlasan.alasan || 'Alasan penolakan wajib diisi')
+
+          // Penolakan tidak mengubah status pesanan. Keputusan tetap tercatat
+          // di riwayat domain PEMBATALAN dan audit append-only (GR-06).
+          await catatRiwayatStatus({
+            orderId: order.id,
+            domain: 'PEMBATALAN',
+            oldStatus: order.orderStatus,
+            newStatus: 'DITOLAK',
+            reason: `Pengajuan pembatalan ditolak: ${alasan}`,
+            actorId: actor.id,
+            actorRole: actor.role,
+            client: tx,
+          })
+          await catatAudit({
+            actorId: actor.id,
+            actorRole: actor.role,
+            action: 'TOLAK_PEMBATALAN',
+            targetEntity: 'Order',
+            targetId: order.id,
+            oldValue: { orderStatus: order.orderStatus, cancelReason: order.cancelReason },
+            newValue: { keputusan: 'DITOLAK', alasan },
+            reason: alasan,
+            client: tx,
+          })
+          // Pengajuan sudah diputus, sehingga alasan pengajuan dibersihkan agar
+          // penanda "Perlu pembatalan" tidak tetap menyala. Riwayat dan audit
+          // tetap menyimpan alasan lengkap (GR-06).
+          await tx.order.update({
+            where: { id: order.id },
+            data: { cancelReason: null, cancelReasonTambahan: null },
+          })
+          await buatNotifikasi({
+            userId: order.customerId,
+            groupKey: `pembatalan:ditolak:${order.id}:${sekarang.getTime()}`,
+            message: `Pengajuan pembatalan pesanan ${order.orderNumber} ditolak. Alasan: ${alasan}`,
+            client: tx,
+          })
+          ringkasan = { keputusan: 'DITOLAK', alasan }
         } else {
           throw new Error('Aksi pembatalan tidak dikenali')
         }

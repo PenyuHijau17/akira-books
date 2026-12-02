@@ -6,7 +6,7 @@
 // 100% Bahasa Indonesia; komponen @/components/ui; tema krem/cokelat.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertBanner, Badge, Button, Card, CardContent } from '@/components/ui'
+import { AlertBanner, Badge, Button, Card, CardContent, NoticeBox, PageHeader } from '@/components/ui'
 import { AvatarPengguna } from '@/components/AvatarPengguna'
 import { formatWaktuWIB } from '@/lib/notifikasi'
 import type {
@@ -46,13 +46,13 @@ const PILIHAN_JENIS: Array<{ nilai: FilterJenisNotifikasi; label: string }> = [
 
 const kelasJenis = (aktif: boolean) =>
   aktif
-    ? 'whitespace-nowrap rounded-full bg-[#4A2C2A] px-3 py-1.5 text-xs font-semibold text-[#FAF6F0]'
-    : 'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold text-[#6B4F43] transition hover:bg-white'
+    ? 'whitespace-nowrap rounded-full bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)]'
+    : 'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-muted)]'
 
 const kelasStatus = (aktif: boolean) =>
   aktif
-    ? 'whitespace-nowrap rounded-full bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-semibold text-[#4A2C2A] shadow-sm'
-    : 'whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[#6B584E]'
+    ? 'whitespace-nowrap rounded-full bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] shadow-sm'
+    : 'whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]'
 
 function pesanError(error: unknown, pengganti: string): string {
   return error instanceof Error && error.message ? error.message : pengganti
@@ -216,36 +216,37 @@ export default function HalamanNotifikasi() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="font-serif text-2xl text-[#4A2C2A]">Notifikasi</h1>
-          <p className="mt-1 text-sm text-[#6B584E]">
-            {admin
-              ? 'Pilih akun untuk melihat notifikasinya, atau buka Sistem Toko.'
-              : 'Kabar pesanan, pembayaran, jadwal, dan peringatan toko.'}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => (admin && akunDipilih ? muatNotifikasi(akunDipilih) : muatNotifikasi(null))}
-            disabled={memuat}
-            className="px-3 py-1.5 text-xs"
-          >
-            Muat Ulang
-          </Button>
-          {detailTampil && data && data.belumDibaca > 0 && (
+      <PageHeader
+        title="Notifikasi"
+        subtitle={
+          admin
+            ? 'Pilih akun untuk melihat notifikasinya, atau buka Sistem Toko.'
+            : 'Kabar pesanan, pembayaran, jadwal, dan peringatan toko.'
+        }
+        className="mb-6"
+        actions={
+          <div className="flex shrink-0 items-center gap-2">
             <Button
-              variant="primary"
-              onClick={() => tandai([], true)}
-              disabled={memproses}
-              className="whitespace-nowrap px-3 py-1.5 text-xs"
+              variant="secondary"
+              onClick={() => (admin && akunDipilih ? muatNotifikasi(akunDipilih) : muatNotifikasi(null))}
+              disabled={memuat}
+              className="px-3 py-1.5 text-xs"
             >
-              Tandai Semua Dibaca
+              Muat Ulang
             </Button>
-          )}
-        </div>
-      </div>
+            {detailTampil && data && data.belumDibaca > 0 && (
+              <Button
+                variant="primary"
+                onClick={() => tandai([], true)}
+                disabled={memproses}
+                className="whitespace-nowrap px-3 py-1.5 text-xs"
+              >
+                Tandai Semua Dibaca
+              </Button>
+            )}
+          </div>
+        }
+      />
 
       {pesan && (
         <div className="mt-4">
@@ -257,14 +258,19 @@ export default function HalamanNotifikasi() {
         {admin && (
           <section className={akunDipilih ? 'hidden md:block' : ''} aria-label="Daftar akun">
             <Card className="p-3">
-              <h2 className="m-0 px-1 pb-3 font-serif text-base text-[#4A2C2A]">
+              <h2 className="m-0 px-1 pb-3 font-serif text-base text-[var(--text-primary)]">
                 Daftar Akun
               </h2>
               {memuat && !akunDipilih && (
-                <p className="px-1 text-xs text-[#6B584E]">Sedang memuat akun…</p>
+                <p className="px-1 text-xs text-[var(--text-secondary)]">Sedang memuat akun…</p>
               )}
               {!memuat && daftarAkun.length === 0 && (
-                <p className="px-1 text-xs text-[#6B584E]">Belum ada akun dengan notifikasi.</p>
+                <NoticeBox
+                  variant="muted"
+                  style={{ marginTop: '0.5rem', padding: '0.5rem 0.75rem', fontSize: '0.75rem' }}
+                >
+                  Belum ada akun dengan notifikasi.
+                </NoticeBox>
               )}
               <ul className="m-0 grid list-none gap-2 p-0">
                 {daftarAkun.map((akun) => (
@@ -273,7 +279,7 @@ export default function HalamanNotifikasi() {
                       type="button"
                       aria-pressed={akunDipilih?.id === akun.id}
                       onClick={() => bukaAkun(akun)}
-                      className="w-full rounded-lg border border-[#E6DCD0] bg-[#FFFDF9] p-3 text-left transition hover:border-[#C8B6A6] hover:bg-white"
+                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-left transition hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)]"
                     >
                       <div className="flex items-start gap-3">
                         <AvatarPengguna
@@ -283,7 +289,7 @@ export default function HalamanNotifikasi() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-1">
-                            <p className="m-0 truncate text-sm font-bold text-[#4A2C2A]">
+                            <p className="m-0 truncate text-sm font-bold text-[var(--text-primary)]">
                               {akun.nama}
                             </p>
                             {akun.belumDibaca > 0 && (
@@ -292,10 +298,10 @@ export default function HalamanNotifikasi() {
                               </Badge>
                             )}
                           </div>
-                          <p className="m-0 mt-1 line-clamp-1 text-xs text-[#6B584E]">
+                          <p className="m-0 mt-1 line-clamp-1 text-xs text-[var(--text-secondary)]">
                             {akun.cuplikan || 'Belum ada aktivitas.'}
                           </p>
-                          <p className="m-0 mt-1 text-[11px] text-[#9A887A]">
+                          <p className="m-0 mt-1 text-[11px] text-[var(--text-muted)]">
                             {akun.waktuTerbaru
                               ? `${formatWaktuWIB(akun.waktuTerbaru)} WIB`
                               : 'Waktu belum tersedia'}
@@ -317,15 +323,17 @@ export default function HalamanNotifikasi() {
                 <Button variant="ghost" onClick={kembali} className="px-2 py-1 text-xs">
                   ← Kembali ke Daftar Akun
                 </Button>
-                <h2 className="m-0 mt-2 font-serif text-lg text-[#4A2C2A]">
-                  Notifikasi {akunDipilih?.nama || ''}
-                </h2>
+                <Card className="mt-2 p-3">
+                  <h2 className="m-0 font-serif text-lg text-[var(--text-primary)]">
+                    Notifikasi {akunDipilih?.nama || ''}
+                  </h2>
+                </Card>
               </div>
             )}
 
             <div className="grid gap-3">
               <div
-                className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-lg border border-[#E6DCD0] bg-[#FFFDF9] p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 role="group"
                 aria-label="Filter jenis notifikasi"
               >
@@ -343,9 +351,9 @@ export default function HalamanNotifikasi() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-semibold text-[#6B584E]">Status:</span>
+                <span className="font-semibold text-[var(--text-secondary)]">Status:</span>
                 <div
-                  className="flex items-center gap-0.5 rounded-full bg-[#F3ECE1] p-0.5"
+                  className="flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-muted)] p-0.5"
                   role="group"
                   aria-label="Filter status notifikasi"
                 >
@@ -374,18 +382,14 @@ export default function HalamanNotifikasi() {
               </div>
             </div>
 
-            {memuat && <p className="mt-6 text-sm text-[#6B584E]">Sedang memuat notifikasi…</p>}
+            {memuat && <p className="mt-6 text-sm text-[var(--text-secondary)]">Sedang memuat notifikasi…</p>}
 
             {!memuat && kartuTampil.length === 0 && (
-              <Card className="mt-6">
-                <CardContent>
-                  <p className="m-0 text-sm text-[#5D4037]">
-                    {status === 'belum'
-                      ? 'Tidak ada notifikasi belum dibaca pada filter ini.'
-                      : 'Belum ada notifikasi pada filter ini.'}
-                  </p>
-                </CardContent>
-              </Card>
+              <NoticeBox variant="muted" className="mt-6">
+                {status === 'belum'
+                  ? 'Tidak ada notifikasi belum dibaca pada filter ini.'
+                  : 'Belum ada notifikasi pada filter ini.'}
+              </NoticeBox>
             )}
 
             {!memuat && kartuTampil.length > 0 && (
@@ -409,20 +413,20 @@ export default function HalamanNotifikasi() {
                       </div>
 
                       {(kartu.namaPelanggan || kartu.kode) && (
-                        <p className="m-0 mt-3 break-words font-bold text-[#4A2C2A]">
+                        <p className="m-0 mt-3 break-words font-bold text-[var(--text-primary)]">
                           {[kartu.namaPelanggan, kartu.kode].filter(Boolean).join(' • ')}
                         </p>
                       )}
 
-                      <p className="m-0 mt-1 line-clamp-2 text-sm leading-relaxed text-[#5D4037]">
+                      <p className="m-0 mt-1 line-clamp-2 text-sm leading-relaxed text-[var(--text-secondary)]">
                         {kartu.ringkasan}
                       </p>
 
-                      <p className="m-0 mt-2 text-[11px] text-[#9A887A]">
+                      <p className="m-0 mt-2 text-[11px] text-[var(--text-muted)]">
                         {formatWaktuWIB(kartu.waktuTerbaru)} WIB
                       </p>
 
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EDE4D8] pt-3">
+                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
                         {kartu.belumDibaca && (
                           <Button
                             variant="secondary"
@@ -436,7 +440,7 @@ export default function HalamanNotifikasi() {
                         {kartu.tautan && kartu.labelTautan && (
                           <a
                             href={kartu.tautan}
-                            className="inline-flex items-center justify-center rounded-lg bg-[#4A2C2A] px-3 py-1.5 text-xs font-semibold text-[#FAF6F0] shadow-sm transition hover:bg-[#5E3935] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8D5B4C]"
+                            className="inline-flex items-center justify-center rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)] shadow-sm transition hover:bg-[var(--accent-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
                           >
                             {kartu.labelTautan} →
                           </a>

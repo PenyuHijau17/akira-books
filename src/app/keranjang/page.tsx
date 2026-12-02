@@ -5,7 +5,21 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertBanner, Badge, Button, Card, CardContent, CardFooter, CardHeader, Modal } from '@/components/ui'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  Modal,
+  NoticeBox,
+  PageHeader,
+} from '@/components/ui'
+import { BatasanPelanggan } from '@/components/BatasanPelanggan'
+import { hitungJumlahKeranjang } from '@/lib/keranjang'
+import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
 
 type BukuRingkas = {
   id: string
@@ -55,7 +69,7 @@ const rupiah = (nilai: number) =>
     maximumFractionDigits: 0,
   }).format(nilai || 0)
 
-export default function HalamanKeranjang() {
+function IsiHalamanKeranjang() {
   const router = useRouter()
   const [keranjang, setKeranjang] = useState<PayloadKeranjang | null>(null)
   const [memuat, setMemuat] = useState(true)
@@ -63,6 +77,13 @@ export default function HalamanKeranjang() {
   const [pesanError, setPesanError] = useState<string | null>(null)
   const [perluLogin, setPerluLogin] = useState(false)
   const [bukaKonfirmasi, setBukaKonfirmasi] = useState(false)
+
+  const ringkasanJumlah = hitungJumlahKeranjang(keranjang?.items)
+  const ringkasanTeks = memuat
+    ? 'Sedang memuat isi keranjang...'
+    : ringkasanJumlah.totalEksemplar > 0
+      ? `${ringkasanJumlah.jumlahItem} judul buku · ${ringkasanJumlah.totalEksemplar} eksemplar siap diproses.`
+      : 'Keranjang Anda masih kosong. Tambahkan buku dari katalog untuk mulai berbelanja.'
 
   const muat = useCallback(async () => {
     setMemuat(true)
@@ -101,6 +122,7 @@ export default function HalamanKeranjang() {
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Aksi gagal dilakukan')
       setKeranjang(data as PayloadKeranjang)
+      beritahuKeranjangBerubah()
       return data
     } catch (error: any) {
       setPesanError(error?.message || 'Terjadi kesalahan')
@@ -139,10 +161,49 @@ export default function HalamanKeranjang() {
 
   return (
     <div className="container" style={{ padding: '2rem 0' }}>
-      <h1 style={{ color: '#4d372d', marginBottom: '0.5rem' }}>Keranjang Belanja</h1>
-      <p style={{ color: '#5d4037', marginBottom: '1.5rem' }}>
-        Periksa kembali buku yang akan Anda pesan. Item di keranjang belum menahan stok.
-      </p>
+      <PageHeader
+        title="Keranjang Belanja"
+        subtitle={ringkasanTeks}
+        notice={
+          <>
+            Periksa kembali buku yang akan Anda pesan.{' '}
+            <strong>Item di keranjang belum menahan stok</strong> sampai checkout diselesaikan.
+          </>
+        }
+        noticeVariant="info"
+        className="mb-6"
+        badge={
+          <span
+            aria-hidden="true"
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 52,
+              height: 52,
+              flex: '0 0 auto',
+              borderRadius: 14,
+              background: 'var(--accent-primary)',
+              color: 'var(--accent-text)',
+              boxShadow: 'var(--shadow-card)',
+            }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="26"
+              height="26"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 3h2l2.4 12.2a2 2 0 0 0 2 1.8h7.7a2 2 0 0 0 2-1.6L21 7H6" />
+              <circle cx="9.5" cy="20" r="1.2" />
+              <circle cx="18" cy="20" r="1.2" />
+            </svg>
+          </span>
+        }
+      />
 
       {pesanError && (
         <AlertBanner type="error" title="Aksi tidak berhasil" description={pesanError} />
@@ -172,12 +233,12 @@ export default function HalamanKeranjang() {
           {keranjang.penyesuaian.length > 0 && (
             <Card style={{ marginBottom: '1rem' }}>
               <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.1rem', color: '#4d372d' }}>
+                <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
                   Perubahan Stok Terkini
                 </h2>
               </CardHeader>
               <CardContent>
-                <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#5d4037' }}>
+                <ul style={{ margin: 0, paddingLeft: '1.25rem', color: 'var(--text-secondary)' }}>
                   {keranjang.penyesuaian.map((p, indeks) => (
                     <li key={`${p.itemId}-${indeks}`}>
                       {p.jenis === 'DIHAPUS'
@@ -193,7 +254,7 @@ export default function HalamanKeranjang() {
           {keranjang.items.length === 0 ? (
             <Card>
               <CardContent>
-                <p>Keranjang Anda masih kosong.</p>
+                <NoticeBox variant="muted">Keranjang Anda masih kosong.</NoticeBox>
               </CardContent>
               <CardFooter>
                 <Button onClick={() => router.push('/katalog')}>Jelajahi Katalog</Button>
@@ -223,16 +284,16 @@ export default function HalamanKeranjang() {
                                 width: 56,
                                 height: 76,
                                 objectFit: 'cover',
-                                border: '1px solid #d7ccc8',
+                                border: '1px solid var(--border-subtle)',
                                 borderRadius: 4,
                               }}
                             />
                           ) : null}
                           <div>
-                            <strong style={{ color: '#3e2723' }}>
+                            <strong style={{ color: 'var(--text-primary)' }}>
                               {item.book?.title || 'Buku tidak tersedia'}
                             </strong>
-                            <div style={{ fontSize: '0.85rem', color: '#5d4037' }}>
+                            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                               {item.book?.author || '-'} · {item.book?.code || '-'}
                             </div>
                             <div style={{ marginTop: '0.35rem' }}>
@@ -259,10 +320,10 @@ export default function HalamanKeranjang() {
                           style={{
                             width: 72,
                             padding: '0.35rem',
-                            border: '1px solid #d7ccc8',
+                            border: '1px solid var(--border-subtle)',
                             borderRadius: 4,
-                            background: '#f5f0e5',
-                            color: '#3e2723',
+                            background: 'var(--bg-surface-muted)',
+                            color: 'var(--text-primary)',
                           }}
                         />
                         <Button
@@ -282,10 +343,10 @@ export default function HalamanKeranjang() {
                       </div>
 
                       <div style={{ textAlign: 'right', minWidth: 120 }}>
-                        <div style={{ fontWeight: 600, color: '#4d372d' }}>
+                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                           {rupiah(item.subtotal)}
                         </div>
-                        <div style={{ fontSize: '0.8rem', color: '#5d4037' }}>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                           {rupiah(item.book?.sellingPrice || 0)} / eksemplar
                         </div>
                         <Button
@@ -304,19 +365,32 @@ export default function HalamanKeranjang() {
 
               <Card style={{ marginTop: '1.5rem' }}>
                 <CardHeader>
-                  <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+                  <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                     Ringkasan Belanja
                   </h2>
                 </CardHeader>
                 <CardContent>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span>Total sementara</span>
-                    <strong style={{ color: '#4d372d' }}>{rupiah(keranjang.total)}</strong>
+                    <strong style={{ color: 'var(--text-primary)' }}>{rupiah(keranjang.total)}</strong>
                   </div>
-                  <p style={{ fontSize: '0.85rem', color: '#5d4037' }}>
+                  <NoticeBox
+                    variant="muted"
+                    style={{ marginTop: '0.85rem', fontSize: '0.85rem' }}
+                  >
                     Harga final mengikuti snapshot saat checkout. Perubahan katalog tidak
                     memengaruhi pesanan yang sudah dibuat.
-                  </p>
+                  </NoticeBox>
+                  <NoticeBox
+                    variant="info"
+                    aria-label="Informasi checkout semua buku"
+                    style={{ marginTop: '0.85rem' }}
+                  >
+                    <strong>Checkout semua buku sekaligus.</strong> Menekan tombol{' '}
+                    <strong>Lanjut ke Checkout</strong> akan memproses seluruh{' '}
+                    {ringkasanJumlah.jumlahItem} judul ({ringkasanJumlah.totalEksemplar}{' '}
+                    eksemplar) di keranjang ini menjadi satu pesanan.
+                  </NoticeBox>
                 </CardContent>
                 <CardFooter
                   style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}
@@ -343,17 +417,25 @@ export default function HalamanKeranjang() {
             cancelText="Nanti"
             onConfirm={setujuiUlang}
           >
-            <p style={{ color: '#5d4037' }}>
+            <NoticeBox variant="warning">
               {keranjang.alasanTinjau ||
                 'Stok berubah sehingga isi keranjang perlu diperiksa kembali.'}
-            </p>
-            <p style={{ color: '#5d4037' }}>
+            </NoticeBox>
+            <NoticeBox variant="muted">
               Dengan menyetujui, Anda mengonfirmasi kuantitas dan isi keranjang saat ini
               sebelum checkout.
-            </p>
+            </NoticeBox>
           </Modal>
         </>
       )}
     </div>
+  )
+}
+
+export default function HalamanKeranjang() {
+  return (
+    <BatasanPelanggan>
+      <IsiHalamanKeranjang />
+    </BatasanPelanggan>
   )
 }

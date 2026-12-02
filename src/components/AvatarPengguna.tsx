@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 // src/components/AvatarPengguna.tsx
 // Avatar lingkaran: foto profil bila ada, jika tidak inisial nama.
@@ -30,7 +30,7 @@ export function AvatarPengguna({
 
   useEffect(() => setGagal(false), [avatarUrl])
 
-  const dasar = `shrink-0 overflow-hidden rounded-full border border-[#D9C9BA] ${UKURAN[ukuran]} ${className}`
+  const dasar = `shrink-0 overflow-hidden rounded-full border border-[var(--border-subtle)] ${UKURAN[ukuran]} ${className}`
   const namaAman = String(nama || '').trim() || 'pengguna'
 
   if (avatarUrl && !gagal) {
@@ -48,7 +48,7 @@ export function AvatarPengguna({
   return (
     <div
       aria-hidden="true"
-      className={`${dasar} flex items-center justify-center bg-[#4A2C2A] font-semibold text-[#FAF6F0]`}
+      className={`${dasar} flex items-center justify-center bg-[var(--accent-primary)] font-semibold text-[var(--accent-text)]`}
     >
       {inisialNama(namaAman)}
     </div>

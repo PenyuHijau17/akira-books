@@ -15,6 +15,8 @@ import {
   CardFooter,
   CardHeader,
   Input,
+  NoticeBox,
+  PageHeader,
 } from '@/components/ui'
 import {
   TEKS_BATAS_PENGAMBILAN,
@@ -30,6 +32,7 @@ import {
   labelStatusPesanan,
   labelStatusRefund,
 } from '@/lib/pesanan'
+import { BatasanPelanggan } from '@/components/BatasanPelanggan'
 
 type ItemPesanan = {
   id: string
@@ -169,7 +172,7 @@ function PanelLipat({
   const idPanel = useId()
 
   return (
-    <div style={{ border: '1px solid #d7ccc8', borderRadius: 8, overflow: 'hidden' }}>
+    <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 8, overflow: 'hidden' }}>
       <button
         type="button"
         aria-expanded={buka}
@@ -183,8 +186,8 @@ function PanelLipat({
           gap: '0.5rem',
           padding: '0.75rem 0.9rem',
           border: 0,
-          background: '#faf6f0',
-          color: '#4d372d',
+          background: 'var(--bg-page)',
+          color: 'var(--text-primary)',
           font: 'inherit',
           fontWeight: 600,
           textAlign: 'left',
@@ -197,7 +200,7 @@ function PanelLipat({
       {buka && (
         <div
           id={idPanel}
-          style={{ display: 'grid', gap: '0.75rem', padding: '0.9rem', borderTop: '1px solid #d7ccc8' }}
+          style={{ display: 'grid', gap: '0.75rem', padding: '0.9rem', borderTop: '1px solid var(--border-subtle)' }}
         >
           {children}
         </div>
@@ -206,7 +209,7 @@ function PanelLipat({
   )
 }
 
-export default function HalamanDetailPesanan({
+function IsiDetailPesanan({
   params,
 }: {
   params: Promise<{ id: string }>
@@ -630,7 +633,11 @@ export default function HalamanDetailPesanan({
         />
       )}
 
-      <h1 style={{ color: '#4d372d', marginBottom: '1.5rem' }}>Detail Pesanan</h1>
+      <PageHeader
+        title="Detail Pesanan"
+        subtitle="Pantau pembayaran, jadwal pengambilan, dan riwayat pesanan Anda."
+        style={{ marginBottom: '1.5rem' }}
+      />
 
       {pesanError && (
         <AlertBanner type="error" title="Perhatian" description={pesanError} />
@@ -660,7 +667,7 @@ export default function HalamanDetailPesanan({
                 gap: '0.5rem',
               }}
             >
-              <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+              <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                 {pesanan.orderNumber}
               </h2>
               <Badge variant="warning">{labelStatusPesanan(pesanan.orderStatus)}</Badge>
@@ -679,7 +686,7 @@ export default function HalamanDetailPesanan({
               <div>Tenggat pembayaran: {tanggalLengkap(pesanan.paymentDeadline)} WIB</div>
               <div>
                 Sisa waktu:{' '}
-                <strong style={{ color: '#7b2d26' }}>
+                <strong style={{ color: 'var(--status-danger-text)' }}>
                   {formatSisa(sisaDetikDihitung)}
                   {pesanan.pausedAt && typeof pesanan.pausedRemainingSeconds === 'number'
                     ? ' (dijeda karena pengajuan ubah metode)'
@@ -690,12 +697,12 @@ export default function HalamanDetailPesanan({
                 <div>Lunas pada: {tanggalLengkap(pesanan.paidAt)} WIB</div>
               )}
               {pesanan.paymentRejectReason && (
-                <div style={{ color: '#7b2d26' }}>
+                <div style={{ color: 'var(--status-danger-text)' }}>
                   Alasan penolakan: {pesanan.paymentRejectReason}
                 </div>
               )}
               {pesanan.proofRequestReason && (
-                <div style={{ color: '#7b2d26' }}>
+                <div style={{ color: 'var(--status-danger-text)' }}>
                   Bukti baru diminta: {pesanan.proofRequestReason}
                 </div>
               )}
@@ -712,19 +719,19 @@ export default function HalamanDetailPesanan({
                 gap: '0.5rem',
               }}
             >
-              <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+              <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                 Jadwal Pengambilan Minggu
               </h2>
               <Badge variant="warning">{labelStatusJadwal(pesanan.pickupStatus)}</Badge>
             </CardHeader>
             <CardContent style={{ display: 'grid', gap: '0.85rem' }}>
-              <div style={{ color: '#5d4037' }}>
+              <div style={{ color: 'var(--text-secondary)' }}>
                 {formatPengambilanRingkas(pesanan.pickupSundayDate, (nilai) =>
                   `Tanggal aktif: ${tanggalMingguPendek(nilai)}`
                 )}
               </div>
               {pesanan.pickupGroupId && (
-                <div style={{ color: '#5d4037' }}>
+                <div style={{ color: 'var(--text-secondary)' }}>
                   Jadwal gabungan dengan:{' '}
                   {pesanan.anggotaGabungan
                     .filter((a) => a.id !== pesanan.id)
@@ -861,13 +868,13 @@ export default function HalamanDetailPesanan({
               )}
 
               {calonGabungan.length > 0 && (
-                <div style={{ borderTop: '1px solid #d7ccc8', paddingTop: '0.85rem' }}>
-                  <div style={{ color: '#5d4037', marginBottom: '0.4rem' }}>
+                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.85rem' }}>
+                  <NoticeBox variant="info" style={{ marginBottom: '0.4rem' }}>
                     Gabungkan pesanan aktif lainnya ke tanggal yang sama (status pembayaran, nominal,
-                    dan riwayat tetap terpisah):
-                  </div>
+                    dan riwayat tetap terpisah).
+                  </NoticeBox>
                   {calonGabungan.map((item) => (
-                    <label key={item.id} style={{ display: 'block', color: '#4d372d' }}>
+                    <label key={item.id} style={{ display: 'block', color: 'var(--text-primary)' }}>
                       <input
                         type="checkbox"
                         checked={grupTerpilih.includes(item.id)}
@@ -894,10 +901,10 @@ export default function HalamanDetailPesanan({
               )}
 
               {pesanan.riwayatJadwal.length > 0 && (
-                <div style={{ borderTop: '1px solid #d7ccc8', paddingTop: '0.85rem' }}>
-                  <strong style={{ color: '#4d372d' }}>Riwayat Pengajuan Jadwal</strong>
+                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.85rem' }}>
+                  <strong style={{ color: 'var(--text-primary)' }}>Riwayat Pengajuan Jadwal</strong>
                   {pesanan.riwayatJadwal.map((usulan) => (
-                    <div key={usulan.id} style={{ color: '#5d4037', fontSize: '0.9rem' }}>
+                    <div key={usulan.id} style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
                       {tanggalLengkap(usulan.createdAt)} WIB ·{' '}
                       {usulan.jenis === 'USULAN_ADMIN' ? 'Usulan admin' : 'Pengajuan sendiri'}:{' '}
                       {tanggalMingguPendek(usulan.tanggalBaru)} · {usulan.status}
@@ -912,7 +919,7 @@ export default function HalamanDetailPesanan({
           {menungguPembayaran && pesanan.paymentMethod === 'QRIS' && (
             <Card style={{ marginBottom: '1rem' }}>
               <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                   Pembayaran QRIS
                 </h2>
               </CardHeader>
@@ -924,15 +931,17 @@ export default function HalamanDetailPesanan({
                       alt="Kode QRIS toko"
                       style={{ maxWidth: 280, maxHeight: 280, borderRadius: 8 }}
                     />
-                    <p style={{ color: '#5d4037' }}>{qris.pesan}</p>
+                    <NoticeBox variant="info">{qris.pesan}</NoticeBox>
                     {qris.keterangan && (
-                      <p style={{ color: '#5d4037', fontSize: '0.9rem' }}>
+                      <NoticeBox variant="muted" style={{ fontSize: '0.9rem' }}>
                         Keterangan: {qris.keterangan}
-                      </p>
+                      </NoticeBox>
                     )}
                   </>
                 ) : (
-                  <p>QRIS toko belum tersedia. Hubungi Admin Utama.</p>
+                  <NoticeBox variant="warning">
+                    QRIS toko belum tersedia. Hubungi Admin Utama.
+                  </NoticeBox>
                 )}
               </CardContent>
             </Card>
@@ -941,19 +950,19 @@ export default function HalamanDetailPesanan({
           {menungguPembayaran && (
             <Card style={{ marginBottom: '1rem' }}>
               <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                   Unggah Bukti Transfer
                 </h2>
               </CardHeader>
               <CardContent style={{ display: 'grid', gap: '0.85rem' }}>
                 {pesananLain.length > 0 && (
                   <div style={{ display: 'grid', gap: '0.4rem' }}>
-                    <div style={{ color: '#5d4037' }}>
+                    <NoticeBox variant="info">
                       Jika satu transfer QRIS membayar beberapa pesanan, centang semua pesanan
                       yang terkait:
-                    </div>
+                    </NoticeBox>
                     {pesananLain.map((item) => (
-                      <label key={item.id} style={{ color: '#4d372d' }}>
+                      <label key={item.id} style={{ color: 'var(--text-primary)' }}>
                         <input
                           type="checkbox"
                           checked={daftarTerpilih.includes(item.id)}
@@ -990,7 +999,7 @@ export default function HalamanDetailPesanan({
           {pesanan.riwayatBukti.length > 0 && (
             <Card style={{ marginBottom: '1rem' }}>
               <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                   Riwayat Bukti Pembayaran
                 </h2>
               </CardHeader>
@@ -1002,7 +1011,7 @@ export default function HalamanDetailPesanan({
                       display: 'flex',
                       gap: '1rem',
                       flexWrap: 'wrap',
-                      borderBottom: '1px solid #d7ccc8',
+                      borderBottom: '1px solid var(--border-subtle)',
                       paddingBottom: '0.75rem',
                     }}
                   >
@@ -1011,16 +1020,16 @@ export default function HalamanDetailPesanan({
                       alt="Bukti transfer"
                       style={{ width: 90, height: 90, objectFit: 'contain', borderRadius: 6 }}
                     />
-                    <div style={{ color: '#5d4037' }}>
+                    <div style={{ color: 'var(--text-secondary)' }}>
                       <div>
                         {tanggalLengkap(bukti.uploadedAt)} WIB · {rupiah(bukti.amount)}
                       </div>
                       <div>Status: {labelStatusBukti(bukti.status)}</div>
                       {bukti.rejectionReason && (
-                        <div style={{ color: '#7b2d26' }}>Alasan: {bukti.rejectionReason}</div>
+                        <div style={{ color: 'var(--status-danger-text)' }}>Alasan: {bukti.rejectionReason}</div>
                       )}
                       {bukti.proofRequestReason && (
-                        <div style={{ color: '#7b2d26' }}>
+                        <div style={{ color: 'var(--status-danger-text)' }}>
                           Bukti baru: {bukti.proofRequestReason}
                         </div>
                       )}
@@ -1034,7 +1043,7 @@ export default function HalamanDetailPesanan({
           {menungguPembayaran && (
             <Card style={{ marginBottom: '1rem' }}>
               <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                   Pengajuan Perubahan
                 </h2>
               </CardHeader>
@@ -1122,7 +1131,7 @@ export default function HalamanDetailPesanan({
 
           <Card style={{ marginBottom: '1rem' }}>
             <CardHeader>
-              <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+              <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                 Pembatalan Pesanan
               </h2>
             </CardHeader>
@@ -1173,7 +1182,7 @@ export default function HalamanDetailPesanan({
 
           <Card>
             <CardHeader>
-              <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+              <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                 Buku yang Dipesan
               </h2>
             </CardHeader>
@@ -1185,23 +1194,23 @@ export default function HalamanDetailPesanan({
                     display: 'flex',
                     justifyContent: 'space-between',
                     gap: '0.5rem',
-                    borderBottom: '1px solid #d7ccc8',
+                    borderBottom: '1px solid var(--border-subtle)',
                     paddingBottom: '0.5rem',
                   }}
                 >
                   <div>
-                    <strong style={{ color: '#3e2723' }}>{item.snapshotTitle}</strong>
-                    <div style={{ fontSize: '0.85rem', color: '#5d4037' }}>
+                    <strong style={{ color: 'var(--text-primary)' }}>{item.snapshotTitle}</strong>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                       Kode: {item.snapshotCode || '-'} · {item.quantity} eksemplar ·{' '}
                       {rupiah(item.snapshotSellingPrice)} / eksemplar
                     </div>
                   </div>
-                  <strong style={{ color: '#4d372d' }}>{rupiah(item.subtotal)}</strong>
+                  <strong style={{ color: 'var(--text-primary)' }}>{rupiah(item.subtotal)}</strong>
                 </div>
               ))}
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <strong>Total Pesanan</strong>
-                <strong style={{ color: '#4d372d' }}>{rupiah(pesanan.totalAmount)}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{rupiah(pesanan.totalAmount)}</strong>
               </div>
             </CardContent>
             <CardFooter style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -1214,5 +1223,19 @@ export default function HalamanDetailPesanan({
         </>
       )}
     </div>
+  )
+}
+
+// Admin Utama/Admin Biasa dialihkan ke /admin sebelum detail pesanan pelanggan
+// dirender (GR-02). Proteksi data tetap ada di API /api/pesanan/[id].
+export default function HalamanDetailPesanan({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  return (
+    <BatasanPelanggan>
+      <IsiDetailPesanan params={params} />
+    </BatasanPelanggan>
   )
 }

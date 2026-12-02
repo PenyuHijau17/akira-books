@@ -104,7 +104,7 @@ export async function catatAudit(params: {
 /** Riwayat status domain terpisah (BR-006) — append-only. */
 export async function catatRiwayatStatus(params: {
   orderId: string
-  domain: 'ORDER' | 'PAYMENT' | 'PICKUP' | 'REFUND'
+  domain: 'ORDER' | 'PAYMENT' | 'PICKUP' | 'REFUND' | 'PEMBATALAN'
   oldStatus: string
   newStatus: string
   reason?: string | null

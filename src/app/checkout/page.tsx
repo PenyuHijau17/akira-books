@@ -3,6 +3,7 @@
 // komponen klien yang memakai waktu/crypto saat runtime.
 
 import { Suspense } from 'react'
+import { BatasanPelanggan } from '@/components/BatasanPelanggan'
 import CheckoutKlien from './CheckoutKlien'
 
 // Next.js 16 Cache Components: blokir prerender instan; waktu & crypto dipakai saat runtime.
@@ -17,7 +18,9 @@ export default function HalamanCheckout() {
         </main>
       }
     >
-      <CheckoutKlien />
+      <BatasanPelanggan>
+        <CheckoutKlien />
+      </BatasanPelanggan>
     </Suspense>
   )
 }

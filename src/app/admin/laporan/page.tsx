@@ -1,8 +1,9 @@
 'use client'
 
 // src/app/admin/laporan/page.tsx
-// Dashboard laporan keuangan khusus Admin Utama (Tahap 11, FR-REP-001).
-// GR-03: tidak merender modal/laba untuk peran lain; API juga Mengembalikan 403 di server.
+// Dashboard laporan keuangan ringkas khusus Admin Utama (FR-REP-001).
+// GR-02/GR-03: akses divalidasi server; halaman ini tidak merender rincian laba,
+// modal, atau refund. Penyaringan payload dilakukan di src/lib/laporanTampilan.ts.
 
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -14,50 +15,14 @@ import {
   CardFooter,
   CardHeader,
   Input,
+  NoticeBox,
+  PageHeader,
 } from '@/components/ui'
-
-type Ringkasan = {
-  pembayaranTerverifikasi: number
-  penjualanOnline: number
-  penjualanOffline: number
-  totalPenjualanSelesai: number
-  unitOnline: number
-  unitOffline: number
-  totalUnit: number
-  jumlahOrderSelesai: number
-  jumlahPenjualanOffline: number
-  pembatalan: number
-  nominalPembatalan: number
-  refundSelesai: number
-  nominalRefundSelesai: number
-  refundMenunggu: number
-  nominalRefundMenunggu: number
-}
-
-type Laba = {
-  historisOnline: number
-  historisOffline: number
-  historisTotal: number
-  hitungUlangOnline: number
-  hitungUlangOffline: number
-  hitungUlangTotal: number
-  selisih: number
-}
-
-type EntriRiwayat = {
-  jenis: string
-  referensi: string
-  waktu: string
-  nominal: number
-  keterangan: string
-}
-
-type Laporan = {
-  periode: { jenis: string; label: string; mulai: string; sampai: string; zonaWaktu: string }
-  ringkasan: Ringkasan
-  laba: Laba
-  riwayat: EntriRiwayat[]
-}
+import {
+  infoKanalRiwayat,
+  saringLaporanUntukTampilan,
+  type LaporanTampilan,
+} from '@/lib/laporanTampilan'
 
 const rupiah = (nilai: number) =>
   new Intl.NumberFormat('id-ID', {
@@ -73,23 +38,32 @@ const tanggal = (nilai: string) =>
     timeStyle: 'short',
   })
 
-const labelJenis: Record<string, string> = {
-  PEMBAYARAN_TERVERIFIKASI: 'Pembayaran Terverifikasi',
-  PENJUALAN_ONLINE: 'Penjualan Online Selesai',
-  PENJUALAN_OFFLINE: 'Penjualan Offline',
-  PEMBATALAN: 'Pembatalan',
-  REFUND_SELESAI: 'Refund Selesai',
-}
-
 function tanggalWIBHariIni() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
+}
+
+function BarisRingkasan({ judul, nilai }: { judul: string; nilai: string }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        gap: '1rem',
+        borderBottom: '1px solid var(--border-subtle)',
+        paddingBottom: '0.4rem',
+      }}
+    >
+      <span>{judul}</span>
+      <strong style={{ whiteSpace: 'nowrap' }}>{nilai}</strong>
+    </div>
+  )
 }
 
 export default function HalamanLaporanKeuangan() {
   const [diizinkan, setDiizinkan] = useState<boolean | null>(null)
   const [jenis, setJenis] = useState('harian')
   const [tanggalFilter, setTanggalFilter] = useState('')
-  const [laporan, setLaporan] = useState<Laporan | null>(null)
+  const [laporan, setLaporan] = useState<LaporanTampilan | null>(null)
   const [pesan, setPesan] = useState<{ jenis: 'error' | 'info'; teks: string } | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
 
@@ -126,7 +100,7 @@ export default function HalamanLaporanKeuangan() {
       })
       const isi = await res.json()
       if (!res.ok) throw new Error(isi?.error || 'Gagal memuat laporan keuangan')
-      setLaporan(isi as Laporan)
+      setLaporan(saringLaporanUntukTampilan(isi))
     } catch (error: any) {
       setLaporan(null)
       setPesan({ jenis: 'error', teks: error?.message || 'Gagal memuat laporan keuangan' })
@@ -162,11 +136,12 @@ export default function HalamanLaporanKeuangan() {
 
   return (
     <div className="container" style={{ padding: '2rem 0' }}>
-      <h1 style={{ color: '#4d372d', marginBottom: '0.5rem' }}>Laporan Keuangan</h1>
-      <p style={{ color: '#5d4037', marginBottom: '1.5rem' }}>
-        Seluruh periode menggunakan zona waktu Asia/Jakarta (WIB). Pembayaran terverifikasi
-        yang bukunya belum diserahkan dihitung sebagai uang diterima, bukan penjualan selesai.
-      </p>
+      <PageHeader
+        title="Laporan Keuangan"
+        notice="Ringkasan harian, bulanan, atau tahunan dalam zona waktu WIB (Asia/Jakarta). Pemasukan berasal dari pembayaran terverifikasi; penjualan dihitung saat buku diserahkan atau penjualan offline dicatat."
+        noticeVariant="muted"
+        className="mb-6"
+      />
 
       {pesan && <AlertBanner type={pesan.jenis} title="Informasi" description={pesan.teks} />}
 
@@ -204,112 +179,125 @@ export default function HalamanLaporanKeuangan() {
           <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
             <Badge variant="info">Periode {laporan.periode.label}</Badge>
             <Badge variant="neutral">Zona Waktu {laporan.periode.zonaWaktu}</Badge>
-            <Badge variant="success">Total Unit {laporan.ringkasan.totalUnit}</Badge>
           </div>
 
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))',
+              gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))',
               gap: '1rem',
             }}
           >
             <Card>
               <CardHeader>
-                <h2 style={{ margin: 0, color: '#4d372d', fontSize: '1.05rem' }}>
-                  Uang Diterima vs Penjualan Selesai
+                <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.05rem' }}>
+                  Ringkasan Penjualan
                 </h2>
               </CardHeader>
-              <CardContent style={{ display: 'grid', gap: '0.5rem', color: '#5d4037' }}>
-                <div>Pembayaran terverifikasi: {rupiah(laporan.ringkasan.pembayaranTerverifikasi)}</div>
-                <div>Penjualan online selesai: {rupiah(laporan.ringkasan.penjualanOnline)}</div>
-                <div>Penjualan offline: {rupiah(laporan.ringkasan.penjualanOffline)}</div>
-                <div>
-                  <strong>Total penjualan selesai: {rupiah(laporan.ringkasan.totalPenjualanSelesai)}</strong>
-                </div>
+              <CardContent style={{ display: 'grid', gap: '0.55rem', color: 'var(--text-secondary)' }}>
+                <BarisRingkasan
+                  judul="Total Pemasukan"
+                  nilai={rupiah(laporan.ringkasan.pembayaranTerverifikasi)}
+                />
+                <BarisRingkasan
+                  judul="Penjualan Online"
+                  nilai={rupiah(laporan.ringkasan.penjualanOnline)}
+                />
+                <BarisRingkasan
+                  judul="Penjualan Offline"
+                  nilai={rupiah(laporan.ringkasan.penjualanOffline)}
+                />
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <h2 style={{ margin: 0, color: '#4d372d', fontSize: '1.05rem' }}>
-                  Kanal &amp; Unit Terjual
+                <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.05rem' }}>
+                  Ringkasan Transaksi &amp; Buku
                 </h2>
               </CardHeader>
-              <CardContent style={{ display: 'grid', gap: '0.5rem', color: '#5d4037' }}>
-                <div>Unit online: {laporan.ringkasan.unitOnline}</div>
-                <div>Unit offline: {laporan.ringkasan.unitOffline}</div>
-                <div>Pesanan selesai: {laporan.ringkasan.jumlahOrderSelesai}</div>
-                <div>Transaksi offline: {laporan.ringkasan.jumlahPenjualanOffline}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <h2 style={{ margin: 0, color: '#4d372d', fontSize: '1.05rem' }}>
-                  Laba Kotor
-                </h2>
-              </CardHeader>
-              <CardContent style={{ display: 'grid', gap: '0.5rem', color: '#5d4037' }}>
-                <div>Historis online: {rupiah(laporan.laba.historisOnline)}</div>
-                <div>Historis offline: {rupiah(laporan.laba.historisOffline)}</div>
-                <div>
-                  <strong>Total laba historis: {rupiah(laporan.laba.historisTotal)}</strong>
-                </div>
-                <div>Hitung ulang modal terbaru: {rupiah(laporan.laba.hitungUlangTotal)}</div>
-                <div>Selisih hitung ulang: {rupiah(laporan.laba.selisih)}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <h2 style={{ margin: 0, color: '#4d372d', fontSize: '1.05rem' }}>
-                  Pembatalan &amp; Refund
-                </h2>
-              </CardHeader>
-              <CardContent style={{ display: 'grid', gap: '0.5rem', color: '#5d4037' }}>
-                <div>Jumlah pembatalan: {laporan.ringkasan.pembatalan}</div>
-                <div>Nominal pembatalan: {rupiah(laporan.ringkasan.nominalPembatalan)}</div>
-                <div>Refund selesai: {rupiah(laporan.ringkasan.nominalRefundSelesai)}</div>
-                <div>
-                  Refund menunggu: {laporan.ringkasan.refundMenunggu} transaksi ·{' '}
-                  {rupiah(laporan.ringkasan.nominalRefundMenunggu)}
-                </div>
+              <CardContent style={{ display: 'grid', gap: '0.55rem', color: 'var(--text-secondary)' }}>
+                <BarisRingkasan
+                  judul="Total Buku Terjual"
+                  nilai={`${laporan.ringkasan.totalUnit} unit`}
+                />
+                <BarisRingkasan
+                  judul="Jumlah Transaksi Online"
+                  nilai={`${laporan.ringkasan.jumlahOrderSelesai} transaksi`}
+                />
+                <BarisRingkasan
+                  judul="Jumlah Transaksi Offline"
+                  nilai={`${laporan.ringkasan.jumlahPenjualanOffline} transaksi`}
+                />
+                <BarisRingkasan
+                  judul="Pesanan Dibatalkan"
+                  nilai={`${laporan.ringkasan.pembatalan} pesanan`}
+                />
+                <BarisRingkasan
+                  judul="Nominal Pembatalan"
+                  nilai={rupiah(laporan.ringkasan.nominalPembatalan)}
+                />
               </CardContent>
             </Card>
           </div>
 
           <Card style={{ marginTop: '1rem' }}>
             <CardHeader>
-              <h2 style={{ margin: 0, fontSize: '1.1rem', color: '#4d372d' }}>
+              <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
                 Riwayat Transaksi
               </h2>
             </CardHeader>
-            <CardContent style={{ display: 'grid', gap: '0.55rem' }}>
+            <CardContent>
               {laporan.riwayat.length === 0 ? (
-                <p>Tidak ada transaksi pada periode ini.</p>
+                <NoticeBox variant="muted">Tidak ada transaksi pada periode ini.</NoticeBox>
               ) : (
-                laporan.riwayat.map((entri, indeks) => (
-                  <div
-                    key={`${entri.jenis}-${entri.referensi}-${indeks}`}
+                <div style={{ overflowX: 'auto' }}>
+                  <table
                     style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: '0.75rem',
-                      flexWrap: 'wrap',
-                      borderBottom: '1px solid #efe3cf',
-                      paddingBottom: '0.4rem',
+                      width: '100%',
+                      borderCollapse: 'collapse',
                       fontSize: '0.9rem',
-                      color: '#5d4037',
+                      color: 'var(--text-secondary)',
                     }}
                   >
-                    <span>
-                      <Badge variant="neutral">{labelJenis[entri.jenis] || entri.jenis}</Badge>{' '}
-                      {entri.referensi} · {tanggal(entri.waktu)} WIB
-                    </span>
-                    <strong>{rupiah(entri.nominal)}</strong>
-                  </div>
-                ))
+                    <thead>
+                      <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                        <th style={{ textAlign: 'left', padding: '0.4rem' }}>Waktu</th>
+                        <th style={{ textAlign: 'left', padding: '0.4rem' }}>Kanal</th>
+                        <th style={{ textAlign: 'left', padding: '0.4rem' }}>
+                          Kode Transaksi / Pesanan
+                        </th>
+                        <th style={{ textAlign: 'right', padding: '0.4rem' }}>Nominal</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {laporan.riwayat.map((entri, indeks) => {
+                        const info = infoKanalRiwayat(entri.jenis)
+                        return (
+                          <tr
+                            key={`${entri.jenis}-${entri.referensi}-${indeks}`}
+                            style={{ borderBottom: '1px solid var(--border-subtle)' }}
+                          >
+                            <td style={{ padding: '0.55rem 0.4rem', whiteSpace: 'nowrap' }}>
+                              {tanggal(entri.waktu)} WIB
+                            </td>
+                            <td style={{ padding: '0.55rem 0.4rem' }}>
+                              <Badge variant={info.kanal === 'Online' ? 'info' : 'neutral'}>
+                                {info.kanal}
+                              </Badge>
+                            </td>
+                            <td style={{ padding: '0.55rem 0.4rem' }}>
+                              {info.label} · {entri.referensi}
+                            </td>
+                            <td style={{ padding: '0.55rem 0.4rem', textAlign: 'right' }}>
+                              <strong>{rupiah(entri.nominal)}</strong>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </CardContent>
             <CardFooter>

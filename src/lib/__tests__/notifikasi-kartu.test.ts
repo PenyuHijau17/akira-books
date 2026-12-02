@@ -236,7 +236,7 @@ describe('Kartu notifikasi — judul jenis dan aksi utama', () => {
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'REFUND_KEPUTUSAN', kategori: 'PEMBAYARAN' })).toEqual({
       tautan: '/admin/pesanan?tab=pembatalan-refund',
-      labelTautan: 'Proses Refund',
+      labelTautan: 'Tinjau Pembatalan',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'PESANAN_DIBUAT', kategori: 'PESANAN' })).toEqual({
       tautan: '/admin/pesanan?tab=semua',

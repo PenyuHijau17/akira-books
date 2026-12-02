@@ -103,7 +103,7 @@ export default function BannerCarousel() {
 
   return (
     <section
-      className="relative w-full overflow-hidden rounded-lg bg-[#efe6d6]"
+      className="relative w-full overflow-hidden rounded-lg bg-[var(--bg-surface-muted)]"
       aria-label="Banner promosi"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -120,18 +120,18 @@ export default function BannerCarousel() {
         />
 
         {/* Overlay blur di sisi kiri agar teks terbaca */}
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[#3b2a20]/70 via-[#3b2a20]/35 to-transparent backdrop-blur-[2px]" />
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[var(--overlay-strong)]/70 via-[var(--overlay-strong)]/35 to-transparent backdrop-blur-[2px]" />
 
         {/* Teks banner (tanpa CTA) */}
         {(banner.title || banner.description) && (
-          <div className="absolute inset-y-0 left-0 flex max-w-md flex-col justify-center gap-2 p-6 text-[#f7f1e3] sm:p-10">
+          <div className="absolute inset-y-0 left-0 flex max-w-md flex-col justify-center gap-2 p-6 text-[var(--text-on-overlay)] sm:p-10">
             {banner.title && (
               <h3 className="text-xl font-bold drop-shadow sm:text-2xl md:text-3xl">
                 {banner.title}
               </h3>
             )}
             {banner.description && (
-              <p className="text-sm text-[#efe6d6] sm:text-base">
+              <p className="text-sm text-[var(--text-on-overlay)]/90 sm:text-base">
                 {banner.description}
               </p>
             )}
@@ -146,7 +146,7 @@ export default function BannerCarousel() {
             type="button"
             onClick={() => keIndex(index - 1)}
             aria-label="Banner sebelumnya"
-            className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-[#3b2a20]/60 p-2 text-[#f7f1e3] transition hover:bg-[#3b2a20]/80"
+            className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-[var(--overlay-strong)]/60 p-2 text-[var(--text-on-overlay)] transition hover:bg-[var(--overlay-strong)]/80"
           >
             <span aria-hidden="true">‹</span>
           </button>
@@ -154,7 +154,7 @@ export default function BannerCarousel() {
             type="button"
             onClick={() => keIndex(index + 1)}
             aria-label="Banner berikutnya"
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-[#3b2a20]/60 p-2 text-[#f7f1e3] transition hover:bg-[#3b2a20]/80"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-[var(--overlay-strong)]/60 p-2 text-[var(--text-on-overlay)] transition hover:bg-[var(--overlay-strong)]/80"
           >
             <span aria-hidden="true">›</span>
           </button>
@@ -168,7 +168,7 @@ export default function BannerCarousel() {
                 aria-label={`Banner ke-${i + 1}`}
                 aria-current={i === index}
                 className={`h-2.5 w-2.5 rounded-full transition ${
-                  i === index ? "bg-[#f7f1e3]" : "bg-[#f7f1e3]/50"
+                  i === index ? "bg-[var(--accent-soft)]" : "bg-[var(--accent-soft)]/50"
                 }`}
               />
             ))}

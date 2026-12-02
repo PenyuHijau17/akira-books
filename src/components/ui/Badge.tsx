@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 // src/components/ui/Badge.tsx
 // Badge dengan varian status: success, warning, danger, info, neutral
-// Tema kertas klasik: krem #f5f0e5, cokelat #4d372d
+// Tema baca gelap hangat: hijau/merah lembut di atas permukaan gelap.
 
 import * as React from "react"
 
@@ -30,35 +30,35 @@ export const Badge = React.forwardRef<HTMLElement, BadgeProps>((props, ref) => {
   // tidak menghasilkan CSS dan membuat badge tampil tanpa gaya.
   const variantStyles = {
     success: {
-      background: "bg-[#E4F0E2]",
-      color: "text-[#3F6B45]",
-      border: "border border-[#BFD9BB]",
+      background: "bg-[var(--status-success-bg)]",
+      color: "text-[var(--status-success-text)]",
+      border: "border border-[var(--status-success-border)]",
     },
     warning: {
-      background: "bg-[#F7E9D2]",
-      color: "text-[#8A5B22]",
-      border: "border border-[#E8CFA5]",
+      background: "bg-[var(--status-warning-bg)]",
+      color: "text-[var(--status-warning-text)]",
+      border: "border border-[var(--status-warning-border)]",
     },
     danger: {
-      background: "bg-[#F9E3DB]",
-      color: "text-[#9A4A34]",
-      border: "border border-[#EAC3B4]",
+      background: "bg-[var(--status-danger-bg)]",
+      color: "text-[var(--status-danger-text)]",
+      border: "border border-[var(--status-danger-border)]",
     },
     info: {
-      background: "bg-[#E7EEF2]",
-      color: "text-[#3F5A6B]",
-      border: "border border-[#C2D3DD]",
+      background: "bg-[var(--status-info-bg)]",
+      color: "text-[var(--status-info-text)]",
+      border: "border border-[var(--status-info-border)]",
     },
     neutral: {
-      background: "bg-[#EFE7DC]",
-      color: "text-[#6B4F43]",
-      border: "border border-[#D9C9BA]",
+      background: "bg-[var(--bg-surface-muted)]",
+      color: "text-[var(--text-secondary)]",
+      border: "border border-[var(--border-subtle)]",
     },
   }
 
   const style = variantStyles[variant] || variantStyles.neutral
   const badgeClass = [
-    "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium shadow-sm",
+    "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
     style.border,
     style.background,
     style.color,

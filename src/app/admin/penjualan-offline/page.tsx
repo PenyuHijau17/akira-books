@@ -15,16 +15,17 @@ import {
   CardFooter,
   CardHeader,
   Input,
+  NoticeBox,
+  PageHeader,
 } from '@/components/ui'
-
-type Buku = {
-  id: string
-  code: string
-  title: string
-  sellingPrice: number
-  status: string
-  stokTersedia: number
-}
+import {
+  formatRupiahPenjualan as rupiah,
+  hargaAwalPenjualan,
+  labelBukuFormPenjualan,
+  saringBukuFormPenjualan,
+  teksHargaKatalog,
+  type BukuFormPenjualan,
+} from '@/lib/penjualanOffline'
 
 type ItemPenjualan = {
   id: string
@@ -66,13 +67,6 @@ type Detail = {
   hakAkses: { bisaMengusulkan: boolean; bisaMemutuskan: boolean }
 }
 
-const rupiah = (nilai: number) =>
-  new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(nilai || 0)
-
 const tanggal = (nilai: string) =>
   new Date(nilai).toLocaleString('id-ID', {
     timeZone: 'Asia/Jakarta',
@@ -88,7 +82,7 @@ const kunciBaru = () =>
 export default function HalamanPenjualanOffline() {
   const [peran, setPeran] = useState<string | null>(null)
   const [daftar, setDaftar] = useState<Penjualan[]>([])
-  const [daftarBuku, setDaftarBuku] = useState<Buku[]>([])
+  const [daftarBuku, setDaftarBuku] = useState<BukuFormPenjualan[]>([])
   const [koreksiMenunggu, setKoreksiMenunggu] = useState<Koreksi[]>([])
   const [bisaLihatKeuangan, setBisaLihatKeuangan] = useState(false)
   const [bookId, setBookId] = useState('')
@@ -108,6 +102,8 @@ export default function HalamanPenjualanOffline() {
   const [sedangMemuat, setSedangMemuat] = useState(true)
   const [sedangMemproses, setSedangMemproses] = useState(false)
 
+  const bukuTerpilih = daftarBuku.find((b) => b.id === bookId) ?? null
+
   const muatDaftar = useCallback(async () => {
     setSedangMemuat(true)
     try {
@@ -115,7 +111,7 @@ export default function HalamanPenjualanOffline() {
       const isi = await res.json()
       if (!res.ok) throw new Error(isi?.error || 'Gagal memuat penjualan offline')
       setDaftar(isi.daftar || [])
-      setDaftarBuku(isi.daftarBuku || [])
+      setDaftarBuku(saringBukuFormPenjualan(isi.daftarBuku))
       setKoreksiMenunggu(isi.koreksiMenunggu || [])
       setBisaLihatKeuangan(Boolean(isi?.hakAkses?.bisaLihatKeuangan))
     } catch (error: any) {
@@ -190,7 +186,7 @@ export default function HalamanPenjualanOffline() {
             {
               bookId,
               quantity: Number(kuantitas),
-              actualSellingPrice: Number(hargaJual || buku.sellingPrice),
+              actualSellingPrice: Number(hargaJual || hargaAwalPenjualan(buku)),
             },
           ],
         }),
@@ -260,44 +256,59 @@ export default function HalamanPenjualanOffline() {
 
   return (
     <div className="container" style={{ padding: '2rem 0' }}>
-      <h1 style={{ color: '#4d372d', marginBottom: '0.5rem' }}>Penjualan Offline</h1>
-      <p style={{ color: '#5d4037', marginBottom: '1.5rem' }}>
-        Catat penjualan langsung di lapak/CFD. Stok buku berkurang seketika dan keranjang
-        pelanggan yang terdampak otomatis disesuaikan. Harga jual boleh berbeda dari harga
-        katalog.
-      </p>
+      <PageHeader
+        title="Penjualan Offline"
+        notice="Catat penjualan langsung di lapak/CFD. Stok buku berkurang seketika dan keranjang pelanggan yang terdampak otomatis disesuaikan. Harga jual boleh berbeda dari harga katalog."
+        noticeVariant="muted"
+        className="mb-6"
+      />
 
       {pesan && <AlertBanner type={pesan.jenis} title="Informasi" description={pesan.teks} />}
 
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))',
-          gap: '1rem',
+          gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))',
+          gap: '0.9rem',
+          alignItems: 'start',
         }}
       >
-        <Card>
-          <CardHeader>
-            <h2 style={{ margin: 0, fontSize: '1.1rem', color: '#4d372d' }}>
+        <Card style={{ padding: '1rem' }}>
+          <CardHeader style={{ marginBottom: '0.75rem', paddingBottom: '0.6rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
               Catat Transaksi Baru
             </h2>
           </CardHeader>
-          <CardContent style={{ display: 'grid', gap: '0.8rem' }}>
+          <CardContent style={{ display: 'grid', gap: '0.65rem' }}>
             <Input
               as="select"
               label="Judul buku"
               value={bookId}
               onChange={(e) => {
                 setBookId(e.target.value)
-                const dipilih = daftarBuku.find((b) => b.id === e.target.value)
-                setHargaJual(dipilih ? String(dipilih.sellingPrice) : '')
+                setHargaJual(
+                  hargaAwalPenjualan(daftarBuku.find((b) => b.id === e.target.value))
+                )
               }}
-              options={daftarBuku.map((b) => ({
-                value: b.id,
-                label: `${b.title} — sisa ${b.stokTersedia} eksemplar`,
-              }))}
+              options={[
+                {
+                  value: '',
+                  label: daftarBuku.length
+                    ? 'Pilih judul buku'
+                    : 'Tidak ada buku dengan stok tersedia',
+                },
+                ...daftarBuku.map((b) => ({
+                  value: b.id,
+                  label: labelBukuFormPenjualan(b),
+                })),
+              ]}
             />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
+            {bukuTerpilih && (
+              <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                {teksHargaKatalog(bukuTerpilih)}
+              </NoticeBox>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
               <Input
                 type="number"
                 min={1}
@@ -309,37 +320,36 @@ export default function HalamanPenjualanOffline() {
                 type="number"
                 min={1}
                 label="Harga jual aktual per unit"
-                helperText="Boleh berbeda dari harga katalog"
+                helperText="Diisi otomatis dari katalog; boleh diubah"
                 value={hargaJual}
                 onChange={(e) => setHargaJual(e.target.value)}
               />
             </div>
             <Input
-              as="textarea"
-              rows={2}
+              type="text"
               label="Catatan (opsional)"
               value={catatan}
               onChange={(e) => setCatatan(e.target.value)}
             />
           </CardContent>
-          <CardFooter>
+          <CardFooter style={{ marginTop: '0.75rem', paddingTop: '0.7rem' }}>
             <Button onClick={catatPenjualan} isLoading={sedangMemproses}>
               Simpan Penjualan
             </Button>
           </CardFooter>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <h2 style={{ margin: 0, fontSize: '1.1rem', color: '#4d372d' }}>
+        <Card style={{ padding: '1rem' }}>
+          <CardHeader style={{ marginBottom: '0.75rem', paddingBottom: '0.6rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
               Riwayat Penjualan
             </h2>
           </CardHeader>
-          <CardContent style={{ display: 'grid', gap: '0.6rem' }}>
+          <CardContent style={{ display: 'grid', gap: '0.5rem' }}>
             {sedangMemuat ? (
               <p>Sedang memuat...</p>
             ) : daftar.length === 0 ? (
-              <p>Belum ada penjualan offline yang tercatat.</p>
+              <NoticeBox variant="muted">Belum ada penjualan offline yang tercatat.</NoticeBox>
             ) : (
               daftar.map((s) => (
                 <button
@@ -348,12 +358,12 @@ export default function HalamanPenjualanOffline() {
                   onClick={() => muatDetail(s.id)}
                   style={{
                     textAlign: 'left',
-                    background: terpilih === s.id ? '#efe3cf' : '#faf7ef',
-                    border: '1px solid #d7ccc8',
+                    background: terpilih === s.id ? 'var(--bg-elevated)' : 'var(--bg-surface)',
+                    border: '1px solid var(--border-subtle)',
                     borderRadius: 6,
                     padding: '0.7rem',
                     cursor: 'pointer',
-                    color: '#4d372d',
+                    color: 'var(--text-primary)',
                   }}
                 >
                   <div style={{ fontWeight: 600 }}>
@@ -377,14 +387,14 @@ export default function HalamanPenjualanOffline() {
       {detail && (
         <Card style={{ marginTop: '1rem' }}>
           <CardHeader>
-            <h2 style={{ margin: 0, fontSize: '1.1rem', color: '#4d372d' }}>
+            <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
               Detail Penjualan &amp; Koreksi Harga
             </h2>
           </CardHeader>
           <CardContent style={{ display: 'grid', gap: '0.8rem' }}>
             <Badge variant="success">{detail.penjualan.status}</Badge>
             {detail.items.map((item) => (
-              <div key={item.id} style={{ fontSize: '0.9rem', color: '#5d4037' }}>
+              <div key={item.id} style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                 {item.snapshotTitle} · {item.quantity} eksemplar ·{' '}
                 {rupiah(item.actualSellingPrice)} per unit → {rupiah(item.subtotal)}
               </div>
@@ -393,13 +403,13 @@ export default function HalamanPenjualanOffline() {
             {detail.hakAkses.bisaMengusulkan && (
               <div
                 style={{
-                  borderTop: '1px solid #d7ccc8',
+                  borderTop: '1px solid var(--border-subtle)',
                   paddingTop: '0.75rem',
                   display: 'grid',
                   gap: '0.8rem',
                 }}
               >
-                <strong style={{ color: '#4d372d' }}>Usul Koreksi Harga</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>Usul Koreksi Harga</strong>
                 <Input
                   as="select"
                   label="Item yang dikoreksi"
@@ -435,10 +445,10 @@ export default function HalamanPenjualanOffline() {
             )}
 
             {koreksiMenunggu.length > 0 && (
-              <div style={{ borderTop: '1px solid #d7ccc8', paddingTop: '0.75rem' }}>
-                <strong style={{ color: '#4d372d' }}>Usul Menunggu Persetujuan</strong>
+              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem' }}>
+                <strong style={{ color: 'var(--text-primary)' }}>Usul Menunggu Persetujuan</strong>
                 {koreksiMenunggu.map((k) => (
-                  <div key={k.id} style={{ fontSize: '0.85rem', color: '#5d4037', marginTop: 4 }}>
+                  <div key={k.id} style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: 4 }}>
                     {rupiah(k.hargaLama)} → {rupiah(k.hargaBaru)} · {k.peranPengaju} · {k.alasan}
                     {detail.hakAkses.bisaMemutuskan && (
                       <span style={{ marginLeft: 8 }}>

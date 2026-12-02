@@ -3,7 +3,12 @@
 import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
-import { muatKeranjang, ambilAtauBuatKeranjang, setujuiKeranjang } from '@/lib/keranjangServer'
+import {
+  muatKeranjang,
+  ambilAtauBuatKeranjang,
+  setujuiKeranjang,
+  ringkasKeranjang,
+} from '@/lib/keranjangServer'
 import { hitungStokTersedia, bukuDapatDijual } from '@/lib/keranjang'
 
 export async function GET(request: Request) {
@@ -11,6 +16,13 @@ export async function GET(request: Request) {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {
       return NextResponse.json({ error: 'Tidak diizinkan' }, { status: 401 })
+    }
+
+    // Ringkasan ringan untuk badge navbar; tidak membuat keranjang atau
+    // menjalankan sinkronisasi stok seperti pemuatan halaman keranjang.
+    const url = new URL(request.url)
+    if (url.searchParams.get('ringkas') === '1') {
+      return NextResponse.json(await ringkasKeranjang(user.id))
     }
 
     const payload = await muatKeranjang(user.id)

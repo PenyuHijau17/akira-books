@@ -62,7 +62,7 @@ export const MENU_ADMIN: TautanAdmin[] = [
   {
     href: '/admin/laporan',
     label: 'Laporan Keuangan',
-    deskripsi: 'Ringkasan penjualan dan laba.',
+    deskripsi: 'Ringkasan penjualan dan transaksi.',
     hanyaUtama: true,
   },
   {

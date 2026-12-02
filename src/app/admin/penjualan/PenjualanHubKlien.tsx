@@ -7,7 +7,7 @@
 // costPrice/laba yang diambil atau dirender untuk Admin Biasa.
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertBanner, Badge, Card, CardContent, CardHeader } from '@/components/ui'
+import { AlertBanner, Badge, Card, CardContent, CardHeader, NoticeBox, PageHeader } from '@/components/ui'
 import {
   MODUL_PENJUALAN,
   badgeUntukModul,
@@ -26,10 +26,10 @@ const RINGKASAN_KOSONG: RingkasanBadgeHub = {
 }
 
 const kelasCard =
-  'flex h-full flex-col rounded-xl border border-[#E6DCD0] bg-[#FFFDF9] p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#C8B6A6] hover:shadow-md'
+  'flex h-full flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[var(--border-subtle)] hover:shadow-md'
 
 const kelasTautan =
-  'inline-flex items-center gap-1.5 text-sm font-semibold text-[#7A4B32] underline decoration-[#C9A17D] underline-offset-4 hover:text-[#4D372D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4D372D]'
+  'inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent-soft)] underline decoration-[var(--accent-primary)] underline-offset-4 hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]'
 
 export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
   const [ringkasan, setRingkasan] = useState<RingkasanBadgeHub>(RINGKASAN_KOSONG)
@@ -76,22 +76,21 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-3xl font-bold text-[#4D372D]">Penjualan</h1>
-          <p className="mt-1 text-sm text-[#6B4F43]">
-            Pusat operasional transaksi Akira Books. Pilih modul di bawah untuk melanjutkan.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <a href="/admin" className={kelasTautan}>
-            ← Dashboard
-          </a>
-          <Badge variant="neutral">
-            {role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin'}
-          </Badge>
-        </div>
-      </div>
+      <PageHeader
+        title="Penjualan"
+        subtitle="Pusat operasional transaksi Akira Books. Pilih modul di bawah untuk melanjutkan."
+        className="mb-6"
+        actions={
+          <div className="flex items-center gap-3">
+            <a href="/admin" className={kelasTautan}>
+              ← Dashboard
+            </a>
+            <Badge variant="neutral">
+              {role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin'}
+            </Badge>
+          </div>
+        }
+      />
 
       {pesan && (
         <div className="mb-5">
@@ -115,14 +114,14 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
               <Card key={modul.href} className={kelasCard}>
                 <CardHeader>
                   <div className="flex w-full items-start justify-between gap-2">
-                    <h2 className="m-0 text-base font-semibold text-[#4D372D]">
+                    <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">
                       {modul.label}
                     </h2>
                     {badge && <Badge variant={badge.variant}>{badge.teks}</Badge>}
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-sm leading-relaxed text-[#6B4F43]">{modul.deskripsi}</p>
+                  <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{modul.deskripsi}</p>
                   <div className="mt-5 flex items-center">
                     {boleh ? (
                       <a href={modul.href} className={kelasTautan}>
@@ -131,7 +130,7 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
                     ) : (
                       <span
                         aria-disabled="true"
-                        className="text-sm font-semibold text-[#9A887A]"
+                        className="text-sm font-semibold text-[var(--text-muted)]"
                       >
                         Khusus Admin Utama
                       </span>
@@ -144,7 +143,7 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
         </div>
       </section>
 
-      <p className="mt-6 text-xs text-[#8A6B57]">
+      <p className="mt-6 text-xs text-[var(--text-muted)]">
         Status antrean diambil dari ringkasan dashboard yang sudah disaring sesuai peran. Seluruh
         waktu dalam zona WIB.
       </p>

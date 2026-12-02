@@ -6,7 +6,17 @@
 // 100% Bahasa Indonesia; komponen @/components/ui; tema krem/cokelat.
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertBanner, Badge, Button, Card, CardContent, CardHeader, Input } from '@/components/ui'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  Input,
+  NoticeBox,
+  PageHeader,
+} from '@/components/ui'
 
 type OutboxGagal = {
   id: string
@@ -79,17 +89,17 @@ export default function HalamanPanelNotifikasi() {
 
   return (
     <main className="container" style={{ padding: '2rem 1rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={{ marginBottom: '0.25rem' }}>Peringatan Pengiriman Notifikasi</h1>
-          <p style={{ margin: 0, color: '#6b584e' }}>
-            Daftar pengiriman yang gagal setelah retry bertahap maksimal. Hanya Admin Utama yang dapat menindaklanjuti.
-          </p>
-        </div>
-        <Button variant="secondary" onClick={muat} disabled={memuat}>
-          Muat Ulang
-        </Button>
-      </div>
+      <PageHeader
+        title="Peringatan Pengiriman Notifikasi"
+        notice="Daftar pengiriman yang gagal setelah retry bertahap maksimal. Hanya Admin Utama yang dapat menindaklanjuti."
+        noticeVariant="muted"
+        className="mb-6"
+        actions={
+          <Button variant="secondary" onClick={muat} disabled={memuat}>
+            Muat Ulang
+          </Button>
+        }
+      />
 
       {pesan && (
         <div style={{ marginTop: '1rem' }}>
@@ -102,7 +112,7 @@ export default function HalamanPanelNotifikasi() {
       {!memuat && daftar.length === 0 && (
         <Card style={{ marginTop: '1.5rem' }}>
           <CardContent>
-            <p style={{ margin: 0 }}>Tidak ada pengiriman yang gagal berulang.</p>
+            <NoticeBox variant="muted">Tidak ada pengiriman yang gagal berulang.</NoticeBox>
           </CardContent>
         </Card>
       )}
@@ -123,7 +133,7 @@ export default function HalamanPanelNotifikasi() {
                 <h2 style={{ margin: 0, fontSize: '1.05rem' }}>
                   {LABEL_KANAL[item.kanal] || item.kanal} — {item.kategori}
                 </h2>
-                <small style={{ color: '#7a685d' }}>
+                <small style={{ color: 'var(--text-muted)' }}>
                   {new Date(item.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}
                 </small>
               </div>
@@ -138,10 +148,10 @@ export default function HalamanPanelNotifikasi() {
             </CardHeader>
             <CardContent>
               <p style={{ margin: '0 0 0.5rem' }}>{item.message}</p>
-              <p style={{ margin: '0 0 0.75rem', color: '#8b3a3a', fontSize: '0.875rem' }}>
+              <p style={{ margin: '0 0 0.75rem', color: 'var(--status-danger-text)', fontSize: '0.875rem' }}>
                 Kesalahan terakhir: {item.lastError || 'Tidak ada detail'}
               </p>
-              <small style={{ color: '#7a685d', display: 'block', marginBottom: '0.75rem' }}>
+              <small style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.75rem' }}>
                 Kunci pengiriman: {item.deliveryKey}
               </small>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

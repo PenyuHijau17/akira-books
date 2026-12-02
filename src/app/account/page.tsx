@@ -15,6 +15,8 @@ import {
   CardFooter,
   CardHeader,
   Input,
+  NoticeBox,
+  PageHeader,
 } from '@/components/ui'
 import AvatarPengguna from '@/components/AvatarPengguna'
 import { validasiAvatar } from '@/lib/avatar'
@@ -182,35 +184,37 @@ export default function AccountPage() {
 
   return (
     <div className="mx-auto max-w-xl px-4 py-10 sm:py-12">
-      <Card className="rounded-2xl border border-[#E6DCD0] bg-[#FFFDF9] p-6 shadow-sm sm:p-8">
+      <Card className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm sm:p-8">
         {user ? (
           <>
-            <CardHeader className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[#E6DCD0] pb-5">
-              <div className="flex items-center gap-3">
-                <AvatarPengguna nama={nama} avatarUrl={avatarUrl} ukuran="besar" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#8D5B4C]">
+            <PageHeader
+              title={nama || 'Nama belum diisi'}
+              subtitle={email}
+              badge={
+                <>
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--accent-primary)]">
                     Profil Akun
-                  </p>
-                  <h1 className="truncate font-serif text-xl text-[#3E2723] sm:text-2xl">
-                    {nama || 'Nama belum diisi'}
-                  </h1>
-                  <p className="truncate text-xs text-[#6B4F43]">{email}</p>
-                  <div className="mt-1.5">
-                    <Badge variant={peran.variant}>{peran.label}</Badge>
-                  </div>
-                </div>
+                  </span>
+                  <Badge variant={peran.variant}>{peran.label}</Badge>
+                </>
+              }
+              actions={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleLogout}
+                  aria-label="Keluar dari akun"
+                  className="px-3 py-1.5 text-xs"
+                >
+                  Keluar
+                </Button>
+              }
+              className="mb-6"
+            >
+              <div className="mt-4 flex items-center gap-3 w-full">
+                <AvatarPengguna nama={nama} avatarUrl={avatarUrl} ukuran="besar" />
               </div>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={handleLogout}
-                aria-label="Keluar dari akun"
-                className="px-3 py-1.5 text-xs"
-              >
-                Keluar
-              </Button>
-            </CardHeader>
+            </PageHeader>
 
             {(berhasil || error) && (
               <div className="mb-5 space-y-3">
@@ -226,13 +230,13 @@ export default function AccountPage() {
             )}
 
             <CardContent>
-              <div className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-[#E6DCD0] bg-[#FAF7F0] p-4">
+              <div className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
                 <AvatarPengguna nama={nama} avatarUrl={avatarUrl} ukuran="sedang" />
                 <div className="min-w-0 flex-1">
-                  <p className="m-0 font-serif text-sm font-semibold text-[#4A2C2A]">
+                  <p className="m-0 font-serif text-sm font-semibold text-[var(--text-primary)]">
                     Foto Profil
                   </p>
-                  <p className="mt-0.5 text-xs text-[#6B584E]">
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                     Foto tampil pada akun dan kotak masuk. Tanpa foto, inisial nama yang
                     ditampilkan.
                   </p>
@@ -267,7 +271,7 @@ export default function AccountPage() {
                       </Button>
                     )}
                   </div>
-                  <p className="mt-2 text-[11px] text-[#9A887A]">
+                  <p className="mt-2 text-[11px] text-[var(--text-muted)]">
                     JPG, PNG, atau WEBP • maksimal 2 MB
                   </p>
                 </div>
@@ -304,29 +308,29 @@ export default function AccountPage() {
                     value={email}
                     readOnly
                     aria-readonly="true"
-                    className="cursor-default bg-[#F3ECE1] text-[#6B4F43]"
+                    className="cursor-default bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]"
                   />
-                  <div className="mt-2 rounded-lg border border-[#E6DCD0] bg-[#F3ECE1] px-3 py-2 text-xs leading-relaxed text-[#6B4F43]">
+                  <NoticeBox variant="muted" className="mt-2 text-xs" style={{ lineHeight: 1.6 }}>
                     Email digunakan sebagai identifikasi unik akun dan tidak dapat diubah demi
                     keamanan akun.
-                  </div>
+                  </NoticeBox>
                 </div>
               </form>
             </CardContent>
 
-            <CardFooter className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E6DCD0] pt-5">
+            <CardFooter className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-5">
               <Button
                 type="submit"
                 form="form-akun"
                 isLoading={menyimpan}
                 loadingText="Menyimpan..."
-                className="w-full bg-[#4A2C2A] text-[#FAF6F0] sm:w-auto"
+                className="w-full bg-[var(--accent-primary)] text-[var(--accent-text)] sm:w-auto"
               >
                 Simpan Perubahan
               </Button>
               <a
                 href="/katalog"
-                className="text-xs font-medium text-[#8D5B4C] underline-offset-2 hover:underline"
+                className="text-xs font-medium text-[var(--accent-primary)] underline-offset-2 hover:underline"
               >
                 Kembali ke Katalog
               </a>
@@ -335,12 +339,15 @@ export default function AccountPage() {
         ) : (
           <CardContent className="py-6 text-center">
             {loading ? (
-              <p className="text-sm text-[#6B4F43]">Memuat profil…</p>
+              <p className="text-sm text-[var(--text-secondary)]">Memuat profil…</p>
             ) : (
-              <p className="text-sm text-[#6B4F43]">
-                Silakan <a href="/login" className="font-semibold text-[#8D5B4C] hover:underline">masuk</a>{' '}
+              <NoticeBox variant="info">
+                Silakan{' '}
+                <a href="/login" className="font-semibold text-[var(--accent-primary)] hover:underline">
+                  masuk
+                </a>{' '}
                 untuk melihat akun Anda.
-              </p>
+              </NoticeBox>
             )}
           </CardContent>
         )}

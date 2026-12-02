@@ -6,7 +6,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertBanner, Badge, Button, Card, CardContent, CardFooter, CardHeader, Input } from '@/components/ui'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  Input,
+  PageHeader,
+} from '@/components/ui'
 import { TEKS_BATAS_PENGAMBILAN } from '@/lib/detailPesanan'
 import { daftarMingguBerikutnya, TENGGAT_PEMBAYARAN_JAM } from '@/lib/pesanan'
 
@@ -148,10 +158,17 @@ export default function CheckoutKlien() {
 
   return (
     <div className="container" style={{ padding: '2rem 0' }}>
-      <h1 style={{ color: '#4d372d', marginBottom: '0.5rem' }}>Checkout Pesanan</h1>
-      <p style={{ color: '#5d4037', marginBottom: '1.5rem' }}>
-        Pembayaran wajib diselesaikan dalam {TENGGAT_PEMBAYARAN_JAM} jam setelah pesanan dibuat.
-      </p>
+      <PageHeader
+        title="Checkout Pesanan"
+        notice={
+          <>
+            Pembayaran wajib diselesaikan dalam <strong>{TENGGAT_PEMBAYARAN_JAM} jam</strong> setelah
+            pesanan dibuat.
+          </>
+        }
+        noticeVariant="info"
+        style={{ marginBottom: '1.5rem' }}
+      />
 
       {tokoLibur && (
         <AlertBanner
@@ -193,7 +210,7 @@ export default function CheckoutKlien() {
           <div style={{ display: 'grid', gap: '1.5rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
             <Card>
               <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                   Detail Pesanan
                 </h2>
               </CardHeader>
@@ -226,7 +243,7 @@ export default function CheckoutKlien() {
 
             <Card>
               <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#4d372d' }}>
+                <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                   Ringkasan Belanja
                 </h2>
               </CardHeader>
@@ -238,22 +255,22 @@ export default function CheckoutKlien() {
                       display: 'flex',
                       justifyContent: 'space-between',
                       gap: '0.5rem',
-                      borderBottom: '1px solid #d7ccc8',
+                      borderBottom: '1px solid var(--border-subtle)',
                       paddingBottom: '0.5rem',
                     }}
                   >
                     <span>
                       {item.book?.title || 'Buku'} × {item.quantity}
-                      <span style={{ display: 'block', fontSize: '0.8rem', color: '#5d4037' }}>
+                      <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                         {item.book?.code || '-'}
                       </span>
                     </span>
-                    <strong style={{ color: '#4d372d' }}>{rupiah(item.subtotal)}</strong>
+                    <strong style={{ color: 'var(--text-primary)' }}>{rupiah(item.subtotal)}</strong>
                   </div>
                 ))}
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.5rem' }}>
                   <strong>Total</strong>
-                  <strong style={{ color: '#4d372d' }}>{rupiah(keranjang.total)}</strong>
+                  <strong style={{ color: 'var(--text-primary)' }}>{rupiah(keranjang.total)}</strong>
                 </div>
               </CardContent>
               <CardFooter>

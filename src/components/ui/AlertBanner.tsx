@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 // src/components/ui/AlertBanner.tsx
 // Banner notifikasi untuk error, sukses, peringatan, dan informasi toko libur
-// Tema kertas klasik: krem #f5f0e5, cokelat #4d372d
+// Tema baca gelap hangat: latar status lembut, teks kontras tinggi.
 
 import * as React from "react"
 
@@ -18,23 +18,27 @@ export interface AlertBannerProps {
 
 const variantStyles = {
   error: {
-    bg: "bg-red-50",
-    border: "1px solid #fecaca",
+    bg: "var(--status-danger-bg)",
+    border: "1px solid var(--status-danger-border)",
+    color: "var(--status-danger-text)",
     icon: "alert-triangle",
   },
   success: {
-    bg: "bg-green-50",
-    border: "1px solid #bbf7d0",
+    bg: "var(--status-success-bg)",
+    border: "1px solid var(--status-success-border)",
+    color: "var(--status-success-text)",
     icon: "check-circle",
   },
   warning: {
-    bg: "bg-amber-50",
-    border: "1px solid #f59e0b",
+    bg: "var(--status-warning-bg)",
+    border: "1px solid var(--status-warning-border)",
+    color: "var(--status-warning-text)",
     icon: "alert-circle",
   },
   info: {
-    bg: "bg-blue-50",
-    border: "1px solid #bfdbfe",
+    bg: "var(--status-info-bg)",
+    border: "1px solid var(--status-info-border)",
+    color: "var(--status-info-text)",
     icon: "info",
   },
 }
@@ -59,19 +63,19 @@ export const AlertBanner = ({
 
   return (
     <div
-      className="rounded-md p-4 mb-4 flex items-start"
-      style={{ backgroundColor: style.bg, border: style.border }}
+      className="mb-4 flex items-start rounded-md p-4"
+      style={{ backgroundColor: style.bg, border: style.border, color: style.color }}
     >
       {/* Status toko libur */}
       {isStoreClosed && closureReason && (
-        <div className="flex items-start mb-3">
-          <svg className="flex-shrink-0 w-4 h-4 text-red-500" viewBox="0 0 24 24">
+        <div className="mb-3 flex items-start">
+          <svg className="h-4 w-4 flex-shrink-0" viewBox="0 0 24 24">
             <path fill="currentColor" d="M18 6L6 18m0-6l-6 6m6-6l6 6" />
           </svg>
           <div className="ml-3 flex-1">
-            {title && <p className="text-sm text-red-700 font-medium">{title}</p>}
+            {title && <p className="text-sm font-medium">{title}</p>}
             {closureReason && (
-              <p className="text-xs text-red-600">{closureReason}</p>
+              <p className="text-xs opacity-90">{closureReason}</p>
             )}
           </div>
         </div>
@@ -79,17 +83,17 @@ export const AlertBanner = ({
 
       {/* Notifikasi biasa */}
       {!isStoreClosed && (
-        <div className="flex items-start w-full">
-          <svg className="flex-shrink-0 w-4 h-4 mt-0.5" viewBox="0 0 24 24">
+        <div className="flex w-full items-start">
+          <svg className="mt-0.5 h-4 w-4 flex-shrink-0" viewBox="0 0 24 24">
             <path
               fill="currentColor"
               d={getIconPath(icon as "error" | "success" | "warning" | "info")}
             />
           </svg>
-          <div className="ml-3 flex-1 min-w-0">
+          <div className="ml-3 min-w-0 flex-1">
             {title && <p className="text-sm font-medium">{title}</p>}
-            {description && <p className="text-xs">{description}</p>}
-            {children && <div className="text-sm">{children}</div>}
+            {description && <p className="text-xs opacity-90">{description}</p>}
+            {children && <div className="text-sm opacity-95">{children}</div>}
           </div>
         </div>
       )}

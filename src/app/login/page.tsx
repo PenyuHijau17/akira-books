@@ -5,7 +5,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Input, AlertBanner, Card, CardContent } from '@/components/ui'
+import { Input, AlertBanner, Card, CardContent, PageHeader } from '@/components/ui'
 import { tentukanTujuanSetelahLogin } from '@/lib/admin-dashboard'
 
 export default function LoginPage() {
@@ -60,9 +60,11 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto max-w-md px-4 py-12">
-      <h2 className="mb-8 text-center text-3xl font-bold text-brown-700">
-        Masuk ke Akira Books
-      </h2>
+      <PageHeader
+        title="Masuk ke Akira Books"
+        subtitle="Akses akun Anda untuk memesan buku, memantau pesanan, dan mengelola notifikasi."
+        className="mb-6"
+      />
 
       {error && <AlertBanner type="error" title="Gagal Masuk" description={error} />}
 
@@ -90,14 +92,14 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-md bg-[#4d372d] px-6 py-3 font-medium text-[#f7f1e3] transition-colors hover:bg-[#3b2a20] disabled:opacity-50"
+              className="w-full rounded-md bg-[var(--accent-primary)] px-6 py-3 font-medium text-[var(--accent-text)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
             >
               {loading ? 'Memproses...' : 'Masuk'}
             </button>
 
             <p className="mt-4 text-center text-sm">
               Belum punya akun?{' '}
-              <a href="/register" className="font-medium text-[#4d372d] underline">
+              <a href="/register" className="font-medium text-[var(--text-primary)] underline">
                 Daftar sekarang
               </a>
             </p>

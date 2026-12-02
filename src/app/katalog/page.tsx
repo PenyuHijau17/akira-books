@@ -1,12 +1,14 @@
 "use client"
 
 import { useState, useEffect } from 'react'
-import Link from 'next/link'
 import BannerCarousel from '@/components/BannerCarousel'
+import { BookCard } from '@/components/BookCard'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
-import { TombolTandaiBuku } from '@/components/TombolTandaiBuku'
 import { slugBuku } from '@/lib/slugBuku'
 import { filterBukuTandaan } from '@/lib/tandaiBuku'
+import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja'
+import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
+import { NoticeBox, PageHeader } from '@/components/ui'
 
 type Facets = {
   kategori: Array<{ value: string; label: string }>
@@ -61,9 +63,16 @@ function KatalogKonten() {
   const [hanyaTandai, setHanyaTandai] = useState(false)
 
   // Sesi pembeli & daftar tandaan dibaca sekali oleh context. Tombol
-  // "+ Keranjang"/"Tandai" tampil untuk Customer; otorisasi akhir tetap
-  // diverifikasi server (GR-02).
-  const { pengguna, bookIds, pesan: pesanTandai } = useTandaiBuku()
+  // "+ Keranjang"/"Tandai" tidak ditampilkan untuk Admin Utama/Admin Biasa;
+  // otorisasi akhir tetap diverifikasi server (GR-02).
+  const {
+    pengguna,
+    bookIds,
+    sedangMuat: sedangMuatSesi,
+    pesan: pesanTandai,
+  } = useTandaiBuku()
+  const admin = adminDilarangBelanja(pengguna?.role)
+  const bolehAksiBelanja = bolehTampilAksiBelanja(pengguna?.role, sedangMuatSesi)
   const [menambahId, setMenambahId] = useState<string | null>(null)
   const [pesanKeranjang, setPesanKeranjang] = useState<Record<string, string>>({})
 
@@ -121,6 +130,7 @@ function KatalogKonten() {
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error || 'Gagal menambah buku ke keranjang')
 
+      beritahuKeranjangBerubah()
       setPesanKeranjang((sebelum) => ({
         ...sebelum,
         [book.id]: 'Berhasil ditambahkan ke keranjang.',
@@ -139,10 +149,18 @@ function KatalogKonten() {
   // secara langsung tanpa menunggu fetch ulang.
   const daftarTampil = hanyaTandai ? filterBukuTandaan(books, bookIds) : books
 
-  const pilihFilter = 'rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent'
+  const pilihFilter = 'rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent'
 
   return (
-    <div className="min-h-screen bg-gray-50 pt-8 sm:pt-10">
+    <div className="min-h-screen bg-[var(--bg-page)] pt-8 sm:pt-10">
+      <div className="mx-auto max-w-7xl px-4">
+        <PageHeader
+          title="Katalog Buku"
+          subtitle="Cari, filter, dan pesan buku yang tersedia di Akira Books."
+          style={{ marginBottom: '1.5rem' }}
+        />
+      </div>
+
       {/* Banner Promosi */}
       <div className="mx-auto max-w-7xl px-4">
         <BannerCarousel />
@@ -150,7 +168,7 @@ function KatalogKonten() {
 
       {/* Pencarian — diberi ruang atas & scroll-margin agar tidak menempel
           pada Header sticky saat halaman dibuka/digulir. */}
-      <div id="pencarian" className="scroll-mt-28 border-b border-gray-200 px-4 pb-4 pt-6 sm:pt-8">
+      <div id="pencarian" className="scroll-mt-28 border-b border-[var(--border-subtle)] px-4 pb-4 pt-6 sm:pt-8">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <input
@@ -158,12 +176,12 @@ function KatalogKonten() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Cari judul, penulis, atau kode buku..."
-              className="rounded-l-md border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+              className="rounded-l-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent"
               aria-label="Cari judul, penulis, atau kode buku"
             />
             <button
               onClick={() => setQ('')}
-              className="bg-amber-500 text-white px-4 py-2 rounded-r-md hover:bg-amber-600 transition-colors"
+              className="bg-[var(--accent-primary)] text-[var(--accent-text)] px-4 py-2 rounded-r-md hover:bg-[var(--accent-primary-hover)] transition-colors"
               aria-label="Bersihkan pencarian"
             >
               Bersihkan
@@ -237,13 +255,13 @@ function KatalogKonten() {
             </select>
 
             {pengguna?.role === 'CUSTOMER' && (
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#D9C4AD] bg-[#FFFDF9] px-3 py-2 text-sm text-[#4A2C2A]">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
                 <input
                   type="checkbox"
                   checked={hanyaTandai}
                   onChange={(e) => setHanyaTandai(e.target.checked)}
                   aria-label="Hanya Buku Ditandai"
-                  className="h-4 w-4 accent-[#8D5B4C]"
+                  className="h-4 w-4 accent-[var(--accent-primary)]"
                 />
                 Hanya Buku Ditandai
               </label>
@@ -251,12 +269,14 @@ function KatalogKonten() {
           </div>
         </div>
         {error && (
-          <p className="max-w-7xl mx-auto mt-2 text-sm text-red-600">{error}</p>
+          <NoticeBox variant="warning" className="mx-auto mt-2 max-w-7xl">
+            {error}
+          </NoticeBox>
         )}
         {pesanTandai && (
-          <p role="status" className="max-w-7xl mx-auto mt-2 text-sm text-[#3F6B45]">
+          <NoticeBox role="status" variant="info" className="mx-auto mt-2 max-w-7xl">
             {pesanTandai}
-          </p>
+          </NoticeBox>
         )}
       </div>
 
@@ -270,13 +290,15 @@ function KatalogKonten() {
         )}
 
         {!loading && daftarTampil.length === 0 && (
-          <div className="text-center py-8 text-gray-500">
+          <div className="py-8 text-center text-[var(--text-muted)]">
             <span className="text-xl">Tidak ada buku yang sesuai</span>
-            <p className="mt-2">Coba filter lain atau kata kunci lain</p>
+            <NoticeBox variant="muted" className="mx-auto mt-2 max-w-md text-left">
+              Coba filter lain atau kata kunci lain.
+            </NoticeBox>
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {daftarTampil.map((book) => {
             // Slug deterministik dari judul + kode; kode tetap jadi fallback.
             const slug = encodeURIComponent(
@@ -288,100 +310,17 @@ function KatalogKonten() {
               Number(book.stockTotal) > 0
 
             return (
-              <article
+              <BookCard
                 key={book.id}
-                className="group flex flex-col overflow-hidden rounded-lg border border-[#E6DCD0] bg-[#FFFDF9] shadow-sm transition hover:-translate-y-0.5 hover:border-[#C8B6A6] hover:shadow-md"
-              >
-                {/* Sampul dan judul: seluruh area dapat diklik */}
-                <Link
-                  href={`/katalog/${slug}`}
-                  aria-label={`Lihat detail ${book.title}`}
-                  className="block cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8D5B4C]"
-                >
-                  {book.imageUrl ? (
-                    <img
-                      src={book.imageUrl}
-                      alt={`Sampul ${book.title}`}
-                      className="h-48 w-full object-cover transition group-hover:opacity-90"
-                    />
-                  ) : (
-                    <div className="flex h-48 w-full items-center justify-center bg-[#F3ECE1] text-sm text-[#8D5B4C]">
-                      <span>Tanpa Sampul</span>
-                    </div>
-                  )}
-
-                  <div className="p-3">
-                    <h4
-                      className="line-clamp-2 text-sm font-medium text-[#3E2723] transition group-hover:text-[#8D5B4C]"
-                      title={book.title}
-                    >
-                      {book.title}
-                    </h4>
-                    <p className="line-clamp-1 text-xs text-[#6B4F43]">{book.author}</p>
-                    {book.publisher && (
-                      <p className="line-clamp-1 text-xs text-[#8D5B4C]">{book.publisher}</p>
-                    )}
-                  </div>
-                </Link>
-
-                {/* Harga, status, dan aksi */}
-                <div className="mt-auto border-t border-[#E6DCD0] px-3 pb-3 pt-3">
-                  <p className="font-bold text-[#8D5B4C]">
-                    Rp {Number(book.sellingPrice || 0).toLocaleString('id-ID')}
-                  </p>
-
-                  <p className="mt-1">
-                    <span
-                      className={`inline-block rounded px-2 py-0.5 text-[11px] ${
-                        book.status === 'TERSEDIA'
-                          ? 'bg-[#E4F0E2] text-[#3F6B45]'
-                          : book.status === 'SEDANG_DIPESAN'
-                            ? 'bg-[#F7E9D2] text-[#8A5B22]'
-                            : book.status === 'TERJUAL'
-                              ? 'bg-[#EDE3D8] text-[#6B4F43]'
-                              : 'bg-[#F3ECE1] text-[#8D5B4C]'
-                      }`}
-                    >
-                      {book.status}
-                    </span>
-                  </p>
-
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Link
-                      href={`/katalog/${slug}`}
-                      className="inline-flex items-center rounded-sm border border-[#C8B6A6] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#4A2C2A] transition hover:bg-[#F3ECE1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8D5B4C]"
-                    >
-                      Lihat Detail
-                    </Link>
-
-                    <TombolTandaiBuku bookId={book.id} judul={book.title} />
-
-                    {bisaBeli && (
-                      <button
-                        type="button"
-                        onClick={() => tambahKeKeranjang(book)}
-                        disabled={menambahId === book.id}
-                        className="inline-flex items-center rounded-sm bg-[#4A2C2A] px-3 py-1.5 text-xs font-semibold text-[#FAF6F0] transition hover:bg-[#5E3935] disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {menambahId === book.id ? 'Menambah...' : '+ Keranjang'}
-                      </button>
-                    )}
-                  </div>
-
-                  {pesanKeranjang[book.id] && (
-                    <p
-                      role="status"
-                      className={`mt-2 text-[11px] ${
-                        pesanKeranjang[book.id].startsWith('Berhasil')
-                          ? 'text-[#3F6B45]'
-                          : 'text-[#9A4A34]'
-                      }`}
-                    >
-                      {pesanKeranjang[book.id]}
-                    </p>
-                  )}
-                </div>
-              </article>
+                buku={book}
+                href={`/katalog/${slug}`}
+                bolehAksiBelanja={bolehAksiBelanja}
+                bolehTambahKeranjang={bisaBeli}
+                admin={admin}
+                sedangMenambah={menambahId === book.id}
+                onTambahKeranjang={() => tambahKeKeranjang(book)}
+                pesan={pesanKeranjang[book.id]}
+              />
             )
           })}
         </div>

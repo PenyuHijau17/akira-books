@@ -6,6 +6,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getSessionUser } from '@/lib/auth'
 import { bolehKelolaBackup } from '@/lib/backup'
+import { Card, CardContent, NoticeBox, PageHeader } from '@/components/ui'
 import PanelBackup from './PanelBackup'
 
 // Next.js 16 Cache Components: halaman ini bergantung pada cookie sesi saat runtime.
@@ -27,8 +28,18 @@ export default async function HalamanBackup() {
   if (!bolehKelolaBackup(pengguna.role)) {
     return (
       <main className="container" style={{ padding: '2rem 1rem' }}>
-        <h1>Akses Ditolak</h1>
-        <p>Halaman backup dan pemulihan hanya tersedia untuk Admin Utama.</p>
+        <PageHeader
+          title="Akses Ditolak"
+          subtitle="Backup dan pemulihan data"
+          className="mb-4"
+        />
+        <Card>
+          <CardContent>
+            <NoticeBox variant="warning">
+              Halaman backup dan pemulihan hanya tersedia untuk Admin Utama.
+            </NoticeBox>
+          </CardContent>
+        </Card>
       </main>
     )
   }

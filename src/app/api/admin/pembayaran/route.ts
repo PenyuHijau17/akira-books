@@ -43,6 +43,7 @@ export async function GET(request: Request) {
         orderStatus: true,
         paymentProofStatus: true,
         paymentReviewStatus: true,
+        paidAt: true,
         paymentReviewerId: true,
         paymentRejectedCount: true,
         paymentRejectReason: true,

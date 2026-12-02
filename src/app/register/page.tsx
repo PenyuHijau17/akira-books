@@ -1,8 +1,8 @@
-'use client'
+﻿'use client'
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button, Input, Card, AlertBanner } from '@/components/ui'
+import { Button, Input, Card, AlertBanner, PageHeader } from '@/components/ui'
 
 export default function RegisterPage() {
   const [nama, setNama] = useState('')
@@ -52,7 +52,11 @@ export default function RegisterPage() {
 
   return (
     <div className="max-w-md mx-auto py-12 px-4">
-      <h2 className="text-center text-3xl font-bold mb-8">Daftar Akun Baru</h2>
+      <PageHeader
+        title="Daftar Akun Baru"
+        subtitle="Buat akun pelanggan untuk menyimpan keranjang, memesan buku, dan memantau pesanan."
+        className="mb-6"
+      />
       {error && <AlertBanner type="error" title="Error Daftar">{error}</AlertBanner>}
       <form onSubmit={handleRegister} className="space-y-4" noValidate>
         <div>
@@ -68,7 +72,7 @@ export default function RegisterPage() {
         <div>
           <label className="block text-sm font-medium mb-2">Kata Sandi *</label>
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimal 8 karakter" required />
-          <p className="text-sm text-muted-foreground">Minimal 8 karakter, campuran huruf dan angka</p>
+          <p className="text-sm text-[var(--text-muted)]">Minimal 8 karakter, campuran huruf dan angka</p>
         </div>
 
         <div>
@@ -78,7 +82,7 @@ export default function RegisterPage() {
 
         <button
           type="submit"
-          className="w-full py-3 px-6 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 transition-colors"
+          className="w-full py-3 px-6 bg-[var(--accent-primary)] text-[var(--accent-text)] font-medium rounded-md hover:bg-[var(--accent-primary-hover)] transition-colors"
           disabled={loading}
         >
           {loading ? 'Daftar...' : 'Daftar Akun'}

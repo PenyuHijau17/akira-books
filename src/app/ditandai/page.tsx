@@ -7,8 +7,11 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
-import { TombolTandaiBuku } from '@/components/TombolTandaiBuku'
+import { BookCard } from '@/components/BookCard'
+import { BatasanPelanggan } from '@/components/BatasanPelanggan'
+import { NoticeBox, PageHeader } from '@/components/ui'
 import { slugBuku } from '@/lib/slugBuku'
+import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
 
 type BukuDitandai = {
   id: string
@@ -26,9 +29,11 @@ type BukuDitandai = {
 
 export default function DitandaiPage() {
   return (
-    <TandaiBukuProvider>
-      <DaftarBukuDitandai />
-    </TandaiBukuProvider>
+    <BatasanPelanggan>
+      <TandaiBukuProvider>
+        <DaftarBukuDitandai />
+      </TandaiBukuProvider>
+    </BatasanPelanggan>
   )
 }
 
@@ -88,6 +93,7 @@ function DaftarBukuDitandai() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error || 'Gagal menambah buku ke keranjang')
+      beritahuKeranjangBerubah()
       setPesanKeranjang((sebelum) => ({
         ...sebelum,
         [book.id]: 'Berhasil ditambahkan ke keranjang.',
@@ -107,7 +113,7 @@ function DaftarBukuDitandai() {
 
   if (sedangMuatSesi || sedangMuat) {
     return (
-      <div className="min-h-screen p-8 text-center text-[#6B4F43]">
+      <div className="min-h-screen p-8 text-center text-[var(--text-secondary)]">
         Memuat buku ditandai...
       </div>
     )
@@ -115,61 +121,69 @@ function DaftarBukuDitandai() {
 
   if (pengguna?.role !== 'CUSTOMER') {
     return (
-      <div className="mx-auto max-w-3xl p-8 text-center">
-        <h1 className="mb-2 text-2xl font-bold text-[#4A2C2A]">Buku Ditandai</h1>
-        <p className="mb-4 text-[#6B4F43]">
-          Silakan masuk sebagai pelanggan untuk menyimpan dan melihat buku yang Anda incar.
-        </p>
-        <Link
-          href="/login"
-          className="inline-flex rounded-sm bg-[#8D5B4C] px-4 py-2 text-sm font-semibold text-[#FAF6F0] hover:bg-[#6D463B]"
-        >
-          Masuk Sekarang
-        </Link>
+      <div className="mx-auto max-w-3xl p-8">
+        <PageHeader
+          title="Buku Ditandai"
+          notice="Silakan masuk sebagai pelanggan untuk menyimpan dan melihat buku yang Anda incar."
+          noticeVariant="info"
+          actions={
+            <Link
+              href="/login"
+              className="inline-flex rounded-sm bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-primary-hover)]"
+            >
+              Masuk Sekarang
+            </Link>
+          }
+        />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] px-4 py-8">
+    <div className="min-h-screen bg-[var(--bg-page)] px-4 py-8">
       <div className="mx-auto max-w-7xl">
-        <nav className="mb-4 text-sm text-[#6B4F43]">
-          <Link href="/katalog" className="underline hover:text-[#8D5B4C]">
+        <nav className="mb-4 text-sm text-[var(--text-secondary)]">
+          <Link href="/katalog" className="underline hover:text-[var(--accent-primary)]">
             Kembali ke Katalog
           </Link>
           <span> › </span>
           <span>Buku Ditandai</span>
         </nav>
 
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-[#4A2C2A]">Buku Ditandai</h1>
-            <p className="mt-1 text-sm text-[#6B4F43]">
-              {daftarTampil.length} buku tersimpan. Kini lebih mudah ditemukan saat hendak dibeli.
-            </p>
-          </div>
-          <Link
-            href="/katalog"
-            className="rounded-sm border border-[#C8B6A6] bg-[#FFFDF9] px-3 py-2 text-sm font-semibold text-[#4A2C2A] hover:bg-[#F3ECE1]"
-          >
-            Jelajahi Katalog
-          </Link>
-        </div>
+        <PageHeader
+          title="Buku Ditandai"
+          subtitle={`${daftarTampil.length} buku tersimpan. Kini lebih mudah ditemukan saat hendak dibeli.`}
+          className="mb-6"
+          actions={
+            <Link
+              href="/katalog"
+              className="rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
+            >
+              Jelajahi Katalog
+            </Link>
+          }
+        />
 
-        {error && <p className="mb-4 text-sm text-[#9A4A34]">{error}</p>}
+        {error && (
+          <NoticeBox variant="warning" className="mb-4 text-sm">
+            {error}
+          </NoticeBox>
+        )}
         {pesanTandai && (
-          <p role="status" className="mb-4 text-sm text-[#3F6B45]">{pesanTandai}</p>
+          <NoticeBox role="status" variant="info" className="mb-4 text-sm">
+            {pesanTandai}
+          </NoticeBox>
         )}
 
         {daftarTampil.length === 0 ? (
-          <div className="rounded-lg border border-[#E6DCD0] bg-[#FFFDF9] p-8 text-center text-[#6B4F43]">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-[var(--text-secondary)]">
             <p className="font-medium">Belum ada buku yang ditandai.</p>
-            <p className="mt-1 text-sm">
+            <NoticeBox variant="muted" className="mx-auto mt-3 max-w-md text-left text-sm">
               Tekan tombol Tandai pada buku di katalog untuk menyimpannya di sini.
-            </p>
+            </NoticeBox>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {daftarTampil.map((book) => {
               const slug = encodeURIComponent(
                 book.slug || slugBuku(book.title, book.code) || book.code || book.id
@@ -177,63 +191,16 @@ function DaftarBukuDitandai() {
               const bisaBeli = book.status === 'TERSEDIA' && Number(book.stockTotal) > 0
 
               return (
-                <article
+                <BookCard
                   key={book.id}
-                  className="flex flex-col overflow-hidden rounded-lg border border-[#E6DCD0] bg-[#FFFDF9] shadow-sm"
-                >
-                  <Link href={`/katalog/${slug}`} aria-label={`Lihat detail ${book.title}`}>
-                    {book.imageUrl ? (
-                      <img
-                        src={book.imageUrl}
-                        alt={`Sampul ${book.title}`}
-                        className="h-44 w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-44 w-full items-center justify-center bg-[#F3ECE1] text-sm text-[#8D5B4C]">
-                        Tanpa Sampul
-                      </div>
-                    )}
-                  </Link>
-
-                  <div className="mt-auto border-t border-[#E6DCD0] p-3">
-                    <h2 className="line-clamp-2 text-sm font-semibold text-[#3E2723]">
-                      {book.title}
-                    </h2>
-                    <p className="line-clamp-1 text-xs text-[#6B4F43]">{book.author}</p>
-                    <p className="mt-2 font-bold text-[#8D5B4C]">
-                      Rp {Number(book.sellingPrice || 0).toLocaleString('id-ID')}
-                    </p>
-                    <p className="mt-1 text-xs text-[#6B4F43]">
-                      Status: {book.status} · Stok: {book.stockTotal} eksemplar
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Link
-                        href={`/katalog/${slug}`}
-                        className="inline-flex items-center rounded-sm border border-[#C8B6A6] px-3 py-1.5 text-xs font-semibold text-[#4A2C2A] hover:bg-[#F3ECE1]"
-                      >
-                        Lihat Detail
-                      </Link>
-                      <TombolTandaiBuku bookId={book.id} judul={book.title} />
-                      {bisaBeli && (
-                        <button
-                          type="button"
-                          onClick={() => tambahKeKeranjang(book)}
-                          disabled={menambahId === book.id}
-                          className="inline-flex items-center rounded-sm bg-[#4A2C2A] px-3 py-1.5 text-xs font-semibold text-[#FAF6F0] hover:bg-[#5E3935] disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          {menambahId === book.id ? 'Menambah...' : '+ Keranjang'}
-                        </button>
-                      )}
-                    </div>
-
-                    {pesanKeranjang[book.id] && (
-                      <p role="status" className="mt-2 text-[11px] text-[#3F6B45]">
-                        {pesanKeranjang[book.id]}
-                      </p>
-                    )}
-                  </div>
-                </article>
+                  buku={book}
+                  href={`/katalog/${slug}`}
+                  bolehAksiBelanja
+                  bolehTambahKeranjang={bisaBeli}
+                  sedangMenambah={menambahId === book.id}
+                  onTambahKeranjang={() => tambahKeKeranjang(book)}
+                  pesan={pesanKeranjang[book.id]}
+                />
               )
             })}
           </div>
