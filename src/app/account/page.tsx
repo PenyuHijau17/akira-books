@@ -223,9 +223,15 @@ export default function AccountPage() {
                     type="success"
                     title="Berhasil"
                     description="Perubahan profil berhasil disimpan."
+                    autoDismissMs={3500}
+                    onClose={() => setBerhasil(false)}
                   />
                 )}
-                {error && <AlertBanner type="error" title="Gagal">{error}</AlertBanner>}
+                {error && (
+                  <AlertBanner type="error" title="Gagal" onClose={() => setError(null)}>
+                    {error}
+                  </AlertBanner>
+                )}
               </div>
             )}
 
@@ -282,6 +288,8 @@ export default function AccountPage() {
                   <AlertBanner
                     type={pesanFoto.sukses ? 'success' : 'error'}
                     description={pesanFoto.teks}
+                    autoDismissMs={pesanFoto.sukses ? 3500 : undefined}
+                    onClose={() => setPesanFoto(null)}
                   />
                 </div>
               )}

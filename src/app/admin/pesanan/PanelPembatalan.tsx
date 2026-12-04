@@ -209,7 +209,13 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
         ) : (
           <>
             {pesan && (
-              <AlertBanner type={pesan.jenis} title="Informasi" description={pesan.teks} />
+              <AlertBanner
+                type={pesan.jenis}
+                title="Informasi"
+                description={pesan.teks}
+                autoDismissMs={pesan.jenis === 'success' ? 3500 : undefined}
+                onClose={() => setPesan(null)}
+              />
             )}
             <AlertBanner
               type="info"

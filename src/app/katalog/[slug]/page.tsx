@@ -295,6 +295,8 @@ function DetailBukuKonten({
                 type={pesanKeranjang.jenis}
                 title={pesanKeranjang.jenis === 'success' ? 'Berhasil' : 'Perhatian'}
                 description={pesanKeranjang.teks}
+                autoDismissMs={pesanKeranjang.jenis === 'success' ? 3500 : undefined}
+                onClose={() => setPesanKeranjang(null)}
               />
             )}
             {pesanTandai && (

@@ -13,7 +13,7 @@ export default function HalamanCheckout() {
   return (
     <Suspense
       fallback={
-        <main className="container" style={{ padding: '2rem 1rem' }}>
+        <main className="mx-auto w-full max-w-6xl px-4 py-8">
           <p>Sedang menyiapkan checkout…</p>
         </main>
       }

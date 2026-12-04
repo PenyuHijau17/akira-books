@@ -298,6 +298,8 @@ export default function PanelJadwal({
                 type={pesan.jenis}
                 title={pesan.jenis === 'error' ? 'Perhatian' : 'Informasi'}
                 description={pesan.teks}
+                autoDismissMs={pesan.jenis === 'success' ? 3500 : undefined}
+                onClose={() => setPesan(null)}
               />
             )}
             <div className="flex flex-wrap gap-2">

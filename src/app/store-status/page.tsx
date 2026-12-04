@@ -116,10 +116,21 @@ export default function StoreStatusPage() {
 
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         {pesanError && (
-          <AlertBanner type="error" title="Gagal memperbarui status" description={pesanError} />
+          <AlertBanner
+            type="error"
+            title="Gagal memperbarui status"
+            description={pesanError}
+            onClose={() => setPesanError('')}
+          />
         )}
         {pesanSukses && (
-          <AlertBanner type="success" title="Status berhasil diperbarui" description={pesanSukses} />
+          <AlertBanner
+            type="success"
+            title="Status berhasil diperbarui"
+            description={pesanSukses}
+            autoDismissMs={3500}
+            onClose={() => setPesanSukses('')}
+          />
         )}
 
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-6 shadow-sm sm:p-8">

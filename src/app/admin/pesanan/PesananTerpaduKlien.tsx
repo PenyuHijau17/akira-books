@@ -280,6 +280,8 @@ export default function PesananTerpaduKlien({ role }: { role: 'ADMIN_BIASA' | 'A
             type={pesan.jenis === 'success' ? 'success' : 'warning'}
             title={pesan.jenis === 'success' ? 'Berhasil' : 'Perhatian'}
             description={pesan.teks}
+            autoDismissMs={pesan.jenis === 'success' ? 3500 : undefined}
+            onClose={() => setPesan(null)}
           />
         </div>
       )}

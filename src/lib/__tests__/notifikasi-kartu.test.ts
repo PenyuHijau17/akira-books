@@ -178,6 +178,25 @@ describe('Kartu notifikasi — ringkas dan mudah dipindai', () => {
     expect(json).not.toContain('metadata')
     expect(kartu.belumDibaca).toBe(true)
   })
+
+  it('menampilkan isi pesan notifikasi secara utuh tanpa dipotong', () => {
+    const pesanPanjang =
+      'Pesanan AKB-20261128-194725 berhasil dibuat. Selesaikan pembayaran sebelum tenggat ' +
+      '24 jam agar buku tetap ditahan dan jadwal pengambilan Minggu tidak dibatalkan otomatis.'
+    const kartu = kelompokkanNotifikasiMenjadiKartu(
+      [
+        item('pesan-panjang', '2026-11-28T05:00:00.000Z', {
+          kategori: 'PESANAN',
+          groupKey: `pesanan:${idPesanan}:dibuat`,
+          message: pesanPanjang,
+        }),
+      ],
+      { userId: idPelanggan, peran: 'CUSTOMER', pesanan, pengguna }
+    )[0]
+
+    expect(kartu.ringkasan).toContain(pesanPanjang)
+    expect(kartu.ringkasan).not.toContain('…')
+  })
 })
 
 describe('Kartu notifikasi — label badge dan filter jenis', () => {

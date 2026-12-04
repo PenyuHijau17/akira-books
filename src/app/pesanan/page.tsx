@@ -12,7 +12,6 @@ import {
   Card,
   CardContent,
   CardFooter,
-  CardHeader,
   NoticeBox,
   PageHeader,
 } from '@/components/ui'
@@ -106,7 +105,7 @@ function IsiHalamanPesanan() {
   }
 
   return (
-    <div className="container" style={{ padding: '2rem 0' }}>
+    <div className="mx-auto w-full max-w-6xl px-4 py-6">
       <PageHeader
         title="Pesanan Saya"
         subtitle="Lihat status pembayaran dan jadwal pengambilan pesanan Anda."
@@ -129,45 +128,81 @@ function IsiHalamanPesanan() {
           </CardFooter>
         </Card>
       ) : (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {daftar.map((pesanan) => (
-            <Card key={pesanan.id}>
-              <CardHeader
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '0.5rem',
-                }}
-              >
-                <strong style={{ color: 'var(--text-primary)' }}>{pesanan.orderNumber}</strong>
+            <Card
+              key={pesanan.id}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem',
+                padding: '1rem',
+                height: '100%',
+              }}
+            >
+              {/* Kepala: kode pesanan + status */}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <strong className="min-w-0 break-words font-serif text-base text-[var(--text-primary)]">
+                  {pesanan.orderNumber}
+                </strong>
                 <Badge variant={warnaStatus(pesanan.orderStatus)}>
                   {labelStatusPesanan(pesanan.orderStatus)}
                 </Badge>
-              </CardHeader>
-              <CardContent style={{ display: 'grid', gap: '0.35rem' }}>
-                <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                  Dibuat: {tanggalSingkat(pesanan.createdAt)}
-                </span>
-                <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                  Tenggat pembayaran: {tanggalSingkat(pesanan.paymentDeadline)} WIB
-                </span>
-                <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                  Metode: {pesanan.paymentMethod === 'QRIS' ? 'QRIS' : 'Tunai di Tempat (CFD)'}
-                </span>
-                <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                  {pesanan.orderItems.length} judul buku
-                </span>
-              </CardContent>
-              <CardFooter
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-              >
-                <strong style={{ color: 'var(--text-primary)' }}>{rupiah(pesanan.totalAmount)}</strong>
-                <Button variant="secondary" onClick={() => router.push(`/pesanan/${pesanan.id}`)}>
+              </div>
+
+              {/* Isi: ringkasan singkat dalam dua kolom */}
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                <div className="min-w-0">
+                  <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Dibuat
+                  </div>
+                  <div className="break-words text-sm font-semibold leading-snug text-[var(--text-primary)]">
+                    {tanggalSingkat(pesanan.createdAt)}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Tenggat
+                  </div>
+                  <div className="break-words text-sm font-semibold leading-snug text-[var(--text-primary)]">
+                    {tanggalSingkat(pesanan.paymentDeadline)} WIB
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Metode
+                  </div>
+                  <div className="break-words text-sm font-semibold leading-snug text-[var(--text-primary)]">
+                    {pesanan.paymentMethod === 'QRIS' ? 'QRIS' : 'Tunai di Tempat (CFD)'}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Buku
+                  </div>
+                  <div className="break-words text-sm font-semibold leading-snug text-[var(--text-primary)]">
+                    {pesanan.orderItems.length} judul
+                  </div>
+                </div>
+              </div>
+
+              {/* Kaki: total + aksi detail */}
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                <div className="min-w-0">
+                  <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Total
+                  </div>
+                  <strong className="text-base text-[var(--text-primary)]">
+                    {rupiah(pesanan.totalAmount)}
+                  </strong>
+                </div>
+                <Button
+                  variant="secondary"
+                  onClick={() => router.push(`/pesanan/${pesanan.id}`)}
+                >
                   Lihat Detail
                 </Button>
-              </CardFooter>
+              </div>
             </Card>
           ))}
         </div>

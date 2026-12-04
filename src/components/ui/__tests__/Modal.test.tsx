@@ -39,6 +39,28 @@ describe('Modal', () => {
     expect(html).toContain('aria-label="Setujui Ulang Keranjang"')
     expect(html).toContain('Setujui Keranjang')
     expect(html).toContain('Nanti')
+    expect(html).toContain('aria-label="Tutup dialog"')
     expect(konsolError.mock.calls.flat().join(' ')).not.toContain('unique "key" prop')
+  })
+
+  it('memposisikan dialog di tengah layar dengan lebar proporsional dan padding seimbang', () => {
+    const html = renderToStaticMarkup(
+      <Modal
+        open
+        onOpenChange={() => {}}
+        title="Ajukan Perubahan Pesanan"
+        onCancel={() => {}}
+        cancelText="Tutup"
+        size="lg"
+      >
+        <p>Form pengajuan</p>
+      </Modal>
+    )
+
+    expect(html).toContain('fixed inset-0')
+    expect(html).toContain('items-center justify-center')
+    expect(html).toContain('max-w-2xl')
+    expect(html).toContain('px-5 py-4 sm:px-6')
+    expect(html).toContain('Tutup')
   })
 })

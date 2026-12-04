@@ -215,7 +215,7 @@ export default function HalamanNotifikasi() {
   const detailTampil = !admin || Boolean(akunDipilih)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-12 pt-10">
       <PageHeader
         title="Notifikasi"
         subtitle={
@@ -223,7 +223,9 @@ export default function HalamanNotifikasi() {
             ? 'Pilih akun untuk melihat notifikasinya, atau buka Sistem Toko.'
             : 'Kabar pesanan, pembayaran, jadwal, dan peringatan toko.'
         }
-        className="mb-6"
+        // scroll-mt memberi jarak aman dari navbar sticky saat halaman dibuka
+        // atau saat tautan notifikasi menggulir ke atas.
+        className="mb-6 scroll-mt-24"
         actions={
           <div className="flex shrink-0 items-center gap-2">
             <Button
@@ -250,7 +252,12 @@ export default function HalamanNotifikasi() {
 
       {pesan && (
         <div className="mt-4">
-          <AlertBanner type={pesan.sukses ? 'success' : 'error'} description={pesan.teks} />
+          <AlertBanner
+            type={pesan.sukses ? 'success' : 'error'}
+            description={pesan.teks}
+            autoDismissMs={pesan.sukses ? 3500 : undefined}
+            onClose={() => setPesan(null)}
+          />
         </div>
       )}
 
@@ -289,7 +296,7 @@ export default function HalamanNotifikasi() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-1">
-                            <p className="m-0 truncate text-sm font-bold text-[var(--text-primary)]">
+                            <p className="m-0 break-words text-sm font-bold text-[var(--text-primary)]">
                               {akun.nama}
                             </p>
                             {akun.belumDibaca > 0 && (
@@ -298,7 +305,7 @@ export default function HalamanNotifikasi() {
                               </Badge>
                             )}
                           </div>
-                          <p className="m-0 mt-1 line-clamp-1 text-xs text-[var(--text-secondary)]">
+                          <p className="m-0 mt-1 break-words text-xs leading-relaxed text-[var(--text-secondary)]">
                             {akun.cuplikan || 'Belum ada aktivitas.'}
                           </p>
                           <p className="m-0 mt-1 text-[11px] text-[var(--text-muted)]">
@@ -418,7 +425,7 @@ export default function HalamanNotifikasi() {
                         </p>
                       )}
 
-                      <p className="m-0 mt-1 line-clamp-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+                      <p className="m-0 mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-[var(--text-secondary)]">
                         {kartu.ringkasan}
                       </p>
 

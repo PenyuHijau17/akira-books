@@ -313,9 +313,9 @@ export function kelompokkanNotifikasiMenjadiKartu(
           'Usul koreksi harga: '
         )
         .trim()
-      const cuplikan =
-        pesanRingkas.length > 72 ? `${pesanRingkas.slice(0, 69)}…` : pesanRingkas
-      const ringkasan = [namaPelanggan, cuplikan]
+      // Isi pesan ditampilkan utuh (tanpa potongan "...") agar pengguna dapat
+      // membaca notifikasi lengkap langsung dari kartu kotak masuk.
+      const ringkasan = [namaPelanggan, pesanRingkas]
         .filter((bagian): bagian is string => Boolean(bagian))
         .join(' • ')
       const aksi = aksiKartuNotifikasi({
