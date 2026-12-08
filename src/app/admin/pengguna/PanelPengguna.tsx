@@ -14,7 +14,9 @@ import {
   CardHeader,
   Input,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
   Select,
 } from '@/components/ui'
 import {
@@ -298,11 +300,10 @@ export default function PanelPengguna() {
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 text-[var(--text-primary)]">
+    <Page>
       <PageHeader
         title="Kelola Pengguna"
         subtitle="Kelola akun staf dan pelanggan toko, atur peran, dan status keaktifan. Akun Admin Utama tidak ditampilkan di sini dan hanya Admin Utama yang dapat membuka halaman ini."
-        className="mb-6"
         actions={
           <Button variant="secondary" onClick={muat} disabled={memuat || memproses !== null}>
             Muat Ulang
@@ -311,12 +312,13 @@ export default function PanelPengguna() {
       />
 
       {pesan && (
-        <div className="mt-4">
+        <Section>
           <AlertBanner type={pesan.sukses ? 'success' : 'error'}>{pesan.teks}</AlertBanner>
-        </div>
+        </Section>
       )}
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <Section>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardContent>
             <p className="text-2xl font-bold">{ringkasan.total}</p>
@@ -336,8 +338,10 @@ export default function PanelPengguna() {
           </CardContent>
         </Card>
       </div>
+      </Section>
 
-      <Card style={{ marginTop: '1.5rem' }}>
+      <Section>
+      <Card>
         <CardHeader>
           <h2 className="font-serif text-lg font-semibold">Verifikasi Tindakan Sensitif</h2>
         </CardHeader>
@@ -357,8 +361,10 @@ export default function PanelPengguna() {
           </div>
         </CardContent>
       </Card>
+      </Section>
 
-      <Card style={{ marginTop: '1rem' }}>
+      <Section>
+      <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-serif text-lg font-semibold">Pencarian dan Filter</h2>
@@ -392,9 +398,11 @@ export default function PanelPengguna() {
           </div>
         </CardContent>
       </Card>
+      </Section>
 
       {bukaFormTambah && (
-        <Card style={{ marginTop: '1rem' }}>
+        <Section>
+        <Card>
           <CardHeader>
             <h2 className="font-serif text-lg font-semibold">Tambah Akun Baru</h2>
           </CardHeader>
@@ -458,10 +466,12 @@ export default function PanelPengguna() {
             </div>
           </CardContent>
         </Card>
+        </Section>
       )}
 
       {peran !== 'CUSTOMER' && (
-        <Card style={{ marginTop: '1.5rem' }}>
+        <Section>
+        <Card>
           <CardHeader>
             <h2 className="font-serif text-lg font-semibold">
               Daftar Admin ({daftarAdmin.length})
@@ -493,10 +503,12 @@ export default function PanelPengguna() {
             )}
           </CardContent>
         </Card>
+        </Section>
       )}
 
       {peran !== 'ADMIN_BIASA' && (
-        <Card style={{ marginTop: '1.5rem' }}>
+        <Section>
+        <Card>
           <CardHeader>
             <h2 className="font-serif text-lg font-semibold">
               Daftar Pelanggan ({daftarPelanggan.length})
@@ -529,7 +541,8 @@ export default function PanelPengguna() {
             )}
           </CardContent>
         </Card>
+        </Section>
       )}
-    </main>
+    </Page>
   )
 }

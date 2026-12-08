@@ -6,7 +6,7 @@
 // GR-03: tidak merender angka modal maupun laba.
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertBanner, Badge, Card, CardContent, CardHeader, NoticeBox, PageHeader } from '@/components/ui'
+import { AlertBanner, Badge, Card, CardContent, CardHeader, NoticeBox, Page, PageHeader, Section } from '@/components/ui'
 import {
   AMBANG_STOK_MENIPIS,
   daftarPintasanAdmin,
@@ -64,21 +64,20 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
   }, [muat])
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8">
+    <Page>
       <PageHeader
         title="Dashboard Admin"
         subtitle="Ringkasan operasional Akira Books dalam satu halaman. Semua waktu menggunakan WIB."
-        className="mb-6"
         badge={<Badge variant="neutral">{role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin'}</Badge>}
       />
 
       {pesan && (
-        <div className="mb-5">
+        <Section>
           <AlertBanner type="error" title="Ringkasan belum tersedia" description={pesan} />
-        </div>
+        </Section>
       )}
 
-      <section aria-label="Ringkasan operasional">
+      <Section aria-label="Ringkasan operasional">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Card>
             <CardHeader>
@@ -173,10 +172,9 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
             </CardContent>
           </Card>
         </div>
-      </section>
+      </Section>
 
-      <section aria-label="Pintasan cepat admin" className="mt-9">
-        <h2 className="mb-4 font-serif text-xl font-bold text-[var(--text-primary)]">Pintasan Cepat</h2>
+      <Section aria-label="Pintasan cepat admin" title="Pintasan Cepat">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {pintasan.map((item) => (
             <a key={item.href} href={item.href} className={kelasPintasan}>
@@ -188,7 +186,7 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
             </a>
           ))}
         </div>
-      </section>
-    </main>
+      </Section>
+    </Page>
   )
 }

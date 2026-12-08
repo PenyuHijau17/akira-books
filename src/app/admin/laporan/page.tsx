@@ -16,7 +16,9 @@ import {
   CardHeader,
   Input,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from '@/components/ui'
 import {
   infoKanalRiwayat,
@@ -124,58 +126,66 @@ export default function HalamanLaporanKeuangan() {
 
   if (diizinkan === false) {
     return (
-      <div className="container" style={{ padding: '2rem 0' }}>
-        <AlertBanner
-          type="error"
-          title="Akses ditolak"
-          description="Laporan keuangan hanya tersedia untuk Admin Utama."
-        />
-      </div>
+      <Page>
+        <Section>
+          <AlertBanner
+            type="error"
+            title="Akses ditolak"
+            description="Laporan keuangan hanya tersedia untuk Admin Utama."
+          />
+        </Section>
+      </Page>
     )
   }
 
   return (
-    <div className="container" style={{ padding: '2rem 0' }}>
+    <Page>
       <PageHeader
         title="Laporan Keuangan"
         notice="Ringkasan harian, bulanan, atau tahunan dalam zona waktu WIB (Asia/Jakarta). Pemasukan berasal dari pembayaran terverifikasi; penjualan dihitung saat buku diserahkan atau penjualan offline dicatat."
         noticeVariant="muted"
-        className="mb-6"
       />
 
-      {pesan && <AlertBanner type={pesan.jenis} title="Informasi" description={pesan.teks} />}
+      {pesan && (
+        <Section>
+          <AlertBanner type={pesan.jenis} title="Informasi" description={pesan.teks} />
+        </Section>
+      )}
 
-      <Card style={{ marginBottom: '1rem' }}>
-        <CardContent
-          style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', alignItems: 'end' }}
-        >
-          <Input
-            as="select"
-            label="Periode"
-            value={jenis}
-            onChange={(e) => gantiJenis(e.target.value)}
-            options={[
-              { value: 'harian', label: 'Harian' },
-              { value: 'bulanan', label: 'Bulanan' },
-              { value: 'tahunan', label: 'Tahunan' },
-            ]}
-          />
-          <Input
-            type={jenis === 'harian' ? 'date' : jenis === 'bulanan' ? 'month' : 'number'}
-            label={jenis === 'harian' ? 'Tanggal' : jenis === 'bulanan' ? 'Bulan' : 'Tahun'}
-            min={jenis === 'tahunan' ? 2000 : undefined}
-            max={jenis === 'tahunan' ? 2100 : undefined}
-            value={tanggalFilter}
-            onChange={(e) => setTanggalFilter(e.target.value)}
-          />
-          <Button onClick={muatLaporan} isLoading={sedangMemuat}>
-            Tampilkan Laporan
-          </Button>
-        </CardContent>
-      </Card>
+      <Section title="Filter & Tampilkan Laporan">
+        <Card>
+          <CardContent
+            style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', alignItems: 'end' }}
+          >
+            <Input
+              as="select"
+              label="Periode"
+              value={jenis}
+              onChange={(e) => gantiJenis(e.target.value)}
+              options={[
+                { value: 'harian', label: 'Harian' },
+                { value: 'bulanan', label: 'Bulanan' },
+                { value: 'tahunan', label: 'Tahunan' },
+              ]}
+            />
+            <Input
+              type={jenis === 'harian' ? 'date' : jenis === 'bulanan' ? 'month' : 'number'}
+              label={jenis === 'harian' ? 'Tanggal' : jenis === 'bulanan' ? 'Bulan' : 'Tahun'}
+              min={jenis === 'tahunan' ? 2000 : undefined}
+              max={jenis === 'tahunan' ? 2100 : undefined}
+              value={tanggalFilter}
+              onChange={(e) => setTanggalFilter(e.target.value)}
+            />
+            <Button onClick={muatLaporan} isLoading={sedangMemuat}>
+              Tampilkan Laporan
+            </Button>
+          </CardContent>
+        </Card>
+      </Section>
 
       {laporan && (
-        <>
+        <Section title="Ringkasan & Riwayat Transaksi">
+          <>
           <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
             <Badge variant="info">Periode {laporan.periode.label}</Badge>
             <Badge variant="neutral">Zona Waktu {laporan.periode.zonaWaktu}</Badge>
@@ -307,7 +317,8 @@ export default function HalamanLaporanKeuangan() {
             </CardFooter>
           </Card>
         </>
+      </Section>
       )}
-    </div>
+    </Page>
   )
 }

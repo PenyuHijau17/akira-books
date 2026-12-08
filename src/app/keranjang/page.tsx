@@ -15,7 +15,9 @@ import {
   CardHeader,
   Modal,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from '@/components/ui'
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
 import { hitungJumlahKeranjang } from '@/lib/keranjang'
@@ -148,19 +150,21 @@ function IsiHalamanKeranjang() {
 
   if (perluLogin) {
     return (
-      <div className="container" style={{ padding: '2rem 0' }}>
-        <AlertBanner
-          type="warning"
-          title="Silakan masuk terlebih dahulu"
-          description="Keranjang belanja hanya tersedia bagi pelanggan yang sudah masuk."
-        />
-        <Button onClick={() => router.push('/login')}>Masuk ke Akun</Button>
-      </div>
+      <Page>
+        <Section>
+          <AlertBanner
+            type="warning"
+            title="Silakan masuk terlebih dahulu"
+            description="Keranjang belanja hanya tersedia bagi pelanggan yang sudah masuk."
+          />
+          <Button onClick={() => router.push('/login')}>Masuk ke Akun</Button>
+        </Section>
+      </Page>
     )
   }
 
   return (
-    <div className="container" style={{ padding: '2rem 0' }}>
+    <Page>
       <PageHeader
         title="Keranjang Belanja"
         subtitle={ringkasanTeks}
@@ -171,7 +175,6 @@ function IsiHalamanKeranjang() {
           </>
         }
         noticeVariant="info"
-        className="mb-6"
         badge={
           <span
             aria-hidden="true"
@@ -206,229 +209,223 @@ function IsiHalamanKeranjang() {
       />
 
       {pesanError && (
-        <AlertBanner type="error" title="Aksi tidak berhasil" description={pesanError} />
+        <Section>
+          <AlertBanner type="error" title="Aksi tidak berhasil" description={pesanError} />
+        </Section>
       )}
 
       {memuat ? (
-        <Card><CardContent><p>Sedang memuat keranjang...</p></CardContent></Card>
+        <Section>
+          <Card><CardContent><p>Sedang memuat keranjang...</p></CardContent></Card>
+        </Section>
       ) : !keranjang ? null : (
         <>
           {keranjang.perluTinjauUlang && (
-            <AlertBanner
-              type="warning"
-              title="Keranjang perlu ditinjau ulang"
-              description={
-                keranjang.alasanTinjau ||
-                'Stok buku berubah sehingga isi keranjang disesuaikan otomatis.'
-              }
-            >
-              <div style={{ marginTop: '0.75rem' }}>
-                <Button onClick={() => setBukaKonfirmasi(true)} isLoading={sedangProses}>
-                  Tinjau dan Setujui Ulang
-                </Button>
-              </div>
-            </AlertBanner>
+            <Section title="Tinjau Ulang Keranjang">
+              <AlertBanner
+                type="warning"
+                title="Keranjang perlu ditinjau ulang"
+                description={
+                  keranjang.alasanTinjau ||
+                  'Stok buku berubah sehingga isi keranjang disesuaikan otomatis.'
+                }
+              >
+                <div style={{ marginTop: '0.75rem' }}>
+                  <Button onClick={() => setBukaKonfirmasi(true)} isLoading={sedangProses}>
+                    Tinjau dan Setujui Ulang
+                  </Button>
+                </div>
+              </AlertBanner>
+            </Section>
           )}
 
           {keranjang.penyesuaian.length > 0 && (
-            <Card style={{ marginBottom: '1rem' }}>
-              <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
-                  Perubahan Stok Terkini
-                </h2>
-              </CardHeader>
-              <CardContent>
-                <ul style={{ margin: 0, paddingLeft: '1.25rem', color: 'var(--text-secondary)' }}>
-                  {keranjang.penyesuaian.map((p, indeks) => (
-                    <li key={`${p.itemId}-${indeks}`}>
-                      {p.jenis === 'DIHAPUS'
-                        ? `Item dihapus: ${p.alasan}`
-                        : `Kuantitas dikurangi dari ${p.kuantitasLama} menjadi ${p.kuantitasBaru}`}
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
+            <Section title="Perubahan Stok Terkini">
+              <Card style={{ marginBottom: '1rem' }}>
+                <CardContent>
+                  <ul style={{ margin: 0, paddingLeft: '1.25rem', color: 'var(--text-secondary)' }}>
+                    {keranjang.penyesuaian.map((p, indeks) => (
+                      <li key={`${p.itemId}-${indeks}`}>
+                        {p.jenis === 'DIHAPUS'
+                          ? `Item dihapus: ${p.alasan}`
+                          : `Kuantitas dikurangi dari ${p.kuantitasLama} menjadi ${p.kuantitasBaru}`}
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            </Section>
           )}
 
           {keranjang.items.length === 0 ? (
-            <Card>
-              <CardContent>
-                <NoticeBox variant="muted">Keranjang Anda masih kosong.</NoticeBox>
-              </CardContent>
-              <CardFooter>
-                <Button onClick={() => router.push('/katalog')}>Jelajahi Katalog</Button>
-              </CardFooter>
-            </Card>
+            <Section title="Keranjang Kosong">
+              <Card>
+                <CardContent>
+                  <NoticeBox variant="muted">Keranjang Anda masih kosong.</NoticeBox>
+                </CardContent>
+                <CardFooter>
+                  <Button onClick={() => router.push('/katalog')}>Jelajahi Katalog</Button>
+                </CardFooter>
+              </Card>
+            </Section>
           ) : (
             <>
-              <div style={{ display: 'grid', gap: '1rem' }}>
-                {keranjang.items.map((item) => (
-                  <Card key={item.id}>
-                    <CardContent
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '1rem',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <div style={{ flex: '1 1 260px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                          {item.book?.imageUrl ? (
-                            <img
-                              src={item.book.imageUrl}
-                              alt={item.book.title}
-                              style={{
-                                width: 56,
-                                height: 76,
-                                objectFit: 'cover',
-                                border: '1px solid var(--border-subtle)',
-                                borderRadius: 4,
-                              }}
-                            />
-                          ) : null}
-                          <div>
-                            <strong style={{ color: 'var(--text-primary)' }}>
-                              {item.book?.title || 'Buku tidak tersedia'}
-                            </strong>
-                            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                              {item.book?.author || '-'} · {item.book?.code || '-'}
+              <Section>
+                <div className="grid gap-4">
+                  {keranjang.items.map((item) => (
+                    <Card key={item.id}>
+                      <CardContent>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-center">
+                          {/* Sisi kiri: informasi buku */}
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-3">
+                              {item.book?.imageUrl ? (
+                                <img
+                                  src={item.book.imageUrl}
+                                  alt={item.book.title}
+                                  className="w-16 h-20 object-cover rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]"
+                                />
+                              ) : null}
+                              <div className="min-w-0">
+                                <strong className="block break-words text-[var(--text-primary)]">
+                                  {item.book?.title || 'Buku tidak tersedia'}
+                                </strong>
+                                <div className="text-xs text-[var(--text-secondary)]">
+                                  {item.book?.author || '-'} · {item.book?.code || '-'}
+                                </div>
+                                <div className="mt-1.5">
+                                  <Badge variant={item.stokTersedia > 0 ? 'success' : 'danger'}>
+                                    Stok tersedia: {item.stokTersedia}
+                                  </Badge>
+                                </div>
+                              </div>
                             </div>
-                            <div style={{ marginTop: '0.35rem' }}>
-                              <Badge variant={item.stokTersedia > 0 ? 'success' : 'danger'}>
-                                Stok tersedia: {item.stokTersedia}
-                              </Badge>
+                          </div>
+
+                          {/* Sisi kanan: kontrol jumlah, subtotal, dan hapus */}
+                          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-end gap-2 sm:gap-4">
+                            <div className="flex items-center gap-2">
+                              <label htmlFor={`qty-${item.id}`} className="text-xs text-[var(--text-secondary)]">
+                                Jumlah
+                              </label>
+                              <input
+                                id={`qty-${item.id}`}
+                                type="number"
+                                min={1}
+                                max={item.stokTersedia}
+                                defaultValue={item.quantity}
+                                key={`${item.id}-${item.quantity}`}
+                                onBlur={(event) =>
+                                  perbaruiKuantitas(item.id, Number(event.target.value))
+                                }
+                                className="w-20 px-2 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-sm text-[var(--text-primary)]"
+                              />
+                              <Button
+                                variant="secondary"
+                                disabled={sedangProses}
+                                onClick={() => perbaruiKuantitas(item.id, Math.max(1, item.quantity - 1))}
+                              >
+                                Kurangi
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                disabled={sedangProses || item.quantity >= item.stokTersedia}
+                                onClick={() => perbaruiKuantitas(item.id, item.quantity + 1)}
+                              >
+                                Tambah
+                              </Button>
+                            </div>
+                            <div className="mt-2 sm:mt-0 flex flex-col items-end gap-1">
+                              <div className="text-right font-semibold text-[var(--text-primary)]">
+                                {rupiah(item.subtotal)}
+                              </div>
+                              <div className="text-right text-xs text-[var(--text-secondary)]">
+                                {rupiah(item.book?.sellingPrice || 0)} / eksemplar
+                              </div>
+                              <Button
+                                variant="danger"
+                                disabled={sedangProses}
+                                onClick={() => hapusItem(item.id)}
+                              >
+                                Hapus
+                              </Button>
                             </div>
                           </div>
                         </div>
-                      </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </Section>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <label htmlFor={`qty-${item.id}`}>Jumlah</label>
-                        <input
-                          id={`qty-${item.id}`}
-                          type="number"
-                          min={1}
-                          max={item.stokTersedia}
-                          defaultValue={item.quantity}
-                          key={`${item.id}-${item.quantity}`}
-                          onBlur={(event) =>
-                            perbaruiKuantitas(item.id, Number(event.target.value))
-                          }
-                          style={{
-                            width: 72,
-                            padding: '0.35rem',
-                            border: '1px solid var(--border-subtle)',
-                            borderRadius: 4,
-                            background: 'var(--bg-surface-muted)',
-                            color: 'var(--text-primary)',
-                          }}
-                        />
-                        <Button
-                          variant="secondary"
-                          disabled={sedangProses}
-                          onClick={() => perbaruiKuantitas(item.id, Math.max(1, item.quantity - 1))}
-                        >
-                          Kurangi
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          disabled={sedangProses || item.quantity >= item.stokTersedia}
-                          onClick={() => perbaruiKuantitas(item.id, item.quantity + 1)}
-                        >
-                          Tambah
-                        </Button>
-                      </div>
+              <Section>
+                <Card style={{ marginTop: '1.5rem' }}>
+                  <CardHeader>
+                    <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
+                      Ringkasan Belanja
+                    </h2>
+                  </CardHeader>
+                  <CardContent>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Total sementara</span>
+                      <strong style={{ color: 'var(--text-primary)' }}>{rupiah(keranjang.total)}</strong>
+                    </div>
+                    <NoticeBox
+                      variant="muted"
+                      style={{ marginTop: '0.85rem', fontSize: '0.85rem' }}
+                    >
+                      Harga final mengikuti snapshot saat checkout. Perubahan katalog tidak
+                      memengaruhi pesanan yang sudah dibuat.
+                    </NoticeBox>
+                    <NoticeBox
+                      variant="info"
+                      aria-label="Informasi checkout semua buku"
+                      style={{ marginTop: '0.85rem' }}
+                    >
+                      <strong>Checkout semua buku sekaligus.</strong> Menekan tombol{' '}
+                      <strong>Lanjut ke Checkout</strong> akan memproses seluruh{' '}
+                      {ringkasanJumlah.jumlahItem} judul ({ringkasanJumlah.totalEksemplar}{' '}
+                      eksemplar) di keranjang ini menjadi satu pesanan.
+                    </NoticeBox>
+                  </CardContent>
+                  <CardFooter
+                    style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}
+                  >
+                    <Button variant="secondary" onClick={() => router.push('/katalog')}>
+                      Terus Belanja
+                    </Button>
+                    <Button
+                      disabled={keranjang.perluTinjauUlang || sedangProses}
+                      onClick={() => router.push('/checkout')}
+                    >
+                      Lanjut ke Checkout
+                    </Button>
+                  </CardFooter>
+                </Card>
+              </Section>
 
-                      <div style={{ textAlign: 'right', minWidth: 120 }}>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                          {rupiah(item.subtotal)}
-                        </div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                          {rupiah(item.book?.sellingPrice || 0)} / eksemplar
-                        </div>
-                        <Button
-                          variant="danger"
-                          style={{ marginTop: '0.5rem' }}
-                          disabled={sedangProses}
-                          onClick={() => hapusItem(item.id)}
-                        >
-                          Hapus
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-
-              <Card style={{ marginTop: '1.5rem' }}>
-                <CardHeader>
-                  <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
-                    Ringkasan Belanja
-                  </h2>
-                </CardHeader>
-                <CardContent>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Total sementara</span>
-                    <strong style={{ color: 'var(--text-primary)' }}>{rupiah(keranjang.total)}</strong>
-                  </div>
-                  <NoticeBox
-                    variant="muted"
-                    style={{ marginTop: '0.85rem', fontSize: '0.85rem' }}
-                  >
-                    Harga final mengikuti snapshot saat checkout. Perubahan katalog tidak
-                    memengaruhi pesanan yang sudah dibuat.
-                  </NoticeBox>
-                  <NoticeBox
-                    variant="info"
-                    aria-label="Informasi checkout semua buku"
-                    style={{ marginTop: '0.85rem' }}
-                  >
-                    <strong>Checkout semua buku sekaligus.</strong> Menekan tombol{' '}
-                    <strong>Lanjut ke Checkout</strong> akan memproses seluruh{' '}
-                    {ringkasanJumlah.jumlahItem} judul ({ringkasanJumlah.totalEksemplar}{' '}
-                    eksemplar) di keranjang ini menjadi satu pesanan.
-                  </NoticeBox>
-                </CardContent>
-                <CardFooter
-                  style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}
-                >
-                  <Button
-                    disabled={keranjang.perluTinjauUlang || sedangProses}
-                    onClick={() => router.push('/checkout')}
-                  >
-                    Lanjut ke Checkout
-                  </Button>
-                  <Button variant="secondary" onClick={() => router.push('/katalog')}>
-                    Terus Belanja
-                  </Button>
-                </CardFooter>
-              </Card>
+              <Modal
+                open={bukaKonfirmasi}
+                onOpenChange={setBukaKonfirmasi}
+                title="Setujui Ulang Keranjang"
+                confirmText="Setujui Keranjang"
+                cancelText="Nanti"
+                onConfirm={setujuiUlang}
+              >
+                <NoticeBox variant="warning">
+                  {keranjang.alasanTinjau ||
+                    'Stok berubah sehingga isi keranjang perlu diperiksa kembali.'}
+                </NoticeBox>
+                <NoticeBox variant="muted">
+                  Dengan menyetujui, Anda mengonfirmasi kuantitas dan isi keranjang saat ini
+                  sebelum checkout.
+                </NoticeBox>
+              </Modal>
             </>
           )}
-
-          <Modal
-            open={bukaKonfirmasi}
-            onOpenChange={setBukaKonfirmasi}
-            title="Setujui Ulang Keranjang"
-            confirmText="Setujui Keranjang"
-            cancelText="Nanti"
-            onConfirm={setujuiUlang}
-          >
-            <NoticeBox variant="warning">
-              {keranjang.alasanTinjau ||
-                'Stok berubah sehingga isi keranjang perlu diperiksa kembali.'}
-            </NoticeBox>
-            <NoticeBox variant="muted">
-              Dengan menyetujui, Anda mengonfirmasi kuantitas dan isi keranjang saat ini
-              sebelum checkout.
-            </NoticeBox>
-          </Modal>
         </>
       )}
-    </div>
+    </Page>
   )
 }
 

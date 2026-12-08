@@ -16,7 +16,9 @@ import {
   CardHeader,
   Input,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from '@/components/ui'
 import {
   formatRupiahPenjualan as rupiah,
@@ -244,252 +246,261 @@ export default function HalamanPenjualanOffline() {
 
   if (!sedangMemuat && peran !== 'ADMIN_BIASA' && peran !== 'ADMIN_UTAMA') {
     return (
-      <div className="container" style={{ padding: '2rem 0' }}>
-        <AlertBanner
-          type="error"
-          title="Akses ditolak"
-          description="Halaman penjualan offline hanya tersedia untuk Admin Biasa dan Admin Utama."
-        />
-      </div>
+      <Page>
+        <Section>
+          <AlertBanner
+            type="error"
+            title="Akses ditolak"
+            description="Halaman penjualan offline hanya tersedia untuk Admin Biasa dan Admin Utama."
+          />
+        </Section>
+      </Page>
     )
   }
 
   return (
-    <div className="container" style={{ padding: '2rem 0' }}>
+    <Page>
       <PageHeader
         title="Penjualan Offline"
         notice="Catat penjualan langsung di lapak/CFD. Stok buku berkurang seketika dan keranjang pelanggan yang terdampak otomatis disesuaikan. Harga jual boleh berbeda dari harga katalog."
         noticeVariant="muted"
-        className="mb-6"
       />
 
-      {pesan && <AlertBanner type={pesan.jenis} title="Informasi" description={pesan.teks} />}
+      {pesan && (
+        <Section>
+          <AlertBanner type={pesan.jenis} title="Informasi" description={pesan.teks} />
+        </Section>
+      )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))',
-          gap: '0.9rem',
-          alignItems: 'start',
-        }}
-      >
-        <Card style={{ padding: '1rem' }}>
-          <CardHeader style={{ marginBottom: '0.75rem', paddingBottom: '0.6rem' }}>
-            <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
-              Catat Transaksi Baru
-            </h2>
-          </CardHeader>
-          <CardContent style={{ display: 'grid', gap: '0.65rem' }}>
-            <Input
-              as="select"
-              label="Judul buku"
-              value={bookId}
-              onChange={(e) => {
-                setBookId(e.target.value)
-                setHargaJual(
-                  hargaAwalPenjualan(daftarBuku.find((b) => b.id === e.target.value))
-                )
-              }}
-              options={[
-                {
-                  value: '',
-                  label: daftarBuku.length
-                    ? 'Pilih judul buku'
-                    : 'Tidak ada buku dengan stok tersedia',
-                },
-                ...daftarBuku.map((b) => ({
-                  value: b.id,
-                  label: labelBukuFormPenjualan(b),
-                })),
-              ]}
-            />
-            {bukuTerpilih && (
-              <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
-                {teksHargaKatalog(bukuTerpilih)}
-              </NoticeBox>
-            )}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+      <Section title="Catat Transaksi Baru & Riwayat Penjualan">
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))',
+            gap: '0.9rem',
+            alignItems: 'start',
+          }}
+        >
+          <Card style={{ padding: '1rem' }}>
+            <CardHeader style={{ marginBottom: '0.75rem', paddingBottom: '0.6rem' }}>
+              <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
+                Catat Transaksi Baru
+              </h2>
+            </CardHeader>
+            <CardContent style={{ display: 'grid', gap: '0.65rem' }}>
               <Input
-                type="number"
-                min={1}
-                label="Kuantitas"
-                value={kuantitas}
-                onChange={(e) => setKuantitas(e.target.value)}
-              />
-              <Input
-                type="number"
-                min={1}
-                label="Harga jual aktual per unit"
-                helperText="Diisi otomatis dari katalog; boleh diubah"
-                value={hargaJual}
-                onChange={(e) => setHargaJual(e.target.value)}
-              />
-            </div>
-            <Input
-              type="text"
-              label="Catatan (opsional)"
-              value={catatan}
-              onChange={(e) => setCatatan(e.target.value)}
-            />
-          </CardContent>
-          <CardFooter style={{ marginTop: '0.75rem', paddingTop: '0.7rem' }}>
-            <Button onClick={catatPenjualan} isLoading={sedangMemproses}>
-              Simpan Penjualan
-            </Button>
-          </CardFooter>
-        </Card>
-
-        <Card style={{ padding: '1rem' }}>
-          <CardHeader style={{ marginBottom: '0.75rem', paddingBottom: '0.6rem' }}>
-            <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
-              Riwayat Penjualan
-            </h2>
-          </CardHeader>
-          <CardContent style={{ display: 'grid', gap: '0.5rem' }}>
-            {sedangMemuat ? (
-              <p>Sedang memuat...</p>
-            ) : daftar.length === 0 ? (
-              <NoticeBox variant="muted">Belum ada penjualan offline yang tercatat.</NoticeBox>
-            ) : (
-              daftar.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => muatDetail(s.id)}
-                  style={{
-                    textAlign: 'left',
-                    background: terpilih === s.id ? 'var(--bg-elevated)' : 'var(--bg-surface)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 6,
-                    padding: '0.7rem',
-                    cursor: 'pointer',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <div style={{ fontWeight: 600 }}>
-                    {s.items.map((i) => i.snapshotTitle).join(', ') || 'Penjualan offline'}
-                  </div>
-                  <div style={{ fontSize: '0.85rem' }}>
-                    {tanggal(s.soldAt)} WIB · {s.unit} eksemplar · {rupiah(s.pendapatan)}
-                  </div>
-                  {bisaLihatKeuangan && typeof s.labaHistoris === 'number' && (
-                    <div style={{ fontSize: '0.85rem' }}>
-                      Laba historis: {rupiah(s.labaHistoris)}
-                    </div>
-                  )}
-                </button>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {detail && (
-        <Card style={{ marginTop: '1rem' }}>
-          <CardHeader>
-            <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
-              Detail Penjualan &amp; Koreksi Harga
-            </h2>
-          </CardHeader>
-          <CardContent style={{ display: 'grid', gap: '0.8rem' }}>
-            <Badge variant="success">{detail.penjualan.status}</Badge>
-            {detail.items.map((item) => (
-              <div key={item.id} style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                {item.snapshotTitle} · {item.quantity} eksemplar ·{' '}
-                {rupiah(item.actualSellingPrice)} per unit → {rupiah(item.subtotal)}
-              </div>
-            ))}
-
-            {detail.hakAkses.bisaMengusulkan && (
-              <div
-                style={{
-                  borderTop: '1px solid var(--border-subtle)',
-                  paddingTop: '0.75rem',
-                  display: 'grid',
-                  gap: '0.8rem',
+                as="select"
+                label="Judul buku"
+                value={bookId}
+                onChange={(e) => {
+                  setBookId(e.target.value)
+                  setHargaJual(
+                    hargaAwalPenjualan(daftarBuku.find((b) => b.id === e.target.value))
+                  )
                 }}
-              >
-                <strong style={{ color: 'var(--text-primary)' }}>Usul Koreksi Harga</strong>
+                options={[
+                  {
+                    value: '',
+                    label: daftarBuku.length
+                      ? 'Pilih judul buku'
+                      : 'Tidak ada buku dengan stok tersedia',
+                  },
+                  ...daftarBuku.map((b) => ({
+                    value: b.id,
+                    label: labelBukuFormPenjualan(b),
+                  })),
+                ]}
+              />
+              {bukuTerpilih && (
+                <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                  {teksHargaKatalog(bukuTerpilih)}
+                </NoticeBox>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
                 <Input
-                  as="select"
-                  label="Item yang dikoreksi"
-                  value={itemKoreksiId}
-                  onChange={(e) => setItemKoreksiId(e.target.value)}
-                  options={detail.items.map((i) => ({
-                    value: i.id,
-                    label: `${i.snapshotTitle} — ${rupiah(i.actualSellingPrice)}`,
-                  }))}
+                  type="number"
+                  min={1}
+                  label="Kuantitas"
+                  value={kuantitas}
+                  onChange={(e) => setKuantitas(e.target.value)}
                 />
                 <Input
                   type="number"
                   min={1}
-                  label="Harga baru per unit"
-                  value={hargaKoreksi}
-                  onChange={(e) => setHargaKoreksi(e.target.value)}
+                  label="Harga jual aktual per unit"
+                  helperText="Diisi otomatis dari katalog; boleh diubah"
+                  value={hargaJual}
+                  onChange={(e) => setHargaJual(e.target.value)}
                 />
-                <Input
-                  as="textarea"
-                  rows={2}
-                  label="Alasan koreksi (wajib)"
-                  value={alasanUsul}
-                  onChange={(e) => setAlasanUsul(e.target.value)}
-                />
-                <Button
-                  variant="secondary"
-                  onClick={() => kirimKoreksi('USUL_KOREKSI')}
-                  isLoading={sedangMemproses}
-                >
-                  Kirim Usul
-                </Button>
               </div>
-            )}
+              <Input
+                type="text"
+                label="Catatan (opsional)"
+                value={catatan}
+                onChange={(e) => setCatatan(e.target.value)}
+              />
+            </CardContent>
+            <CardFooter style={{ marginTop: '0.75rem', paddingTop: '0.7rem' }}>
+              <Button onClick={catatPenjualan} isLoading={sedangMemproses}>
+                Simpan Penjualan
+              </Button>
+            </CardFooter>
+          </Card>
 
-            {koreksiMenunggu.length > 0 && (
-              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem' }}>
-                <strong style={{ color: 'var(--text-primary)' }}>Usul Menunggu Persetujuan</strong>
-                {koreksiMenunggu.map((k) => (
-                  <div key={k.id} style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-                    {rupiah(k.hargaLama)} → {rupiah(k.hargaBaru)} · {k.peranPengaju} · {k.alasan}
-                    {detail.hakAkses.bisaMemutuskan && (
-                      <span style={{ marginLeft: 8 }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void kirimKoreksi('SETUJUI_KOREKSI', k.id, k.offlineSaleId)
-                          }}
-                          style={{ marginRight: 6, cursor: 'pointer' }}
-                        >
-                          Setujui
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void kirimKoreksi('TOLAK_KOREKSI', k.id, k.offlineSaleId)
-                          }}
-                          style={{ cursor: 'pointer' }}
-                        >
-                          Tolak
-                        </button>
-                      </span>
+          <Card style={{ padding: '1rem' }}>
+            <CardHeader style={{ marginBottom: '0.75rem', paddingBottom: '0.6rem' }}>
+              <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
+                Riwayat Penjualan
+              </h2>
+            </CardHeader>
+            <CardContent style={{ display: 'grid', gap: '0.5rem' }}>
+              {sedangMemuat ? (
+                <p>Sedang memuat...</p>
+              ) : daftar.length === 0 ? (
+                <NoticeBox variant="muted">Belum ada penjualan offline yang tercatat.</NoticeBox>
+              ) : (
+                daftar.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => muatDetail(s.id)}
+                    style={{
+                      textAlign: 'left',
+                      background: terpilih === s.id ? 'var(--bg-elevated)' : 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: 6,
+                      padding: '0.7rem',
+                      cursor: 'pointer',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <div style={{ fontWeight: 600 }}>
+                      {s.items.map((i) => i.snapshotTitle).join(', ') || 'Penjualan offline'}
+                    </div>
+                    <div style={{ fontSize: '0.85rem' }}>
+                      {tanggal(s.soldAt)} WIB · {s.unit} eksemplar · {rupiah(s.pendapatan)}
+                    </div>
+                    {bisaLihatKeuangan && typeof s.labaHistoris === 'number' && (
+                      <div style={{ fontSize: '0.85rem' }}>
+                        Laba historis: {rupiah(s.labaHistoris)}
+                      </div>
                     )}
-                  </div>
-                ))}
-                {detail.hakAkses.bisaMemutuskan && (
-                  <div style={{ marginTop: '0.6rem' }}>
-                    <Input
-                      as="textarea"
-                      rows={2}
-                      label="Alasan keputusan (wajib saat menolak)"
-                      value={alasanKeputusan}
-                      onChange={(e) => setAlasanKeputusan(e.target.value)}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                  </button>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </Section>
+
+      {detail && (
+        <Section title="Detail Penjualan &amp; Koreksi Harga">
+          <Card style={{ marginTop: '1rem' }}>
+            <CardHeader>
+              <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
+                Detail Penjualan &amp; Koreksi Harga
+              </h2>
+            </CardHeader>
+            <CardContent style={{ display: 'grid', gap: '0.8rem' }}>
+              <Badge variant="success">{detail.penjualan.status}</Badge>
+              {detail.items.map((item) => (
+                <div key={item.id} style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+                  {item.snapshotTitle} · {item.quantity} eksemplar ·{' '}
+                  {rupiah(item.actualSellingPrice)} per unit → {rupiah(item.subtotal)}
+                </div>
+              ))}
+
+              {detail.hakAkses.bisaMengusulkan && (
+                <div
+                  style={{
+                    borderTop: '1px solid var(--border-subtle)',
+                    paddingTop: '0.75rem',
+                    display: 'grid',
+                    gap: '0.8rem',
+                  }}
+                >
+                  <strong style={{ color: 'var(--text-primary)' }}>Usul Koreksi Harga</strong>
+                  <Input
+                    as="select"
+                    label="Item yang dikoreksi"
+                    value={itemKoreksiId}
+                    onChange={(e) => setItemKoreksiId(e.target.value)}
+                    options={detail.items.map((i) => ({
+                      value: i.id,
+                      label: `${i.snapshotTitle} — ${rupiah(i.actualSellingPrice)}`,
+                    }))}
+                  />
+                  <Input
+                    type="number"
+                    min={1}
+                    label="Harga baru per unit"
+                    value={hargaKoreksi}
+                    onChange={(e) => setHargaKoreksi(e.target.value)}
+                  />
+                  <Input
+                    as="textarea"
+                    rows={2}
+                    label="Alasan koreksi (wajib)"
+                    value={alasanUsul}
+                    onChange={(e) => setAlasanUsul(e.target.value)}
+                  />
+                  <Button
+                    variant="secondary"
+                    onClick={() => kirimKoreksi('USUL_KOREKSI')}
+                    isLoading={sedangMemproses}
+                  >
+                    Kirim Usul
+                  </Button>
+                </div>
+              )}
+
+              {koreksiMenunggu.length > 0 && (
+                <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem' }}>
+                  <strong style={{ color: 'var(--text-primary)' }}>Usul Menunggu Persetujuan</strong>
+                  {koreksiMenunggu.map((k) => (
+                    <div key={k.id} style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+                      {rupiah(k.hargaLama)} → {rupiah(k.hargaBaru)} · {k.peranPengaju} · {k.alasan}
+                      {detail.hakAkses.bisaMemutuskan && (
+                        <span style={{ marginLeft: 8 }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void kirimKoreksi('SETUJUI_KOREKSI', k.id, k.offlineSaleId)
+                            }}
+                            style={{ marginRight: 6, cursor: 'pointer' }}
+                          >
+                            Setujui
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void kirimKoreksi('TOLAK_KOREKSI', k.id, k.offlineSaleId)
+                            }}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            Tolak
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                  {detail.hakAkses.bisaMemutuskan && (
+                    <div style={{ marginTop: '0.6rem' }}>
+                      <Input
+                        as="textarea"
+                        rows={2}
+                        label="Alasan keputusan (wajib saat menolak)"
+                        value={alasanKeputusan}
+                        onChange={(e) => setAlasanKeputusan(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </Section>
       )}
-    </div>
+    </Page>
   )
 }

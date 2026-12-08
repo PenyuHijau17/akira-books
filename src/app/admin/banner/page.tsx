@@ -15,7 +15,9 @@ import {
   Badge,
   AlertBanner,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from "@/components/ui"
 
 type Role = "PENGUNGGUNG" | "CUSTOMER" | "ADMIN_BIASA" | "ADMIN_UTAMA"
@@ -219,101 +221,107 @@ export default function AdminBannerPage() {
 
   if (cekSesi) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12">
-        <p className="text-center text-sm text-[var(--text-secondary)]">Memuat sesi...</p>
-      </div>
+      <Page>
+        <Section>
+          <p className="text-center text-sm text-[var(--text-secondary)]">Memuat sesi...</p>
+        </Section>
+      </Page>
     )
   }
 
   if (!adalahAdmin) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12">
-        <AlertBanner
-          type="warning"
-          title="Akses ditolak"
-          description="Halaman ini hanya dapat diakses oleh Admin Biasa atau Admin Utama."
-        />
-        <NoticeBox variant="info" className="mt-4 text-center">
-          Silakan{' '}
-          <a href="/login" className="text-[var(--text-secondary)] underline">
-            masuk
-          </a>{' '}
-          dengan akun admin.
-        </NoticeBox>
-      </div>
+      <Page>
+        <Section>
+          <AlertBanner
+            type="warning"
+            title="Akses ditolak"
+            description="Halaman ini hanya dapat diakses oleh Admin Biasa atau Admin Utama."
+          />
+          <NoticeBox variant="info" className="mt-4 text-center">
+            Silakan{' '}
+            <a href="/login" className="text-[var(--text-secondary)] underline">
+              masuk
+            </a>{' '}
+            dengan akun admin.
+          </NoticeBox>
+        </Section>
+      </Page>
     )
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
+    <Page>
       <PageHeader
         title="Banner Promosi"
         subtitle="Kelola banner promosi yang tampil di halaman beranda dan katalog."
         notice="Admin Biasa maksimal memiliki 3 banner berstatus Menunggu. Banner yang disetujui Admin Utama akan tampil otomatis di halaman publik."
         noticeVariant="muted"
-        className="mb-8"
       />
 
-      {error && <AlertBanner type="error" title="Terjadi kesalahan" description={error} />}
-      {pesan && <AlertBanner type="success" title="Berhasil" description={pesan} />}
+      {(error || pesan) && (
+        <Section>
+          {error && <AlertBanner type="error" title="Terjadi kesalahan" description={error} />}
+          {pesan && <AlertBanner type="success" title="Berhasil" description={pesan} />}
+        </Section>
+      )}
 
       {/* Form pengajuan banner */}
-      <Card className="mb-8">
-        <CardContent>
-          <h2 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">
-            Ajukan Banner Baru
-          </h2>
+      <Section title="Ajukan Banner Baru">
+        <Card>
+          <CardContent>
+            <form onSubmit={ajukanBanner} className="space-y-4">
+              <Input
+                label="Judul (opsional)"
+                value={judul}
+                onChange={(e) => setJudul(e.target.value)}
+                placeholder="Contoh: Promo Akhir Tahun"
+              />
+              <Input
+                as="textarea"
+                label="Deskripsi (opsional)"
+                value={deskripsi}
+                onChange={(e) => setDeskripsi(e.target.value)}
+                placeholder="Keterangan singkat banner"
+              />
+              <Input
+                label="URL Gambar"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://.../banner.jpg"
+                helperText="Wajib. Format JPG/PNG/WebP, maksimal 5 MB."
+              />
+              <Input
+                label="URL Tujuan (opsional)"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://..."
+              />
 
-          <form onSubmit={ajukanBanner} className="space-y-4">
-            <Input
-              label="Judul (opsional)"
-              value={judul}
-              onChange={(e) => setJudul(e.target.value)}
-              placeholder="Contoh: Promo Akhir Tahun"
-            />
-            <Input
-              as="textarea"
-              label="Deskripsi (opsional)"
-              value={deskripsi}
-              onChange={(e) => setDeskripsi(e.target.value)}
-              placeholder="Keterangan singkat banner"
-            />
-            <Input
-              label="URL Gambar"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://.../banner.jpg"
-              helperText="Wajib. Format JPG/PNG/WebP, maksimal 5 MB."
-            />
-            <Input
-              label="URL Tujuan (opsional)"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://..."
-            />
-
-            <div className="flex justify-end">
-              <Button type="submit" isLoading={mengirim} className="px-6 py-2">
-                Ajukan Banner
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+              <div className="flex justify-end">
+                <Button type="submit" isLoading={mengirim} className="px-6 py-2">
+                  Ajukan Banner
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </Section>
 
       {/* Tab status */}
-      <div className="mb-4 flex flex-wrap gap-2">
-        {daftarTab.map((t) => (
-          <Button
-            key={t.key}
-            variant={tab === t.key ? "primary" : "secondary"}
-            onClick={() => setTab(t.key)}
-            className="px-4 py-2 text-sm"
-          >
-            {t.label}
-          </Button>
-        ))}
-      </div>
+      <Section title="Kelola Banner">
+        <div className="mb-4 flex flex-wrap gap-2">
+          {daftarTab.map((t) => (
+            <Button
+              key={t.key}
+              variant={tab === t.key ? "primary" : "secondary"}
+              onClick={() => setTab(t.key)}
+              className="px-4 py-2 text-sm"
+            >
+              {t.label}
+            </Button>
+          ))}
+        </div>
 
       {loading && (
         <p className="py-8 text-center text-sm text-[var(--text-secondary)]">Memuat banner...</p>
@@ -446,6 +454,7 @@ export default function AdminBannerPage() {
           )
         })}
       </div>
-    </div>
+      </Section>
+    </Page>
   )
 }

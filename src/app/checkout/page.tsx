@@ -4,6 +4,7 @@
 
 import { Suspense } from 'react'
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
+import { Page, Section } from '@/components/ui'
 import CheckoutKlien from './CheckoutKlien'
 
 // Next.js 16 Cache Components: blokir prerender instan; waktu & crypto dipakai saat runtime.
@@ -13,9 +14,11 @@ export default function HalamanCheckout() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto w-full max-w-6xl px-4 py-8">
-          <p>Sedang menyiapkan checkout…</p>
-        </main>
+        <Page>
+          <Section>
+            <p>Sedang menyiapkan checkout…</p>
+          </Section>
+        </Page>
       }
     >
       <BatasanPelanggan>

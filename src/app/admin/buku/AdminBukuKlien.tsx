@@ -24,7 +24,9 @@ import {
   CardHeader,
   Input,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
   Select,
   Textarea,
 } from '@/components/ui'
@@ -339,8 +341,7 @@ export default function AdminBukuKlien() {
   }
 
   return (
-    // Layout root sudah menyediakan <main>; pakai <div> agar tidak ada <main> bersarang.
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:py-10">
+    <Page>
       <PageHeader
         title="Pengelolaan Buku"
         subtitle="Kelola judul, kategori, stok, dan sampul. Data modal hanya tersedia untuk Admin Utama."
@@ -349,7 +350,6 @@ export default function AdminBukuKlien() {
             Panel Admin
           </span>
         }
-        className="mb-6"
         actions={
           <Button onClick={bukaTambah} disabled={memproses}>
             + Tambah Buku Baru
@@ -358,15 +358,16 @@ export default function AdminBukuKlien() {
       />
 
       {pesan && (
-        <div className="mb-6">
+        <Section>
           <AlertBanner type={pesan.sukses ? 'success' : 'error'}>{pesan.teks}</AlertBanner>
-        </div>
+        </Section>
       )}
 
       {panelForm.tampil && (
+      <Section>
       <Card
         ref={panelFormRef}
-        className="mb-6 scroll-mt-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm"
+        className="scroll-mt-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm"
       >
         <CardHeader>
           <div className="flex w-full flex-wrap items-start justify-between gap-3">
@@ -613,8 +614,10 @@ export default function AdminBukuKlien() {
           </div>
         </CardContent>
       </Card>
+      </Section>
       )}
 
+      <Section>
       <Card>
         <CardHeader>
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
@@ -732,6 +735,7 @@ export default function AdminBukuKlien() {
           )}
         </CardContent>
       </Card>
-    </div>
+      </Section>
+    </Page>
   )
 }

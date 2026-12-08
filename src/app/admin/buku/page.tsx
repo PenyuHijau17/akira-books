@@ -3,6 +3,7 @@
 // AdminBukuKlien.tsx dan dibungkus Suspense (Next.js 16 Cache Components).
 
 import { Suspense } from 'react'
+import { Page, Section } from '@/components/ui'
 import AdminBukuKlien from './AdminBukuKlien'
 
 // Next.js 16 Cache Components: blokir prerender instan; nilai klien masuk setelah runtime.
@@ -12,9 +13,11 @@ export default function AdminBukuPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-7xl px-4 py-8">
-          <p className="text-sm text-[var(--text-secondary)]">Sedang menyiapkan halaman pengelolaan buku…</p>
-        </div>
+        <Page>
+          <Section>
+            <p className="text-sm text-[var(--text-secondary)]">Sedang menyiapkan halaman pengelolaan buku…</p>
+          </Section>
+        </Page>
       }
     >
       <AdminBukuKlien />

@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { adminDilarangBelanja, TUJUAN_ALIH_ADMIN } from '@/lib/aksesBelanja'
+import { Page, Section } from '@/components/ui'
 
 export function BatasanPelanggan({ children }: { children: ReactNode }) {
   const router = useRouter()
@@ -39,9 +40,11 @@ export function BatasanPelanggan({ children }: { children: ReactNode }) {
   // sedang dialihkan, agar tidak terjadi kilatan antarmuka pelanggan.
   if (peran === undefined || dilarang) {
     return (
-      <div className="container" style={{ padding: '2rem 1rem' }}>
-        <p role="status">Mengarahkan ke halaman admin…</p>
-      </div>
+      <Page>
+        <Section>
+          <p role="status">Mengarahkan ke halaman admin…</p>
+        </Section>
+      </Page>
     )
   }
 

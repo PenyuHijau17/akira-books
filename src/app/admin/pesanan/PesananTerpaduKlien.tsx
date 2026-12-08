@@ -20,7 +20,9 @@ import {
   CardHeader,
   Input,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from '@/components/ui'
 import {
   TAB_PROSES_PESANAN,
@@ -259,11 +261,10 @@ export default function PesananTerpaduKlien({ role }: { role: 'ADMIN_BIASA' | 'A
   }, [pesananTerpilih, role, utamaSelesai])
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
+    <Page>
       <PageHeader
         title="Proses Pesanan"
         subtitle="Verifikasi pembayaran, jadwal pengambilan, dan pembatalan dalam satu halaman."
-        className="mb-6"
         actions={
           <div className="flex items-center gap-3">
             <a href="/admin/penjualan" className={kelasTautan}>
@@ -275,7 +276,7 @@ export default function PesananTerpaduKlien({ role }: { role: 'ADMIN_BIASA' | 'A
       />
 
       {pesan && (
-        <div className="mb-5">
+        <Section>
           <AlertBanner
             type={pesan.jenis === 'success' ? 'success' : 'warning'}
             title={pesan.jenis === 'success' ? 'Berhasil' : 'Perhatian'}
@@ -283,29 +284,34 @@ export default function PesananTerpaduKlien({ role }: { role: 'ADMIN_BIASA' | 'A
             autoDismissMs={pesan.jenis === 'success' ? 3500 : undefined}
             onClose={() => setPesan(null)}
           />
-        </div>
+        </Section>
       )}
 
-      <div className="mb-5 flex flex-wrap gap-2">
-        {TAB_PROSES_PESANAN.map((item) => (
-          <Button
-            key={item.value}
-            variant={tab === item.value ? 'primary' : 'secondary'}
-            onClick={() => pilihTab(item.value)}
-            title={item.deskripsi}
-          >
-            {item.label}
-          </Button>
-        ))}
-      </div>
+      <Section>
+        <div className="flex flex-wrap gap-2">
+          {TAB_PROSES_PESANAN.map((item) => (
+            <Button
+              key={item.value}
+              variant={tab === item.value ? 'primary' : 'secondary'}
+              onClick={() => pilihTab(item.value)}
+              title={item.deskripsi}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
+      </Section>
 
-      <div className="mb-5 flex flex-wrap gap-2">
-        <Badge variant="warning">Bayar menunggu: {ringkasan.pembayaran}</Badge>
-        <Badge variant="info">Jadwal perlu keputusan: {ringkasan.jadwal}</Badge>
-        <Badge variant="danger">Pembatalan perlu keputusan: {ringkasan.pembatalan}</Badge>
-      </div>
+      <Section>
+        <div className="flex flex-wrap gap-2">
+          <Badge variant="warning">Bayar menunggu: {ringkasan.pembayaran}</Badge>
+          <Badge variant="info">Jadwal perlu keputusan: {ringkasan.jadwal}</Badge>
+          <Badge variant="danger">Pembatalan perlu keputusan: {ringkasan.pembatalan}</Badge>
+        </div>
+      </Section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.6fr)]">
+      <Section>
+        <div className="grid gap-5 lg:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.6fr)]">
         <Card>
           <CardHeader>
             <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">{labelTab(tab)}</h2>
@@ -434,6 +440,7 @@ export default function PesananTerpaduKlien({ role }: { role: 'ADMIN_BIASA' | 'A
           )}
         </div>
       </div>
-    </main>
+      </Section>
+    </Page>
   )
 }

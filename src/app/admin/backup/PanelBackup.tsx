@@ -15,7 +15,9 @@ import {
   CardHeader,
   Input,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from '@/components/ui'
 
 type Riwayat = {
@@ -132,12 +134,11 @@ export default function PanelBackup() {
   }
 
   return (
-    <main className="container" style={{ padding: '2rem 1rem' }}>
+    <Page>
       <PageHeader
         title="Backup & Pemulihan"
         notice="Database dan seluruh berkas media dikemas, dikompresi, lalu dienkripsi dengan age. Hanya Admin Utama yang dapat memicu backup manual."
         noticeVariant="muted"
-        className="mb-6"
         actions={
           <Button variant="secondary" onClick={muat} disabled={memuat}>
             Muat Ulang
@@ -146,13 +147,14 @@ export default function PanelBackup() {
       />
 
       {pesan && (
-        <div style={{ marginTop: '1rem' }}>
+        <Section>
           <AlertBanner type={pesan.sukses ? 'success' : 'error'}>{pesan.teks}</AlertBanner>
-        </div>
+        </Section>
       )}
 
       {konfigurasi && (
-        <Card style={{ marginTop: '1.5rem' }}>
+        <Section>
+        <Card>
           <CardHeader>
             <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Status Konfigurasi</h2>
           </CardHeader>
@@ -166,18 +168,22 @@ export default function PanelBackup() {
             <Badge variant="neutral">Retensi: {konfigurasi.retensiHari} hari</Badge>
           </CardContent>
         </Card>
+        </Section>
       )}
 
       {ringkasan && (
-        <div style={{ marginTop: '1.5rem', display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+        <Section>
+        <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
           <Card><CardContent><strong>{ringkasan.tersimpan}</strong><p style={{ margin: 0 }}>Arsip tersimpan</p></CardContent></Card>
           <Card><CardContent><strong>{ringkasan.kedaluwarsa}</strong><p style={{ margin: 0 }}>Menunggu dibersihkan</p></CardContent></Card>
           <Card><CardContent><strong>{ringkasan.sudahDihapus}</strong><p style={{ margin: 0 }}>Sudah dibersihkan</p></CardContent></Card>
           <Card><CardContent><strong>{ringkasan.batasHari} hari</strong><p style={{ margin: 0 }}>Batas retensi</p></CardContent></Card>
         </div>
+        </Section>
       )}
 
-      <Card style={{ marginTop: '1.5rem' }}>
+      <Section>
+      <Card>
         <CardHeader>
           <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Backup Manual</h2>
         </CardHeader>
@@ -219,8 +225,10 @@ export default function PanelBackup() {
           </div>
         </CardContent>
       </Card>
+      </Section>
 
-      <Card style={{ marginTop: '1.5rem' }}>
+      <Section>
+      <Card>
         <CardHeader>
           <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Riwayat Backup</h2>
         </CardHeader>
@@ -259,6 +267,7 @@ export default function PanelBackup() {
           )}
         </CardContent>
       </Card>
-    </main>
+      </Section>
+    </Page>
   )
 }

@@ -15,7 +15,9 @@ import {
   CardHeader,
   Input,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from '@/components/ui'
 
 type OutboxGagal = {
@@ -88,12 +90,11 @@ export default function HalamanPanelNotifikasi() {
   }
 
   return (
-    <main className="container" style={{ padding: '2rem 1rem' }}>
+    <Page>
       <PageHeader
         title="Peringatan Pengiriman Notifikasi"
         notice="Daftar pengiriman yang gagal setelah retry bertahap maksimal. Hanya Admin Utama yang dapat menindaklanjuti."
         noticeVariant="muted"
-        className="mb-6"
         actions={
           <Button variant="secondary" onClick={muat} disabled={memuat}>
             Muat Ulang
@@ -102,22 +103,30 @@ export default function HalamanPanelNotifikasi() {
       />
 
       {pesan && (
-        <div style={{ marginTop: '1rem' }}>
+        <Section>
           <AlertBanner type={pesan.sukses ? 'success' : 'error'}>{pesan.teks}</AlertBanner>
-        </div>
+        </Section>
       )}
 
-      {memuat && <p style={{ marginTop: '1.5rem' }}>Sedang memuat daftar pengiriman gagal…</p>}
+      {memuat && (
+        <Section>
+          <p>Sedang memuat daftar pengiriman gagal…</p>
+        </Section>
+      )}
 
       {!memuat && daftar.length === 0 && (
-        <Card style={{ marginTop: '1.5rem' }}>
-          <CardContent>
-            <NoticeBox variant="muted">Tidak ada pengiriman yang gagal berulang.</NoticeBox>
-          </CardContent>
-        </Card>
+        <Section>
+          <Card>
+            <CardContent>
+              <NoticeBox variant="muted">Tidak ada pengiriman yang gagal berulang.</NoticeBox>
+            </CardContent>
+          </Card>
+        </Section>
       )}
 
-      <div style={{ marginTop: '1.5rem', display: 'grid', gap: '1rem' }}>
+      {!memuat && daftar.length > 0 && (
+        <Section>
+        <div style={{ display: 'grid', gap: '1rem' }}>
         {daftar.map((item) => (
           <Card key={item.id}>
             <CardHeader
@@ -173,7 +182,9 @@ export default function HalamanPanelNotifikasi() {
             </CardContent>
           </Card>
         ))}
-      </div>
-    </main>
+        </div>
+        </Section>
+      )}
+    </Page>
   )
 }

@@ -7,7 +7,7 @@
 // costPrice/laba yang diambil atau dirender untuk Admin Biasa.
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertBanner, Badge, Card, CardContent, CardHeader, NoticeBox, PageHeader } from '@/components/ui'
+import { AlertBanner, Badge, Card, CardContent, CardHeader, NoticeBox, Page, PageHeader, Section } from '@/components/ui'
 import {
   MODUL_PENJUALAN,
   badgeUntukModul,
@@ -75,11 +75,10 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
   }, [muat])
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
+    <Page>
       <PageHeader
         title="Penjualan"
         subtitle="Pusat operasional transaksi Akira Books. Pilih modul di bawah untuk melanjutkan."
-        className="mb-6"
         actions={
           <div className="flex items-center gap-3">
             <a href="/admin" className={kelasTautan}>
@@ -93,16 +92,16 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
       />
 
       {pesan && (
-        <div className="mb-5">
+        <Section>
           <AlertBanner
             type="warning"
             title="Ringkasan antrean belum tersedia"
             description={`${pesan}. Modul tetap dapat dibuka.`}
           />
-        </div>
+        </Section>
       )}
 
-      <section aria-label="Modul operasional penjualan">
+      <Section aria-label="Modul operasional penjualan">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {MODUL_PENJUALAN.map((modul) => {
             const boleh = bolehBukaTautan(role, modul)
@@ -141,12 +140,14 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
             )
           })}
         </div>
-      </section>
+      </Section>
 
-      <p className="mt-6 text-xs text-[var(--text-muted)]">
-        Status antrean diambil dari ringkasan dashboard yang sudah disaring sesuai peran. Seluruh
-        waktu dalam zona WIB.
-      </p>
-    </main>
+      <Section>
+        <p className="text-xs text-[var(--text-muted)]">
+          Status antrean diambil dari ringkasan dashboard yang sudah disaring sesuai peran. Seluruh
+          waktu dalam zona WIB.
+        </p>
+      </Section>
+    </Page>
   )
 }

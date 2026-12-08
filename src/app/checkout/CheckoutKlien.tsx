@@ -20,7 +20,9 @@ import {
   CardHeader,
   Input,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from '@/components/ui'
 import { TEKS_BATAS_PENGAMBILAN } from '@/lib/detailPesanan'
 import { daftarMingguBerikutnya, TENGGAT_PEMBAYARAN_JAM } from '@/lib/pesanan'
@@ -248,14 +250,16 @@ export default function CheckoutKlien() {
 
   if (perluLogin) {
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 py-8">
-        <AlertBanner
-          type="warning"
-          title="Silakan masuk terlebih dahulu"
-          description="Checkout hanya tersedia bagi pelanggan yang sudah masuk."
-        />
-        <Button onClick={() => router.push('/login')}>Masuk ke Akun</Button>
-      </div>
+      <Page>
+        <Section>
+          <AlertBanner
+            type="warning"
+            title="Silakan masuk terlebih dahulu"
+            description="Checkout hanya tersedia bagi pelanggan yang sudah masuk."
+          />
+          <Button onClick={() => router.push('/login')}>Masuk ke Akun</Button>
+        </Section>
+      </Page>
     )
   }
 
@@ -275,7 +279,7 @@ export default function CheckoutKlien() {
       : !pesananSiap
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8">
+    <Page>
       <PageHeader
         title="Checkout Pesanan"
         notice={
@@ -285,46 +289,55 @@ export default function CheckoutKlien() {
           </>
         }
         noticeVariant="info"
-        className="mb-6 scroll-mt-24"
+        className="scroll-mt-24"
       />
 
       {tokoLibur && (
-        <AlertBanner
-          type="warning"
-          isStoreClosed
-          title="Toko sedang libur"
-          closureReason={
-            alasanLibur ||
-            'Checkout tidak dapat diproses saat toko tutup. Keranjang Anda tetap tersimpan.'
-          }
-        />
+        <Section>
+          <AlertBanner
+            type="warning"
+            isStoreClosed
+            title="Toko sedang libur"
+            closureReason={
+              alasanLibur ||
+              'Checkout tidak dapat diproses saat toko tutup. Keranjang Anda tetap tersimpan.'
+            }
+          />
+        </Section>
       )}
 
       {pesanError && (
-        <AlertBanner type="error" title="Checkout tidak berhasil" description={pesanError} />
+        <Section>
+          <AlertBanner type="error" title="Checkout tidak berhasil" description={pesanError} />
+        </Section>
       )}
 
       {memuat ? (
-        <Card>
-          <CardContent>
-            <p>Sedang menyiapkan checkout...</p>
-          </CardContent>
-        </Card>
+        <Section>
+          <Card>
+            <CardContent>
+              <p>Sedang menyiapkan checkout...</p>
+            </CardContent>
+          </Card>
+        </Section>
       ) : !keranjang ? null : (
         <>
           {keranjang.perluTinjauUlang && (
-            <AlertBanner
-              type="warning"
-              title="Keranjang perlu ditinjau ulang"
-              description={
-                (keranjang.alasanTinjau ||
-                  'Stok berubah. Kembali ke keranjang dan setujui ulang sebelum checkout.') +
-                ' Gunakan tombol "Kembali ke Keranjang" di bawah ringkasan belanja.'
-              }
-            />
+            <Section>
+              <AlertBanner
+                type="warning"
+                title="Keranjang perlu ditinjau ulang"
+                description={
+                  (keranjang.alasanTinjau ||
+                    'Stok berubah. Kembali ke keranjang dan setujui ulang sebelum checkout.') +
+                  ' Gunakan tombol "Kembali ke Keranjang" di bawah ringkasan belanja.'
+                }
+              />
+            </Section>
           )}
 
-          <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
+          <Section>
+            <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
             <Card className="flex h-full flex-col">
               <CardHeader className="flex-col gap-1">
                 <h2 className="m-0 font-serif text-lg text-[var(--text-primary)]">
@@ -475,9 +488,10 @@ export default function CheckoutKlien() {
                 </div>
               </CardFooter>
             </Card>
-          </div>
+            </div>
+          </Section>
         </>
       )}
-    </div>
+    </Page>
   )
 }

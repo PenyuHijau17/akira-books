@@ -5,7 +5,16 @@
 // Hanya Admin Utama yang dapat mengubah status (divalidasi ulang di API).
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertBanner, Badge, Button, Input, NoticeBox, PageHeader } from '@/components/ui'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Input,
+  NoticeBox,
+  Page,
+  PageHeader,
+  Section,
+} from '@/components/ui'
 import { toWIBString } from '@/lib/timezone'
 import {
   CONTOH_ALASAN_TUTUP,
@@ -102,19 +111,15 @@ export default function StoreStatusPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/70">
-        <div className="mx-auto max-w-3xl px-4 py-7 sm:px-6">
-          <PageHeader
-            title="Status Toko Libur"
-            subtitle="Pengaturan operasional toko."
-            notice="Tutup toko saat lapak tidak beroperasi. Alasan tutup toko akan ditampilkan di beranda agar pelanggan mendapat pemberitahuan."
-            noticeVariant="muted"
-          />
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        title="Status Toko Libur"
+        subtitle="Pengaturan operasional toko."
+        notice="Tutup toko saat lapak tidak beroperasi. Alasan tutup toko akan ditampilkan di beranda agar pelanggan mendapat pemberitahuan."
+        noticeVariant="muted"
+      />
 
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
+      <Section>
         {pesanError && (
           <AlertBanner
             type="error"
@@ -174,7 +179,9 @@ export default function StoreStatusPage() {
                 : 'Status toko diperbarui berkala.'}
           </NoticeBox>
         </section>
+      </Section>
 
+      <Section>
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-6 shadow-sm sm:p-8">
           <h2 className="font-serif text-xl text-[var(--text-primary)]">Ubah Status Toko</h2>
 
@@ -228,7 +235,7 @@ export default function StoreStatusPage() {
             </>
           )}
         </section>
-      </div>
-    </div>
+      </Section>
+    </Page>
   )
 }

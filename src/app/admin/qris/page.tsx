@@ -16,7 +16,9 @@ import {
   Input,
   Modal,
   NoticeBox,
+  Page,
   PageHeader,
+  Section,
 } from '@/components/ui'
 
 type QrisRingkas = {
@@ -122,31 +124,34 @@ export default function HalamanKelolaQris() {
   }
 
   return (
-    <div className="container" style={{ padding: '2rem 0' }}>
+    <Page>
       <PageHeader
         title="Kelola QRIS Toko"
         subtitle="Kelola metode pembayaran QRIS toko untuk pesanan pelanggan."
         notice="Hanya Admin Utama yang dapat mengganti QRIS. Riwayat QRIS lama tetap disimpan."
         noticeVariant="muted"
-        className="mb-6"
       />
 
       {pesan && (
-        <AlertBanner
-          type={pesan.jenis}
-          title={pesan.jenis === 'error' ? 'Perhatian' : 'Informasi'}
-          description={pesan.teks}
-        />
+        <Section>
+          <AlertBanner
+            type={pesan.jenis}
+            title={pesan.jenis === 'error' ? 'Perhatian' : 'Informasi'}
+            description={pesan.teks}
+          />
+        </Section>
       )}
 
       {sedangMemuat ? (
-        <Card>
-          <CardContent>
-            <p>Sedang memuat QRIS...</p>
-          </CardContent>
-        </Card>
+        <Section>
+          <Card>
+            <CardContent>
+              <p>Sedang memuat QRIS...</p>
+            </CardContent>
+          </Card>
+        </Section>
       ) : (
-        <>
+        <Section title="Manajemen QRIS Toko">
           {data?.peringatan && (
             <AlertBanner
               type="warning"
@@ -280,7 +285,7 @@ export default function HalamanKelolaQris() {
               )}
             </CardContent>
           </Card>
-        </>
+        </Section>
       )}
 
       {tampilkanKonfirmasi && (
@@ -298,6 +303,6 @@ export default function HalamanKelolaQris() {
           </NoticeBox>
         </Modal>
       )}
-    </div>
+    </Page>
   )
 }

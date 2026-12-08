@@ -1,0 +1,229 @@
+"use client"
+
+// src/components/ui/base.tsx
+// Komponen tata letak dasar terpusat untuk seluruh halaman Akira Books.
+//
+// Prinsip:
+// - <Page>    : wadah utama (<main>) yang hanya mengatur ritme vertikal.
+// - <Section> : pemegang kendali lebar maksimum + margin/padding horizontal,
+//               sehingga setiap bagian otomatis lurus sejajar.
+// - <PageHeader> : memakai basis lebar & margin yang sama persis dengan
+//                  <Section> agar banner judul selalu sejajar.
+//
+// 100% Bahasa Indonesia, mendukung Mode Gelap & Mode Cerah, tanpa data
+// modal/laba (GR-03).
+
+import * as React from "react"
+import { NoticeBox, type NoticeBoxVariant } from "./NoticeBox"
+import { KELAS_KONTAINER } from "@/lib/tataLetak"
+
+export { KELAS_KONTAINER }
+
+/**
+ * <Page> — Wadah utama halaman (<main>).
+ *
+ * - Lebar penuh (w-full) tanpa max-width/padding horizontal.
+ * - Padding vertikal responsif: py-6 sm:py-8.
+ * - Ritme jarak antar bagian: flex flex-col gap-8.
+ *
+ * Setiap anak langsung <Page> sebaiknya <PageHeader> atau <Section> agar
+ * garis tepi kiri-kanan konsisten.
+ */
+export const Page = React.forwardRef<
+  HTMLElement,
+  React.HTMLAttributes<HTMLElement>
+>((props, ref) => {
+  const { children, className, ...rest } = props
+
+  return (
+    <main
+      ref={ref}
+      className={[
+        "flex w-full flex-col gap-8 py-6 sm:py-8",
+        className ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      {...rest}
+    >
+      {children}
+    </main>
+  )
+})
+
+Page.displayName = "Page"
+
+/**
+ * <PageHeader> — Kartu header halaman seragam di bagian atas.
+ *
+ * Pembungkus luar memakai KELAS_KONTAINER (sama dengan <Section>) sehingga
+ * banner judul selalu sejajar dengan seluruh bagian di bawahnya.
+ */
+export interface BasePageHeaderProps
+  extends Omit<React.HTMLAttributes<HTMLElement>, "title"> {
+  title: React.ReactNode
+  subtitle?: React.ReactNode
+  notice?: React.ReactNode
+  noticeVariant?: NoticeBoxVariant
+  actions?: React.ReactNode
+  badge?: React.ReactNode
+  className?: string
+  style?: React.CSSProperties
+}
+
+export const PageHeader = React.forwardRef<HTMLElement, BasePageHeaderProps>(
+  (props, ref) => {
+    const {
+      title,
+      subtitle,
+      notice,
+      noticeVariant = "muted",
+      actions,
+      badge,
+      className,
+      style,
+      children,
+      ...rest
+    } = props
+
+    return (
+      <header
+        ref={ref}
+        className={[KELAS_KONTAINER, className ?? ""].filter(Boolean).join(" ")}
+        {...rest}
+      >
+        <div
+          className="flex flex-wrap items-start justify-between gap-4 rounded-[12px] border border-[var(--border-subtle)] px-5 py-4 shadow-[var(--shadow-soft)] sm:px-6 sm:py-5"
+          style={{
+            background:
+              "linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-surface-muted) 100%)",
+            ...style,
+          }}
+        >
+          <div className="min-w-0 max-w-4xl">
+            {badge ? (
+              <div className="mb-2 flex flex-wrap gap-2">{badge}</div>
+            ) : null}
+            <h1 className="m-0 font-serif text-2xl font-bold leading-tight text-[var(--text-primary)] sm:text-3xl">
+              {title}
+            </h1>
+            {subtitle ? (
+              <div className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">
+                {subtitle}
+              </div>
+            ) : null}
+            {notice ? (
+              <div className="mt-3">
+                <NoticeBox variant={noticeVariant}>{notice}</NoticeBox>
+              </div>
+            ) : null}
+            {children}
+          </div>
+          {actions ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {actions}
+            </div>
+          ) : null}
+        </div>
+      </header>
+    )
+  }
+)
+
+PageHeader.displayName = "PageHeader"
+
+/**
+ * <Section> — Pembungkus setiap bagian/blok konten di dalam <Page>.
+ *
+ * Memegang kendali lebar maksimum dan margin/padding horizontal secara
+ * terpusat (KELAS_KONTAINER), sehingga semua bagian sejajar vertikal.
+ * Mendukung title, description, dan slot actions opsional.
+ */
+export interface BaseSectionProps
+  extends Omit<React.HTMLAttributes<HTMLElement>, "title"> {
+  title?: React.ReactNode
+  description?: React.ReactNode
+  actions?: React.ReactNode
+  className?: string
+  style?: React.CSSProperties
+}
+
+export const Section = React.forwardRef<HTMLElement, BaseSectionProps>(
+  (props, ref) => {
+    const {
+      title,
+      description,
+      actions,
+      className,
+      style,
+      children,
+      ...rest
+    } = props
+
+    return (
+      <section
+        ref={ref}
+        className={[KELAS_KONTAINER, "space-y-4", className ?? ""]
+          .filter(Boolean)
+          .join(" ")}
+        style={style}
+        {...rest}
+      >
+        {title || description || actions ? (
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              {title ? (
+                <h2 className="m-0 font-serif text-lg font-bold leading-snug text-[var(--text-primary)] sm:text-xl">
+                  {title}
+                </h2>
+              ) : null}
+              {description ? (
+                <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
+                  {description}
+                </p>
+              ) : null}
+            </div>
+            {actions ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {actions}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {children}
+      </section>
+    )
+  }
+)
+
+Section.displayName = "Section"
+
+/**
+ * <BookGrid> — Pembungkus daftar kartu buku yang standar di seluruh aplikasi.
+ *
+ * - grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start
+ * - Tidak memaksa tinggi kartu; tinggi mengikuti konten BookCard (h-auto)
+ */
+export const BookGrid = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLElement>
+>((props, ref: React.Ref<HTMLDivElement>) => {
+  const { children, className, ...rest } = props
+
+  return (
+    <div
+      ref={ref}
+      className={[
+        "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start",
+        className ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      {...rest}
+    >
+      {children}
+    </div>
+  )
+})
+
+BookGrid.displayName = "BookGrid"

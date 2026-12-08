@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
 import { BookCard } from '@/components/BookCard'
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
-import { NoticeBox, PageHeader } from '@/components/ui'
+import { Button, Card, NoticeBox, Page, PageHeader, Section, BookGrid } from '@/components/ui'
 import { slugBuku } from '@/lib/slugBuku'
 import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
 
@@ -121,7 +121,7 @@ function DaftarBukuDitandai() {
 
   if (pengguna?.role !== 'CUSTOMER') {
     return (
-      <div className="mx-auto max-w-3xl p-8">
+      <Page>
         <PageHeader
           title="Buku Ditandai"
           notice="Silakan masuk sebagai pelanggan untuk menyimpan dan melihat buku yang Anda incar."
@@ -135,26 +135,31 @@ function DaftarBukuDitandai() {
             </Link>
           }
         />
-      </div>
+      </Page>
     )
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-page)] px-4 py-8">
-      <div className="mx-auto max-w-7xl">
-        <nav className="mb-4 text-sm text-[var(--text-secondary)]">
-          <Link href="/katalog" className="underline hover:text-[var(--accent-primary)]">
-            Kembali ke Katalog
-          </Link>
-          <span> › </span>
-          <span>Buku Ditandai</span>
-        </nav>
-
-        <PageHeader
-          title="Buku Ditandai"
-          subtitle={`${daftarTampil.length} buku tersimpan. Kini lebih mudah ditemukan saat hendak dibeli.`}
-          className="mb-6"
-          actions={
+    <Page>
+      <PageHeader
+        title="Buku Ditandai"
+        subtitle={`${daftarTampil.length} buku tersimpan. Kini lebih mudah ditemukan saat hendak dibeli.`}
+        badge={
+          <nav
+            aria-label="Lokasi halaman"
+            className="flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]"
+          >
+            <Link
+              href="/katalog"
+              className="font-medium text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4 hover:text-[var(--text-primary)]"
+            >
+              Katalog
+            </Link>
+            <span aria-hidden="true">›</span>
+            <span>Buku Ditandai</span>
+          </nav>
+        }
+        actions={
             <Link
               href="/katalog"
               className="rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
@@ -165,47 +170,56 @@ function DaftarBukuDitandai() {
         />
 
         {error && (
-          <NoticeBox variant="warning" className="mb-4 text-sm">
-            {error}
-          </NoticeBox>
+          <Section>
+            <NoticeBox variant="warning" className="mb-4 text-sm">
+              {error}
+            </NoticeBox>
+          </Section>
         )}
         {pesanTandai && (
-          <NoticeBox role="status" variant="info" className="mb-4 text-sm">
-            {pesanTandai}
-          </NoticeBox>
+          <Section>
+            <NoticeBox role="status" variant="info" className="mb-4 text-sm">
+              {pesanTandai}
+            </NoticeBox>
+          </Section>
         )}
 
         {daftarTampil.length === 0 ? (
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-[var(--text-secondary)]">
-            <p className="font-medium">Belum ada buku yang ditandai.</p>
-            <NoticeBox variant="muted" className="mx-auto mt-3 max-w-md text-left text-sm">
-              Tekan tombol Tandai pada buku di katalog untuk menyimpannya di sini.
-            </NoticeBox>
-          </div>
+          <Section title="Belum Ada Buku Ditandai">
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-[var(--text-secondary)]">
+              <p className="font-medium">Belum ada buku yang ditandai.</p>
+              <NoticeBox variant="muted" className="mx-auto mt-3 max-w-md text-left text-sm">
+                Tekan tombol Tandai pada buku di katalog untuk menyimpannya di sini.
+              </NoticeBox>
+            </div>
+          </Section>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {daftarTampil.map((book) => {
-              const slug = encodeURIComponent(
-                book.slug || slugBuku(book.title, book.code) || book.code || book.id
-              )
-              const bisaBeli = book.status === 'TERSEDIA' && Number(book.stockTotal) > 0
+          <Section>
+            <BookGrid>
+              {daftarTampil.map((book) => {
+                const slug = encodeURIComponent(
+                  book.slug || slugBuku(book.title, book.code) || book.code || book.id
+                )
+                const bisaBeli = book.status === 'TERSEDIA' && Number(book.stockTotal) > 0
 
-              return (
-                <BookCard
-                  key={book.id}
-                  buku={book}
-                  href={`/katalog/${slug}`}
-                  bolehAksiBelanja
-                  bolehTambahKeranjang={bisaBeli}
-                  sedangMenambah={menambahId === book.id}
-                  onTambahKeranjang={() => tambahKeKeranjang(book)}
-                  pesan={pesanKeranjang[book.id]}
-                />
-              )
-            })}
-          </div>
+                return (
+                  <BookCard
+                    key={book.id}
+                    buku={book}
+                    href={`/katalog/${slug}`}
+                    bolehAksiBelanja
+                    bolehTambahKeranjang={bisaBeli}
+                    terditandai
+                    sedangMenambah={menambahId === book.id}
+                    onTambahKeranjang={() => tambahKeKeranjang(book)}
+                    pesan={pesanKeranjang[book.id]}
+                  />
+                )
+              })
+              }
+            </BookGrid>
+          </Section>
         )}
-      </div>
-    </div>
+    </Page>
   )
 }

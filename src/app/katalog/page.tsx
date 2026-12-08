@@ -4,11 +4,11 @@ import { useState, useEffect } from 'react'
 import BannerCarousel from '@/components/BannerCarousel'
 import { BookCard } from '@/components/BookCard'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
+import { Page, PageHeader, Section, NoticeBox, Card, CardContent, BookGrid } from '@/components/ui'
 import { slugBuku } from '@/lib/slugBuku'
 import { filterBukuTandaan } from '@/lib/tandaiBuku'
 import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja'
 import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
-import { NoticeBox, PageHeader } from '@/components/ui'
 
 type Facets = {
   kategori: Array<{ value: string; label: string }>
@@ -152,179 +152,184 @@ function KatalogKonten() {
   const pilihFilter = 'rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent'
 
   return (
-    <div className="min-h-screen bg-[var(--bg-page)] pt-8 sm:pt-10">
-      <div className="mx-auto max-w-7xl px-4">
-        <PageHeader
-          title="Katalog Buku"
-          subtitle="Cari, filter, dan pesan buku yang tersedia di Akira Books."
-          style={{ marginBottom: '1.5rem' }}
-        />
-      </div>
+    <Page>
+      <PageHeader
+        title="Katalog Buku"
+        subtitle="Cari, filter, dan pesan buku yang tersedia di Akira Books."
+      />
 
       {/* Banner Promosi */}
-      <div className="mx-auto max-w-7xl px-4">
+      <Section>
         <BannerCarousel />
-      </div>
+      </Section>
 
-      {/* Pencarian — diberi ruang atas & scroll-margin agar tidak menempel
-          pada Header sticky saat halaman dibuka/digulir. */}
-      <div id="pencarian" className="scroll-mt-28 border-b border-[var(--border-subtle)] px-4 pb-4 pt-6 sm:pt-8">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Cari judul, penulis, atau kode buku..."
-              className="rounded-l-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent"
-              aria-label="Cari judul, penulis, atau kode buku"
-            />
-            <button
-              onClick={() => setQ('')}
-              className="bg-[var(--accent-primary)] text-[var(--accent-text)] px-4 py-2 rounded-r-md hover:bg-[var(--accent-primary-hover)] transition-colors"
-              aria-label="Bersihkan pencarian"
-            >
-              Bersihkan
-            </button>
-          </div>
+      {/* Pencarian */}
+      <Section title="Pencarian & Filter" description="Cari, filter, dan urutkan buku yang tersedia.">
+        <div id="pencarian" className="scroll-mt-28 border-b border-[var(--border-subtle)] pb-4 pt-6 sm:pt-8">
+          <Card>
+            <CardContent className="p-4 sm:p-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Cari judul, penulis, atau kode buku..."
+                    className="rounded-l-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent"
+                    aria-label="Cari judul, penulis, atau kode buku"
+                  />
+                  <button
+                    onClick={() => setQ('')}
+                    className="bg-[var(--accent-primary)] text-[var(--accent-text)] px-4 py-2 rounded-r-md hover:bg-[var(--accent-primary-hover)] transition-colors"
+                    aria-label="Bersihkan pencarian"
+                  >
+                    Bersihkan
+                  </button>
+                </div>
 
-          {/* Filter berdampingan dengan pencarian */}
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={kategori}
-              onChange={(e) => {
-                // Bersihkan pencarian langsung di handler agar tidak perlu effect
-                // tambahan yang dapat memicu render/fetch berulang.
-                setKategori(e.target.value)
-                setQ('')
-              }}
-              className={pilihFilter}
-              aria-label="Filter kategori"
-            >
-              <option value="">Semua Kategori</option>
-              {facets.kategori.map((item) => (
-                <option key={item.value} value={item.value}>{item.label}</option>
-              ))}
-            </select>
+                {/* Filter berdampingan dengan pencarian */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={kategori}
+                    onChange={(e) => {
+                      setKategori(e.target.value)
+                      setQ('')
+                    }}
+                    className={pilihFilter}
+                    aria-label="Filter kategori"
+                  >
+                    <option value="">Semua Kategori</option>
+                    {facets.kategori.map((item) => (
+                      <option key={item.value} value={item.value}>{item.label}</option>
+                    ))}
+                  </select>
 
-            <select
-              value={penulis}
-              onChange={(e) => setPenulis(e.target.value)}
-              className={pilihFilter}
-              aria-label="Filter penulis"
-            >
-              <option value="">Semua Penulis</option>
-              {facets.penulis.map((nama) => (
-                <option key={nama} value={nama}>{nama}</option>
-              ))}
-            </select>
+                  <select
+                    value={penulis}
+                    onChange={(e) => setPenulis(e.target.value)}
+                    className={pilihFilter}
+                    aria-label="Filter penulis"
+                  >
+                    <option value="">Semua Penulis</option>
+                    {facets.penulis.map((nama) => (
+                      <option key={nama} value={nama}>{nama}</option>
+                    ))}
+                  </select>
 
-            <select
-              value={penerbit}
-              onChange={(e) => setPenerbit(e.target.value)}
-              className={pilihFilter}
-              aria-label="Filter penerbit"
-            >
-              <option value="">Semua Penerbit</option>
-              {facets.penerbit.map((nama) => (
-                <option key={nama} value={nama}>{nama}</option>
-              ))}
-            </select>
+                  <select
+                    value={penerbit}
+                    onChange={(e) => setPenerbit(e.target.value)}
+                    className={pilihFilter}
+                    aria-label="Filter penerbit"
+                  >
+                    <option value="">Semua Penerbit</option>
+                    {facets.penerbit.map((nama) => (
+                      <option key={nama} value={nama}>{nama}</option>
+                    ))}
+                  </select>
 
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className={pilihFilter}
-              aria-label="Filter status"
-            >
-              <option value="TERSEDIA">Tersedia</option>
-              <option value="SEDANG_DIPESAN">Sedang Dipesan</option>
-              <option value="TERJUAL">Terjual</option>
-              <option value="NONAKTIF">Nonaktif</option>
-            </select>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    className={pilihFilter}
+                    aria-label="Filter status"
+                  >
+                    <option value="TERSEDIA">Tersedia</option>
+                    <option value="SEDANG_DIPESAN">Sedang Dipesan</option>
+                    <option value="TERJUAL">Terjual</option>
+                    <option value="NONAKTIF">Nonaktif</option>
+                  </select>
 
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as any)}
-              className={pilihFilter}
-              aria-label="Urutkan buku"
-            >
-              <option value="terbaru">Terbaru</option>
-              <option value="harga_rendah">Harga Rendah</option>
-              <option value="harga_tinggi">Harga Tinggi</option>
-            </select>
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as any)}
+                    className={pilihFilter}
+                    aria-label="Urutkan buku"
+                  >
+                    <option value="terbaru">Terbaru</option>
+                    <option value="harga_rendah">Harga Rendah</option>
+                    <option value="harga_tinggi">Harga Tinggi</option>
+                  </select>
 
-            {pengguna?.role === 'CUSTOMER' && (
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
-                <input
-                  type="checkbox"
-                  checked={hanyaTandai}
-                  onChange={(e) => setHanyaTandai(e.target.checked)}
-                  aria-label="Hanya Buku Ditandai"
-                  className="h-4 w-4 accent-[var(--accent-primary)]"
-                />
-                Hanya Buku Ditandai
-              </label>
-            )}
-          </div>
+                  {pengguna?.role === 'CUSTOMER' && (
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
+                      <input
+                        type="checkbox"
+                        checked={hanyaTandai}
+                        onChange={(e) => setHanyaTandai(e.target.checked)}
+                        aria-label="Hanya Buku Ditandai"
+                        className="h-4 w-4 accent-[var(--accent-primary)]"
+                      />
+                      Hanya Buku Ditandai
+                    </label>
+                  )}
+                </div>
+              </div>
+              {error && (
+                <NoticeBox variant="warning" className="mt-2">
+                  {error}
+                </NoticeBox>
+              )}
+              {pesanTandai && (
+                <NoticeBox role="status" variant="info" className="mt-2">
+                  {pesanTandai}
+                </NoticeBox>
+              )}
+            </CardContent>
+          </Card>
         </div>
-        {error && (
-          <NoticeBox variant="warning" className="mx-auto mt-2 max-w-7xl">
-            {error}
-          </NoticeBox>
-        )}
-        {pesanTandai && (
-          <NoticeBox role="status" variant="info" className="mx-auto mt-2 max-w-7xl">
-            {pesanTandai}
-          </NoticeBox>
-        )}
-      </div>
+      </Section>
 
       {/* Buku Grid */}
-      <div className="max-w-7xl mx-auto p-4">
-        {loading && (
-          <div className="text-center py-8">
-            <span className="animate-spin inline-block mr-2"></span>
-            <span>Memuat...</span>
-          </div>
-        )}
+      <Section>
+        <div>
+          {loading && (
+            <div className="text-center py-8">
+              <span className="animate-spin inline-block mr-2"></span>
+              <span>Memuat...</span>
+            </div>
+          )}
 
-        {!loading && daftarTampil.length === 0 && (
-          <div className="py-8 text-center text-[var(--text-muted)]">
-            <span className="text-xl">Tidak ada buku yang sesuai</span>
-            <NoticeBox variant="muted" className="mx-auto mt-2 max-w-md text-left">
-              Coba filter lain atau kata kunci lain.
-            </NoticeBox>
-          </div>
-        )}
+          {!loading && daftarTampil.length === 0 && (
+            <div className="py-8 text-center text-[var(--text-muted)]">
+              <span className="text-xl">Tidak ada buku yang sesuai</span>
+              <NoticeBox variant="muted" className="mx-auto mt-2 max-w-md text-left">
+                Coba filter lain atau kata kunci lain.
+              </NoticeBox>
+            </div>
+          )}
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {daftarTampil.map((book) => {
-            // Slug deterministik dari judul + kode; kode tetap jadi fallback.
-            const slug = encodeURIComponent(
-              String(book.slug || slugBuku(book.title, book.code) || book.code || book.id)
-            )
-            const bisaBeli =
-              pengguna?.role === 'CUSTOMER' &&
-              book.status === 'TERSEDIA' &&
-              Number(book.stockTotal) > 0
+          {!loading && daftarTampil.length > 0 && (
+            <BookGrid>
+              {daftarTampil.map((book) => {
+                // Slug deterministik dari judul + kode; kode tetap jadi fallback.
+                const slug = encodeURIComponent(
+                  String(book.slug || slugBuku(book.title, book.code) || book.code || book.id)
+                )
+                const bisaBeli =
+                  pengguna?.role === 'CUSTOMER' &&
+                  book.status === 'TERSEDIA' &&
+                  Number(book.stockTotal) > 0
 
-            return (
-              <BookCard
-                key={book.id}
-                buku={book}
-                href={`/katalog/${slug}`}
-                bolehAksiBelanja={bolehAksiBelanja}
-                bolehTambahKeranjang={bisaBeli}
-                admin={admin}
-                sedangMenambah={menambahId === book.id}
-                onTambahKeranjang={() => tambahKeKeranjang(book)}
-                pesan={pesanKeranjang[book.id]}
-              />
-            )
-          })}
+                return (
+                  <BookCard
+                    key={book.id}
+                    buku={book}
+                    href={`/katalog/${slug}`}
+                    bolehAksiBelanja={bolehAksiBelanja}
+                    bolehTambahKeranjang={bisaBeli}
+                    admin={admin}
+                    sedangMenambah={menambahId === book.id}
+                    terditandai={bookIds.has(book.id)}
+                    onTambahKeranjang={() => tambahKeKeranjang(book)}
+                    pesan={pesanKeranjang[book.id]}
+                  />
+                )
+              })}
+            </BookGrid>
+          )}
         </div>
-      </div>
-    </div>
+      </Section>
+    </Page>
   )
 }

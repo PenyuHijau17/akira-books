@@ -6,13 +6,20 @@
 // 100% Bahasa Indonesia; komponen @/components/ui; tema krem/cokelat.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertBanner, Badge, Button, Card, CardContent, NoticeBox, PageHeader } from '@/components/ui'
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  NoticeBox,
+  Page,
+  PageHeader,
+  Section,
+} from '@/components/ui'
 import { AvatarPengguna } from '@/components/AvatarPengguna'
 import { formatWaktuWIB } from '@/lib/notifikasi'
-import type {
-  FilterJenisNotifikasi,
-  KartuNotifikasi,
-} from '@/lib/notifikasiKartu'
+import type { KartuNotifikasi } from '@/lib/notifikasiKartu'
 
 type AkunRingkas = {
   id: string
@@ -35,24 +42,15 @@ type HasilInbox = {
 
 type FilterStatus = 'semua' | 'belum'
 
-const PILIHAN_JENIS: Array<{ nilai: FilterJenisNotifikasi; label: string }> = [
-  { nilai: 'semua', label: 'Semua' },
-  { nilai: 'pemesanan', label: 'Pemesanan' },
-  { nilai: 'pembayaran', label: 'Pembayaran' },
-  { nilai: 'jadwal', label: 'Jadwal' },
-  { nilai: 'pembatalan-refund', label: 'Pembatalan & Refund' },
-  { nilai: 'sistem', label: 'Sistem' },
+const PILIHAN_JENIS: Array<{ nilai: 'proses' | 'selesai'; label: string }> = [
+  { nilai: 'proses', label: 'Proses' },
+  { nilai: 'selesai', label: 'Selesai' },
 ]
 
 const kelasJenis = (aktif: boolean) =>
   aktif
     ? 'whitespace-nowrap rounded-full bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)]'
     : 'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-muted)]'
-
-const kelasStatus = (aktif: boolean) =>
-  aktif
-    ? 'whitespace-nowrap rounded-full bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] shadow-sm'
-    : 'whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]'
 
 function pesanError(error: unknown, pengganti: string): string {
   return error instanceof Error && error.message ? error.message : pengganti
@@ -65,13 +63,31 @@ function varianBadge(label: string): 'danger' | 'warning' | 'info' | 'neutral' {
   return 'neutral'
 }
 
+/**
+ * Mengklasifikasikan notifikasi ke dalam 'proses' atau 'selesai'
+ * berdasarkan jenis filter-nya.
+ */
+function klasifikasiJenis(filterJenis: string | undefined): 'proses' | 'selesai' {
+  switch (filterJenis) {
+    case 'PEMESANAN':
+    case 'PEMBAYARAN':
+    case 'JADWAL':
+      return 'proses'
+    case 'PEMBATALAN':
+    case 'REFUND':
+    case 'SISTEM':
+    case 'KOREKSI HARGA':
+    default:
+      return 'selesai'
+  }
+}
+
 export default function HalamanNotifikasi() {
   const [saya, setSaya] = useState<SesiRingkas | null>(null)
   const [daftarAkun, setDaftarAkun] = useState<AkunRingkas[]>([])
   const [akunDipilih, setAkunDipilih] = useState<AkunRingkas | null>(null)
   const [data, setData] = useState<HasilInbox | null>(null)
-  const [jenis, setJenis] = useState<FilterJenisNotifikasi>('semua')
-  const [status, setStatus] = useState<FilterStatus>('semua')
+  const [jenis, setJenis] = useState<'proses' | 'selesai'>('proses')
   const [memuat, setMemuat] = useState(true)
   const [memproses, setMemproses] = useState(false)
   const [pesan, setPesan] = useState<{ teks: string; sukses: boolean } | null>(null)
@@ -150,27 +166,24 @@ export default function HalamanNotifikasi() {
 
   const bukaAkun = (akun: AkunRingkas) => {
     setAkunDipilih(akun)
-    setJenis('semua')
-    setStatus('semua')
+    setJenis('proses')
     muatNotifikasi(akun)
   }
 
   const kembali = () => {
     setAkunDipilih(null)
     setData(null)
-    setJenis('semua')
-    setStatus('semua')
+    setJenis('proses')
     muatDaftarAkun()
   }
 
   const kartuTampil = useMemo(() => {
     const semua = data?.kartu ?? []
     return semua.filter((kartu) => {
-      if (jenis !== 'semua' && kartu.filterJenis !== jenis) return false
-      if (status === 'belum' && !kartu.belumDibaca) return false
-      return true
+      const klasifikasi = klasifikasiJenis(kartu.filterJenis)
+      return klasifikasi === jenis
     })
-  }, [data, jenis, status])
+  }, [data, jenis])
 
   async function tandai(ids: string[], semua: boolean = false) {
     if (ids.length === 0 && !semua) return
@@ -215,7 +228,7 @@ export default function HalamanNotifikasi() {
   const detailTampil = !admin || Boolean(akunDipilih)
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-12 pt-10">
+    <Page>
       <PageHeader
         title="Notifikasi"
         subtitle={
@@ -225,7 +238,7 @@ export default function HalamanNotifikasi() {
         }
         // scroll-mt memberi jarak aman dari navbar sticky saat halaman dibuka
         // atau saat tautan notifikasi menggulir ke atas.
-        className="mb-6 scroll-mt-24"
+        className="scroll-mt-24"
         actions={
           <div className="flex shrink-0 items-center gap-2">
             <Button
@@ -251,216 +264,187 @@ export default function HalamanNotifikasi() {
       />
 
       {pesan && (
-        <div className="mt-4">
+        <Section>
           <AlertBanner
             type={pesan.sukses ? 'success' : 'error'}
             description={pesan.teks}
             autoDismissMs={pesan.sukses ? 3500 : undefined}
             onClose={() => setPesan(null)}
           />
-        </div>
+        </Section>
       )}
 
-      <div className={admin ? 'mt-6 grid items-start gap-4 md:grid-cols-[19rem_1fr]' : 'mt-6'}>
-        {admin && (
-          <section className={akunDipilih ? 'hidden md:block' : ''} aria-label="Daftar akun">
-            <Card className="p-3">
-              <h2 className="m-0 px-1 pb-3 font-serif text-base text-[var(--text-primary)]">
-                Daftar Akun
-              </h2>
-              {memuat && !akunDipilih && (
-                <p className="px-1 text-xs text-[var(--text-secondary)]">Sedang memuat akun…</p>
-              )}
-              {!memuat && daftarAkun.length === 0 && (
-                <NoticeBox
-                  variant="muted"
-                  style={{ marginTop: '0.5rem', padding: '0.5rem 0.75rem', fontSize: '0.75rem' }}
-                >
-                  Belum ada akun dengan notifikasi.
-                </NoticeBox>
-              )}
-              <ul className="m-0 grid list-none gap-2 p-0">
-                {daftarAkun.map((akun) => (
-                  <li key={akun.id}>
-                    <button
-                      type="button"
-                      aria-pressed={akunDipilih?.id === akun.id}
-                      onClick={() => bukaAkun(akun)}
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-left transition hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)]"
-                    >
-                      <div className="flex items-start gap-3">
-                        <AvatarPengguna
-                          nama={akun.nama}
-                          avatarUrl={akun.avatarUrl}
-                          ukuran="kecil"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <p className="m-0 break-words text-sm font-bold text-[var(--text-primary)]">
-                              {akun.nama}
-                            </p>
-                            {akun.belumDibaca > 0 && (
-                              <Badge variant="warning" className="whitespace-nowrap text-[10px]">
-                                {akun.belumDibaca} belum dibaca
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="m-0 mt-1 break-words text-xs leading-relaxed text-[var(--text-secondary)]">
-                            {akun.cuplikan || 'Belum ada aktivitas.'}
-                          </p>
-                          <p className="m-0 mt-1 text-[11px] text-[var(--text-muted)]">
-                            {akun.waktuTerbaru
-                              ? `${formatWaktuWIB(akun.waktuTerbaru)} WIB`
-                              : 'Waktu belum tersedia'}
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          </section>
-        )}
-
-        {detailTampil && (
-          <section aria-label="Daftar notifikasi">
-            {admin && (
-              <div className="mb-4">
-                <Button variant="ghost" onClick={kembali} className="px-2 py-1 text-xs">
-                  ← Kembali ke Daftar Akun
-                </Button>
-                <Card className="mt-2 p-3">
-                  <h2 className="m-0 font-serif text-lg text-[var(--text-primary)]">
-                    Notifikasi {akunDipilih?.nama || ''}
-                  </h2>
-                </Card>
-              </div>
-            )}
-
-            <div className="grid gap-3">
-              <div
-                className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                role="group"
-                aria-label="Filter jenis notifikasi"
-              >
-                {PILIHAN_JENIS.map((pilihan) => (
-                  <button
-                    key={pilihan.nilai}
-                    type="button"
-                    aria-pressed={jenis === pilihan.nilai}
-                    onClick={() => setJenis(pilihan.nilai)}
-                    className={kelasJenis(jenis === pilihan.nilai)}
+      <Section>
+        <div className={admin ? 'grid items-start gap-4 md:grid-cols-[19rem_1fr]' : ''}>
+          {admin && (
+            <section className={akunDipilih ? 'hidden md:block' : ''} aria-label="Daftar akun">
+              <Card className="p-3">
+                <h2 className="m-0 px-1 pb-3 font-serif text-base text-[var(--text-primary)]">
+                  Daftar Akun
+                </h2>
+                {memuat && !akunDipilih && (
+                  <p className="px-1 text-xs text-[var(--text-secondary)]">Sedang memuat akun…</p>
+                )}
+                {!memuat && daftarAkun.length === 0 && (
+                  <NoticeBox
+                    variant="muted"
+                    style={{ marginTop: '0.5rem', padding: '0.5rem 0.75rem', fontSize: '0.75rem' }}
                   >
-                    {pilihan.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-semibold text-[var(--text-secondary)]">Status:</span>
+                    Belum ada akun dengan notifikasi.
+                  </NoticeBox>
+                )}
+                <ul className="m-0 grid list-none gap-2 p-0">
+                  {daftarAkun.map((akun) => (
+                    <li key={akun.id}>
+                      <button
+                        type="button"
+                        aria-pressed={akunDipilih?.id === akun.id}
+                        onClick={() => bukaAkun(akun)}
+                        className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-left transition hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)]"
+                      >
+                        <div className="flex items-start gap-3">
+                          <AvatarPengguna
+                            nama={akun.nama}
+                            avatarUrl={akun.avatarUrl}
+                            ukuran="kecil"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <p className="m-0 break-words text-sm font-bold text-[var(--text-primary)]">
+                                {akun.nama}
+                              </p>
+                              {akun.belumDibaca > 0 && (
+                                <Badge variant="warning" className="whitespace-nowrap text-[10px]">
+                                  {akun.belumDibaca} belum dibaca
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="m-0 mt-1 break-words text-xs leading-relaxed text-[var(--text-secondary)]">
+                              {akun.cuplikan || 'Belum ada aktivitas.'}
+                            </p>
+                            <p className="m-0 mt-1 text-[11px] text-[var(--text-muted)]">
+                              {akun.waktuTerbaru
+                                ? `${formatWaktuWIB(akun.waktuTerbaru)} WIB`
+                                : 'Waktu belum tersedia'}
+                            </p>
+                          </div>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </section>
+          )}
+  
+          {detailTampil && (
+            <section aria-label="Daftar notifikasi">
+              {admin && (
+                <div className="mb-4">
+                  <Button variant="ghost" onClick={kembali} className="px-2 py-1 text-xs">
+                    ← Kembali ke Daftar Akun
+                  </Button>
+                  <Card className="mt-2 p-3">
+                    <h2 className="m-0 font-serif text-lg text-[var(--text-primary)]">
+                      Notifikasi {akunDipilih?.nama || ''}
+                    </h2>
+                  </Card>
+                </div>
+              )}
+  
+              <div className="grid gap-3">
                 <div
-                  className="flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-muted)] p-0.5"
+                  className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   role="group"
                   aria-label="Filter status notifikasi"
                 >
-                  <button
-                    type="button"
-                    aria-pressed={status === 'semua'}
-                    onClick={() => setStatus('semua')}
-                    className={kelasStatus(status === 'semua')}
-                  >
-                    Semua
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={status === 'belum'}
-                    onClick={() => setStatus('belum')}
-                    className={kelasStatus(status === 'belum')}
-                  >
-                    Belum Dibaca
-                  </button>
+                  {PILIHAN_JENIS.map((pilihan) => (
+                    <button
+                      key={pilihan.nilai}
+                      type="button"
+                      aria-pressed={jenis === pilihan.nilai}
+                      onClick={() => setJenis(pilihan.nilai)}
+                      className={kelasJenis(jenis === pilihan.nilai)}
+                    >
+                      {pilihan.label}
+                    </button>
+                  ))}
                 </div>
-                {data && (
-                  <Badge variant={data.belumDibaca > 0 ? 'warning' : 'neutral'}>
-                    {data.belumDibaca} belum dibaca
-                  </Badge>
-                )}
               </div>
-            </div>
-
-            {memuat && <p className="mt-6 text-sm text-[var(--text-secondary)]">Sedang memuat notifikasi…</p>}
-
-            {!memuat && kartuTampil.length === 0 && (
-              <NoticeBox variant="muted" className="mt-6">
-                {status === 'belum'
-                  ? 'Tidak ada notifikasi belum dibaca pada filter ini.'
-                  : 'Belum ada notifikasi pada filter ini.'}
-              </NoticeBox>
-            )}
-
-            {!memuat && kartuTampil.length > 0 && (
-              <ul className="m-0 mt-6 grid list-none gap-3 p-0">
-                {kartuTampil.map((kartu) => (
-                  <li key={kartu.kunci}>
-                    <Card className="p-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                          variant={varianBadge(kartu.labelJenis)}
-                          className="whitespace-nowrap uppercase tracking-wide"
-                          style={{ fontWeight: 700, fontSize: '11px', padding: '4px 10px' }}
-                        >
-                          {kartu.labelJenis}
-                        </Badge>
-                        {kartu.belumDibaca && (
-                          <Badge variant="warning" className="whitespace-nowrap text-[10px]">
-                            Belum dibaca
+  
+              {memuat && <p className="mt-6 text-sm text-[var(--text-secondary)]">Sedang memuat notifikasi…</p>}
+  
+              {!memuat && kartuTampil.length === 0 && (
+                <NoticeBox variant="muted" className="mt-6">
+                  {status === 'belum'
+                    ? 'Tidak ada notifikasi belum dibaca pada filter ini.'
+                    : 'Belum ada notifikasi pada filter ini.'}
+                </NoticeBox>
+              )}
+  
+              {!memuat && kartuTampil.length > 0 && (
+                <ul className="m-0 mt-6 grid list-none gap-3 p-0">
+                  {kartuTampil.map((kartu) => (
+                    <li key={kartu.kunci}>
+                      <Card className="p-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant={varianBadge(kartu.labelJenis)}
+                            className="whitespace-nowrap uppercase tracking-wide"
+                            style={{ fontWeight: 700, fontSize: '11px', padding: '4px 10px' }}
+                          >
+                            {kartu.labelJenis}
                           </Badge>
+                          {kartu.belumDibaca && (
+                            <Badge variant="warning" className="whitespace-nowrap text-[10px]">
+                              Belum dibaca
+                            </Badge>
+                          )}
+                        </div>
+  
+                        {(kartu.namaPelanggan || kartu.kode) && (
+                          <p className="m-0 mt-3 break-words font-bold text-[var(--text-primary)]">
+                            {[kartu.namaPelanggan, kartu.kode].filter(Boolean).join(' • ')}
+                          </p>
                         )}
-                      </div>
-
-                      {(kartu.namaPelanggan || kartu.kode) && (
-                        <p className="m-0 mt-3 break-words font-bold text-[var(--text-primary)]">
-                          {[kartu.namaPelanggan, kartu.kode].filter(Boolean).join(' • ')}
+  
+                        <p className="m-0 mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-[var(--text-secondary)]">
+                          {kartu.ringkasan}
                         </p>
-                      )}
-
-                      <p className="m-0 mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-[var(--text-secondary)]">
-                        {kartu.ringkasan}
-                      </p>
-
-                      <p className="m-0 mt-2 text-[11px] text-[var(--text-muted)]">
-                        {formatWaktuWIB(kartu.waktuTerbaru)} WIB
-                      </p>
-
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
-                        {kartu.belumDibaca && (
-                          <Button
-                            variant="secondary"
-                            onClick={() => tandai(kartu.ids)}
-                            disabled={memproses}
-                            className="px-3 py-1.5 text-xs"
-                          >
-                            Tandai Dibaca
-                          </Button>
-                        )}
-                        {kartu.tautan && kartu.labelTautan && (
-                          <a
-                            href={kartu.tautan}
-                            className="inline-flex items-center justify-center rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)] shadow-sm transition hover:bg-[var(--accent-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
-                          >
-                            {kartu.labelTautan} →
-                          </a>
-                        )}
-                      </div>
-                    </Card>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-      </div>
-    </div>
+  
+                        <p className="m-0 mt-2 text-[11px] text-[var(--text-muted)]">
+                          {formatWaktuWIB(kartu.waktuTerbaru)} WIB
+                        </p>
+  
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                          {kartu.belumDibaca && (
+                            <Button
+                              variant="secondary"
+                              onClick={() => tandai(kartu.ids)}
+                              disabled={memproses}
+                              className="px-3 py-1.5 text-xs"
+                            >
+                              Tandai Dibaca
+                            </Button>
+                          )}
+                          {kartu.tautan && kartu.labelTautan && (
+                            <a
+                              href={kartu.tautan}
+                              className="inline-flex items-center justify-center rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)] shadow-sm transition hover:bg-[var(--accent-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
+                            >
+                              {kartu.labelTautan} →
+                            </a>
+                          )}
+                        </div>
+                      </Card>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
+      </Section>
+    </Page>
   )
 }
