@@ -23,6 +23,15 @@ export type InfoPesananInbox = {
   id: string
   orderNumber: string
   customerId: string
+  // Status pesanan (opsional) agar inbox bisa memilah Proses/Selesai.
+  orderStatus?: string | null
+  paymentProofStatus?: string | null
+  paymentReviewStatus?: string | null
+  paidAt?: string | null
+  pickupStatus?: string | null
+  refundStatus?: string | null
+  cancelReason?: string | null
+  cancelledAt?: string | null
 }
 
 export type InfoPenggunaInbox = {

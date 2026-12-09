@@ -24,6 +24,7 @@ import type {
 import { simpanNotifikasiBaku } from '@/lib/notifikasiPenyimpanan'
 import { kelompokkanNotifikasiMenjadiKartu } from '@/lib/notifikasiKartu'
 import { bersihkanPesanNotifikasi } from '@/lib/notifikasiKunci'
+import { urutkanAkunTerbaru } from '@/lib/urutAkunNotifikasi'
 
 type Klien = any
 
@@ -170,12 +171,37 @@ async function konteksInbox(
     if (ids.length) atau.push({ id: { in: ids } })
     if (nomor.length) atau.push({ orderNumber: { in: nomor } })
 
-    const pesanan: InfoPesananInbox[] = atau.length
+    const pesananMentah: any[] = atau.length
       ? await client.order.findMany({
           where: { OR: atau },
-          select: { id: true, orderNumber: true, customerId: true },
+          select: {
+            id: true,
+            orderNumber: true,
+            customerId: true,
+            orderStatus: true,
+            paymentProofStatus: true,
+            paymentReviewStatus: true,
+            paidAt: true,
+            pickupStatus: true,
+            refundStatus: true,
+            cancelReason: true,
+            cancelledAt: true,
+          },
         })
       : []
+    const pesanan: InfoPesananInbox[] = pesananMentah.map((p) => ({
+      id: p.id,
+      orderNumber: p.orderNumber,
+      customerId: p.customerId,
+      orderStatus: p.orderStatus ?? null,
+      paymentProofStatus: p.paymentProofStatus ?? null,
+      paymentReviewStatus: p.paymentReviewStatus ?? null,
+      paidAt: p.paidAt ? new Date(p.paidAt).toISOString() : null,
+      pickupStatus: p.pickupStatus ?? null,
+      refundStatus: p.refundStatus ?? null,
+      cancelReason: p.cancelReason ?? null,
+      cancelledAt: p.cancelledAt ? new Date(p.cancelledAt).toISOString() : null,
+    }))
 
     const idsPengguna = [...new Set([userId, ...pesanan.map((p) => p.customerId)])]
     const pengguna: InfoPenggunaInbox[] = await client.user.findMany({
@@ -437,7 +463,11 @@ export async function daftarAkunNotifikasi(args: {
     sistem: true,
   }
 
-  return saringNotifikasiUntukPeran({ akun: [...akunUser, akunSistem] }, args.peran)
+  // Urutkan berdasarkan notifikasi terbaru: akun dengan aktivitas paling baru
+  // tampil paling atas dan otomatis berpindah ke atas saat ada notifikasi baru.
+  const akunTerurut = urutkanAkunTerbaru([...akunUser, akunSistem])
+
+  return saringNotifikasiUntukPeran({ akun: akunTerurut }, args.peran)
 }
 
 /** Eksternal hanya abstraksi log-terminal sesuai OD-04; tidak menambah layanan (GR-01). */

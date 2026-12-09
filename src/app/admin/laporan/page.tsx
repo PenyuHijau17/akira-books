@@ -25,6 +25,10 @@ import {
   saringLaporanUntukTampilan,
   type LaporanTampilan,
 } from '@/lib/laporanTampilan'
+import {
+  KELAS_KEPALA_TABEL_MENEMPEL,
+  KELAS_WADAH_TABEL_GULIR,
+} from '@/lib/tabelAdmin'
 
 const rupiah = (nilai: number) =>
   new Intl.NumberFormat('id-ID', {
@@ -261,7 +265,7 @@ export default function HalamanLaporanKeuangan() {
               {laporan.riwayat.length === 0 ? (
                 <NoticeBox variant="muted">Tidak ada transaksi pada periode ini.</NoticeBox>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
+                <div className={KELAS_WADAH_TABEL_GULIR}>
                   <table
                     style={{
                       width: '100%',
@@ -271,13 +275,13 @@ export default function HalamanLaporanKeuangan() {
                     }}
                   >
                     <thead>
-                      <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                        <th style={{ textAlign: 'left', padding: '0.4rem' }}>Waktu</th>
-                        <th style={{ textAlign: 'left', padding: '0.4rem' }}>Kanal</th>
-                        <th style={{ textAlign: 'left', padding: '0.4rem' }}>
+                      <tr>
+                        <th className={KELAS_KEPALA_TABEL_MENEMPEL} style={{ textAlign: 'left', padding: '0.4rem' }}>Waktu</th>
+                        <th className={KELAS_KEPALA_TABEL_MENEMPEL} style={{ textAlign: 'left', padding: '0.4rem' }}>Kanal</th>
+                        <th className={KELAS_KEPALA_TABEL_MENEMPEL} style={{ textAlign: 'left', padding: '0.4rem' }}>
                           Kode Transaksi / Pesanan
                         </th>
-                        <th style={{ textAlign: 'right', padding: '0.4rem' }}>Nominal</th>
+                        <th className={KELAS_KEPALA_TABEL_MENEMPEL} style={{ textAlign: 'right', padding: '0.4rem' }}>Nominal</th>
                       </tr>
                     </thead>
                     <tbody>

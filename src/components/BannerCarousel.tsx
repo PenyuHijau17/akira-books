@@ -96,9 +96,6 @@ export default function BannerCarousel() {
   // Tidak merender apa pun jika belum ada banner
   if (!loaded || banners.length === 0) return null
 
-  const banner = banners[index]
-  if (!banner) return null
-
   const banyak = banners.length > 1
 
   return (
@@ -110,33 +107,47 @@ export default function BannerCarousel() {
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <div className="relative h-56 w-full sm:h-72 md:h-96">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          key={banner.id}
-          src={banner.imageUrl}
-          alt={banner.title || "Banner promosi Akira Books"}
-          className="h-full w-full object-cover transition-opacity duration-500"
-        />
+      <div className="relative h-56 w-full overflow-hidden sm:h-72 md:h-96">
+        {/* Trek horizontal: bergeser mulus saat panah, titik, auto-slide, atau swipe */}
+        <div
+          className="flex h-full w-full transition-transform duration-500 ease-out"
+          style={{ transform: `translateX(-${index * 100}%)` }}
+        >
+          {banners.map((b, i) => (
+            <div
+              key={b.id}
+              className="relative h-full w-full shrink-0"
+              aria-hidden={i !== index}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={b.imageUrl}
+                alt={b.title || "Banner promosi Akira Books"}
+                className="h-full w-full object-cover"
+                draggable={false}
+              />
 
-        {/* Overlay blur di sisi kiri agar teks terbaca */}
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[var(--overlay-strong)]/70 via-[var(--overlay-strong)]/35 to-transparent backdrop-blur-[2px]" />
+              {/* Overlay blur di sisi kiri agar teks terbaca */}
+              <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[var(--overlay-strong)]/70 via-[var(--overlay-strong)]/35 to-transparent backdrop-blur-[2px]" />
 
-        {/* Teks banner (tanpa CTA) */}
-        {(banner.title || banner.description) && (
-          <div className="absolute inset-y-0 left-0 flex max-w-md flex-col justify-center gap-2 p-6 text-[var(--text-on-overlay)] sm:p-10">
-            {banner.title && (
-              <h3 className="text-xl font-bold drop-shadow sm:text-2xl md:text-3xl">
-                {banner.title}
-              </h3>
-            )}
-            {banner.description && (
-              <p className="text-sm text-[var(--text-on-overlay)]/90 sm:text-base">
-                {banner.description}
-              </p>
-            )}
-          </div>
-        )}
+              {/* Teks banner (tanpa CTA) */}
+              {(b.title || b.description) && (
+                <div className="absolute inset-y-0 left-0 flex max-w-md flex-col justify-center gap-2 p-6 text-[var(--text-on-overlay)] sm:p-10">
+                  {b.title && (
+                    <h3 className="text-xl font-bold drop-shadow sm:text-2xl md:text-3xl">
+                      {b.title}
+                    </h3>
+                  )}
+                  {b.description && (
+                    <p className="text-sm text-[var(--text-on-overlay)]/90 sm:text-base">
+                      {b.description}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Navigasi hanya jika lebih dari 1 banner */}

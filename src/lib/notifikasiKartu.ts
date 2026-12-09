@@ -30,6 +30,15 @@ export type InfoPesananKartu = {
   id: string
   orderNumber: string
   customerId: string
+  // Status pesanan (opsional) dipakai untuk memilah tab Proses/Selesai.
+  orderStatus?: string | null
+  paymentProofStatus?: string | null
+  paymentReviewStatus?: string | null
+  paidAt?: string | null
+  pickupStatus?: string | null
+  refundStatus?: string | null
+  cancelReason?: string | null
+  cancelledAt?: string | null
 }
 
 export type InfoPenggunaKartu = {
@@ -61,12 +70,71 @@ export type KartuNotifikasi = {
   ringkasan: string
   waktuTerbaru: string
   belumDibaca: boolean
+  /** Kelompok tab inbox: masih diproses atau sudah selesai tuntas. */
+  kelompok: KelompokKartuNotifikasi
   ids: string[]
   tautan: string | null
   labelTautan: string | null
 }
 
+export type KelompokKartuNotifikasi = 'proses' | 'selesai'
+
 const POLA_NOMOR_PESANAN = /AKB-\d{8}-\d{6}/i
+const POLA_ID_GLOBAL =
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+
+/**
+ * Tentukan kelompok tab inbox Proses/Selesai.
+ *
+ * Aturan (BR-003):
+ * - Notifikasi yang masih **belum dibaca** selalu masuk Proses: masih perlu
+ *   diperiksa pengguna/admin.
+ * - Jika terkait pesanan, status pesanan menentukan: pesanan yang belum tuntas
+ *   (menunggu pembayaran/verifikasi, jadwal atau penahanan belum final,
+ *   perpindahan tanggal menunggu persetujuan) → Proses. Hanya pesanan
+ *   `SELESAI`/`DIBATALKAN` yang benar-benar tuntas → Selesai, kecuali refund
+ *   masih `PERLU_DIPROSES`.
+ * - Tanpa konteks pesanan, notifikasi sistem/penjualan offline/koreksi harga
+ *   dianggap Selesai bila sudah dibaca; jenis transaksi lain tetap Proses.
+ */
+export function kelompokKartuNotifikasi(args: {
+  belumDibaca: boolean
+  jenis: string
+  kategori: string
+  pesanan?: InfoPesananKartu | null
+}): KelompokKartuNotifikasi {
+  if (args.belumDibaca) return 'proses'
+
+  const pesanan = args.pesanan
+  if (pesanan) {
+    if (String(pesanan.refundStatus || '').toUpperCase() === 'PERLU_DIPROSES') {
+      return 'proses'
+    }
+    const statusOrder = String(pesanan.orderStatus || '').toUpperCase()
+    if (statusOrder === 'SELESAI' || statusOrder === 'DIBATALKAN') return 'selesai'
+    // Pesanan yang masih berjalan atau ditahan tetap perlu tindak lanjut.
+    return 'proses'
+  }
+
+  const jenis = String(args.jenis || '').toUpperCase()
+  const kategori = String(args.kategori || '').toUpperCase()
+  if (
+    kategori === 'SISTEM' ||
+    jenis === 'OUTBOX_GAGAL' ||
+    kategori === 'PENJUALAN' ||
+    jenis.startsWith('KOREKSI')
+  ) {
+    return 'selesai'
+  }
+  if (
+    /^(PEMBAYARAN|BUKTI|JADWAL|PENGINGAT|PESANAN|PEMBATALAN|REFUND|METODE|TENGGAT|QRIS|PUTUSAN)/.test(
+      jenis
+    )
+  ) {
+    return 'proses'
+  }
+  return 'selesai'
+}
 
 function waktu(item: NotifikasiItem): number {
   const nilai =
@@ -329,6 +397,19 @@ export function kelompokkanNotifikasiMenjadiKartu(
       const judul = judulKartuNotifikasi(jenis, kategori)
       const labelJenis = labelJenisKartu(judul)
 
+      // Cocokkan pesanan terkait untuk menentukan kelompok Proses/Selesai,
+      // termasuk notifikasi pembatalan/refund yang tautannya tidak selalu dibuat.
+      const teksKonteks = `${item.entitasId || ''} ${item.groupKey || ''} ${pesanGrup}`
+      const kandidatId = new Set(teksKonteks.match(POLA_ID_GLOBAL) || [])
+      const pesananStatus =
+        pesanan || pesananTampil.find((p) => kandidatId.has(p.id))
+      const kelompok = kelompokKartuNotifikasi({
+        belumDibaca,
+        jenis,
+        kategori,
+        pesanan: pesananStatus ?? null,
+      })
+
       return {
         kunci: baku.groupKey,
         judul,
@@ -342,6 +423,7 @@ export function kelompokkanNotifikasiMenjadiKartu(
         ringkasan: ringkasan || 'Tidak ada ringkasan tambahan.',
         waktuTerbaru: new Date(waktu(item)).toISOString(),
         belumDibaca,
+        kelompok,
         ids,
         tautan: aksi.tautan,
         labelTautan: aksi.labelTautan,

@@ -4,7 +4,7 @@
 // Manajemen satu QRIS aktif toko — khusus Admin Utama (FR-PAY-001).
 // Tema krem/cokelat, 100% Bahasa Indonesia, komponen @/components/ui.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertBanner,
   Badge,
@@ -20,6 +20,7 @@ import {
   PageHeader,
   Section,
 } from '@/components/ui'
+import { BATAS_RIWAYAT_QRIS, batasiRiwayatQris } from '@/lib/riwayatQris'
 
 type QrisRingkas = {
   id: string
@@ -75,6 +76,12 @@ export default function HalamanKelolaQris() {
     muat()
   }, [muat])
 
+  // Jaga tampilan tetap maksimal 5 entri terbaru meski API mengirim lebih.
+  const riwayatTampil = useMemo(
+    () => batasiRiwayatQris(data?.riwayat ?? []),
+    [data?.riwayat]
+  )
+
   async function mintaOtp() {
     setSedangMintaOtp(true)
     setPesan(null)
@@ -128,7 +135,7 @@ export default function HalamanKelolaQris() {
       <PageHeader
         title="Kelola QRIS Toko"
         subtitle="Kelola metode pembayaran QRIS toko untuk pesanan pelanggan."
-        notice="Hanya Admin Utama yang dapat mengganti QRIS. Riwayat QRIS lama tetap disimpan."
+        notice="Hanya Admin Utama yang dapat mengganti QRIS. Riwayat QRIS menyimpan maksimal 5 entri terbaru."
         noticeVariant="muted"
       />
 
@@ -248,8 +255,11 @@ export default function HalamanKelolaQris() {
               <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Riwayat QRIS</h2>
             </CardHeader>
             <CardContent style={{ display: 'grid', gap: '0.75rem' }}>
-              {data?.riwayat.length ? (
-                data.riwayat.map((item) => (
+              <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                Menampilkan maksimal {BATAS_RIWAYAT_QRIS} penggantian QRIS terbaru.
+              </p>
+              {riwayatTampil.length ? (
+                riwayatTampil.map((item) => (
                   <div
                     key={item.id}
                     style={{

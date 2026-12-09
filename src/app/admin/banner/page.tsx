@@ -6,7 +6,7 @@
 // - Admin Utama: setujui, tolak, aktifkan/nonaktifkan, hapus, lihat alasan penolakan.
 // 100% Bahasa Indonesia, tema kertas klasik.
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import {
   Button,
   Input,
@@ -35,17 +35,12 @@ type Banner = {
   createdAt?: string
 }
 
-type TabKey = "PENDING" | "ACTIVE" | "INACTIVE" | "REJECTED"
+type TabKey = "PENDING" | "ACTIVE" | "INACTIVE"
 
-const tabsAdminBiasa: Array<{ key: TabKey; label: string }> = [
+const tabsBanner: Array<{ key: TabKey; label: string }> = [
   { key: "PENDING", label: "Menunggu" },
   { key: "ACTIVE", label: "Aktif" },
   { key: "INACTIVE", label: "Nonaktif" },
-]
-
-const tabsAdminUtama: Array<{ key: TabKey; label: string }> = [
-  ...tabsAdminBiasa,
-  { key: "REJECTED", label: "Ditolak" },
 ]
 
 const labelStatus: Record<string, string> = {
@@ -87,10 +82,7 @@ export default function AdminBannerPage() {
   const adalahAdminUtama = role === "ADMIN_UTAMA"
   const adalahAdmin = role === "ADMIN_BIASA" || role === "ADMIN_UTAMA"
 
-  const daftarTab = useMemo(
-    () => (adalahAdminUtama ? tabsAdminUtama : tabsAdminBiasa),
-    [adalahAdminUtama]
-  )
+  const daftarTab = tabsBanner
 
   // Cek sesi pengguna
   useEffect(() => {
@@ -160,13 +152,19 @@ export default function AdminBannerPage() {
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || "Gagal mengajukan banner")
 
-      setPesan("Banner berhasil diajukan dan menunggu persetujuan Admin Utama.")
+      setPesan(
+        data?.message ||
+          (adalahAdminUtama
+            ? "Banner berhasil diterbitkan dan langsung tampil."
+            : "Banner berhasil diajukan dan menunggu persetujuan Admin Utama.")
+      )
       setJudul("")
       setDeskripsi("")
       setImageUrl("")
       setUrl("")
-      setTab("PENDING")
-      muatBanner("PENDING")
+      const tabTujuan: TabKey = adalahAdminUtama ? "ACTIVE" : "PENDING"
+      setTab(tabTujuan)
+      muatBanner(tabTujuan)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal mengajukan banner")
     } finally {
@@ -197,7 +195,7 @@ export default function AdminBannerPage() {
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || "Aksi gagal")
 
-      setPesan("Aksi berhasil dilakukan.")
+      setPesan(data?.message || "Aksi berhasil dilakukan.")
       muatBanner(tab)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Aksi gagal")
@@ -255,7 +253,7 @@ export default function AdminBannerPage() {
       <PageHeader
         title="Banner Promosi"
         subtitle="Kelola banner promosi yang tampil di halaman beranda dan katalog."
-        notice="Admin Biasa maksimal memiliki 3 banner berstatus Menunggu. Banner yang disetujui Admin Utama akan tampil otomatis di halaman publik."
+        notice="Admin Utama menerbitkan banner langsung Aktif. Admin Biasa maksimal memiliki 3 banner berstatus Menunggu; banner yang disetujui Admin Utama tampil otomatis di halaman publik."
         noticeVariant="muted"
       />
 
@@ -266,8 +264,15 @@ export default function AdminBannerPage() {
         </Section>
       )}
 
-      {/* Form pengajuan banner */}
-      <Section title="Ajukan Banner Baru">
+      {/* Form pengajuan / penerbitan banner */}
+      <Section
+        title={adalahAdminUtama ? "Tambah Banner Baru" : "Ajukan Banner Baru"}
+        description={
+          adalahAdminUtama
+            ? "Banner akan langsung berstatus Aktif dan tampil di Beranda & Katalog."
+            : "Banner akan berstatus Menunggu hingga disetujui Admin Utama."
+        }
+      >
         <Card>
           <CardContent>
             <form onSubmit={ajukanBanner} className="space-y-4">
@@ -300,7 +305,7 @@ export default function AdminBannerPage() {
 
               <div className="flex justify-end">
                 <Button type="submit" isLoading={mengirim} className="px-6 py-2">
-                  Ajukan Banner
+                  {adalahAdminUtama ? "Terbitkan Banner" : "Ajukan Banner"}
                 </Button>
               </div>
             </form>
@@ -372,13 +377,6 @@ export default function AdminBannerPage() {
                     {b.url && (
                       <p className="mt-1 break-all text-xs text-[var(--text-muted)]">
                         {b.url}
-                      </p>
-                    )}
-
-                    {/* Alasan penolakan HANYA untuk Admin Utama (GR-03) */}
-                    {adalahAdminUtama && b.rejectReason && (
-                      <p className="mt-2 rounded bg-[var(--status-danger-bg)] p-2 text-xs text-[var(--status-danger-text)]">
-                        Alasan penolakan: {b.rejectReason}
                       </p>
                     )}
 

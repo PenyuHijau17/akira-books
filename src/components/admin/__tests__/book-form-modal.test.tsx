@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { BookFormModal } from '@/components/admin/BookFormModal'
+
+const bukuContoh = {
+  id: 'buku-1',
+  code: 'BK-0001',
+  title: 'Janji di Ujung Senja',
+  author: 'Nadia Rahma',
+  publisher: 'Pustaka Akira',
+  publishYear: 2023,
+  imageUrl: '/api/media/sampul/contoh.jpg',
+  description: 'Novel tentang janji yang ditepati.',
+  sellingPrice: 89000,
+  costPrice: 55000,
+  stockTotal: 4,
+  categoryId: 'kat-1',
+}
+
+describe('BookFormModal', () => {
+  it('mode tambah menampilkan judul modal dan kode otomatis', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="tambah"
+        peran="ADMIN_UTAMA"
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).toContain('Tambah Buku Baru')
+    expect(html).toContain('Dibuat otomatis oleh sistem.')
+    expect(html).toContain('max-w-3xl')
+  })
+
+  it('mode edit mengisi formulir dengan data buku yang dipilih', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="edit"
+        peran="ADMIN_UTAMA"
+        buku={bukuContoh}
+        kategoriAwal={[{ id: 'kat-1', name: 'Novel' }]}
+        penulisAwal={['Nadia Rahma']}
+        penerbitAwal={['Pustaka Akira']}
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).toContain('Edit Buku')
+    expect(html).toContain('BK-0001')
+    expect(html).toContain('Janji di Ujung Senja')
+    expect(html).toContain('Nadia Rahma')
+    expect(html).toContain('Pustaka Akira')
+    expect(html).toContain('Novel')
+    expect(html).toContain('value="89000"')
+    expect(html).toContain('value="4"')
+  })
+
+  it('menyembunyikan Harga Modal untuk Admin Biasa (GR-03)', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="edit"
+        peran="ADMIN_BIASA"
+        buku={bukuContoh}
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).not.toContain('Harga Modal')
+    expect(html).not.toContain('55000')
+  })
+
+  it('menampilkan Harga Modal hanya untuk Admin Utama (GR-03)', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="edit"
+        peran="ADMIN_UTAMA"
+        buku={bukuContoh}
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).toContain('Harga Modal')
+    expect(html).toContain('value="55000"')
+  })
+
+  it('memakai input angka ramah ponsel (type number + inputmode numeric)', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="tambah"
+        peran="ADMIN_UTAMA"
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).toContain('type="number"')
+    expect(html).toContain('inputMode="numeric"')
+    expect(html).toContain('min="1900"')
+    expect(html).toContain('min="0"')
+  })
+
+  it('menyediakan tombol Batal dan tidak merender apa pun saat tertutup', () => {
+    const tertutup = renderToStaticMarkup(
+      <BookFormModal open={false} mode="tambah" onClose={() => {}} />
+    )
+    expect(tertutup).toBe('')
+
+    const terbuka = renderToStaticMarkup(
+      <BookFormModal open mode="tambah" onClose={() => {}} />
+    )
+    expect(terbuka).toContain('Batal')
+    expect(terbuka).toContain('Simpan Buku')
+  })
+})

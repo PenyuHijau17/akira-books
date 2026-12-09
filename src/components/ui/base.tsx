@@ -201,8 +201,10 @@ Section.displayName = "Section"
 /**
  * <BookGrid> — Pembungkus daftar kartu buku yang standar di seluruh aplikasi.
  *
- * - grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start
- * - Tidak memaksa tinggi kartu; tinggi mengikuti konten BookCard (h-auto)
+ * - grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch
+ * - Memakai 3 kolom di desktop agar lebar kartu lebih proporsional dan tidak
+ *   menyisakan ruang kosong melebar ke samping.
+ * - items-stretch + BookCard h-full membuat tinggi kartu satu baris seragam.
  */
 export const BookGrid = React.forwardRef<
   HTMLDivElement,
@@ -214,7 +216,7 @@ export const BookGrid = React.forwardRef<
     <div
       ref={ref}
       className={[
-        "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start",
+        "grid w-full grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 items-stretch",
         className ?? "",
       ]
         .filter(Boolean)

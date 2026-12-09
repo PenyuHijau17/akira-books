@@ -43,6 +43,8 @@ function DaftarBukuDitandai() {
     bookIds,
     sedangMuat: sedangMuatSesi,
     pesan: pesanTandai,
+    toggle: toggleTandai,
+    sedangMengubah: sedangMenandaiId,
   } = useTandaiBuku()
   const [books, setBooks] = useState<BukuDitandai[]>([])
   const [sedangMuat, setSedangMuat] = useState(true)
@@ -210,6 +212,8 @@ function DaftarBukuDitandai() {
                     bolehAksiBelanja
                     bolehTambahKeranjang={bisaBeli}
                     terditandai
+                    onTandai={() => toggleTandai(book.id, book.title)}
+                    sedangMenandai={sedangMenandaiId === book.id}
                     sedangMenambah={menambahId === book.id}
                     onTambahKeranjang={() => tambahKeKeranjang(book)}
                     pesan={pesanKeranjang[book.id]}

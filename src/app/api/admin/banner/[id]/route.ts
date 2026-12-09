@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { getSessionUser, type SessionUser } from '@/lib/auth'
+import { buatNotifikasi } from '@/lib/pembayaranServer'
+import { pesanBannerDitolak } from '@/lib/bannerStatus'
 import type { Prisma } from '@/generated/prisma/client'
 
 type BannerRecord = {
@@ -178,6 +180,56 @@ export async function PUT(
       )
     }
 
+    // ===== Tolak pengajuan (Admin Utama) =====
+    // Banner yang ditolak TIDAK disimpan sebagai status Ditolak: barisnya dihapus
+    // dari database sehingga kuota pengajuan Menunggu milik Admin Biasa kembali
+    // tersedia, lalu pengaju menerima notifikasi in-app berisi alasan penolakan.
+    if (action === 'reject') {
+      if (bannerRec.status !== 'PENDING') {
+        return NextResponse.json(
+          { error: 'Hanya banner Menunggu yang bisa ditolak' },
+          { status: 400 }
+        )
+      }
+
+      const alasan = rejectReason ? String(rejectReason).trim() : ''
+      const alasanFinal = alasan || 'Tidak ada alasan'
+      const judul = bannerRec.title || 'Tanpa judul'
+      const pengajuId = bannerRec.submittedById
+      const snapshotLama = snapshot(bannerRec)
+
+      await client.banner.delete({ where: { id: bannerId } })
+
+      await catatAudit(
+        client,
+        user,
+        'reject',
+        bannerId,
+        snapshotLama,
+        { status: 'DIHAPUS_SETELAH_DITOLAK', rejectReason: alasanFinal },
+        alasanFinal
+      )
+
+      try {
+        await buatNotifikasi({
+          userId: pengajuId,
+          groupKey: `sistem:banner:ditolak:${bannerId}`,
+          message: pesanBannerDitolak(judul, alasanFinal),
+          kategori: 'SISTEM',
+          entitasId: bannerId,
+          client,
+        })
+      } catch (notifError) {
+        console.error('Gagal mengirim notifikasi penolakan banner:', notifError)
+      }
+
+      return NextResponse.json({
+        success: true,
+        message:
+          'Banner ditolak, dihapus dari antrean, dan notifikasi dikirim ke Admin Biasa pengaju.',
+      })
+    }
+
     const currentStatus = bannerRec.status
 
     // Kuota maksimal 7 banner ACTIVE (tanpa penggantian otomatis)
@@ -243,25 +295,6 @@ export async function PUT(
             rejectedById: null,
             rejectedAt: null,
             rejectReason: null,
-          },
-        })
-        break
-      }
-
-      case 'reject': {
-        if (currentStatus !== 'PENDING') {
-          return NextResponse.json(
-            { error: 'Hanya banner Menunggu yang bisa ditolak' },
-            { status: 400 }
-          )
-        }
-        updated = await client.banner.update({
-          where: { id: bannerId },
-          data: {
-            status: 'REJECTED',
-            rejectedById: user.id,
-            rejectedAt: new Date(),
-            rejectReason: rejectReason ? String(rejectReason) : 'Tidak ada alasan',
           },
         })
         break

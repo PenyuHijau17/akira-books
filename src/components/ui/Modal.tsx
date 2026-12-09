@@ -7,7 +7,7 @@
 
 import * as React from "react"
 
-export type ModalSize = "sm" | "md" | "lg"
+export type ModalSize = "sm" | "md" | "lg" | "xl"
 
 export interface ModalProps {
   open: boolean
@@ -27,6 +27,7 @@ const kelasUkuran: Record<ModalSize, string> = {
   sm: "max-w-[460px]",
   md: "max-w-lg",
   lg: "max-w-2xl",
+  xl: "max-w-3xl",
 }
 
 export const Modal = ({

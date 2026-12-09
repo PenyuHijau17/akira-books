@@ -20,6 +20,7 @@ import { BookCard } from '@/components/BookCard'
 import { toWIBString } from '@/lib/timezone'
 import { slugBuku } from '@/lib/slugBuku'
 import { bannerTokoLibur } from '@/lib/statusToko'
+import { adminDilarangBelanja } from '@/lib/aksesBelanja'
 
 type BukuEtalase = {
   id: string
@@ -145,9 +146,20 @@ export default function Page() {
   const [memuat, setMemuat] = useState(true)
   const [gagal, setGagal] = useState(false)
   const [langkahAktif, setLangkahAktif] = useState<LangkahBelanja | null>(null)
+  const [peran, setPeran] = useState<string | null>(null)
 
   useEffect(() => {
     let aktif = true
+
+    // Peran dipakai hanya untuk menampilkan tombol Edit buku bagi admin.
+    fetch('/api/auth', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (aktif) setPeran((data?.user?.role as string) ?? null)
+      })
+      .catch(() => {
+        /* tetap tampil sebagai pengunjung biasa */
+      })
 
     async function muatBeranda() {
       setMemuat(true)
@@ -215,75 +227,72 @@ export default function Page() {
         </Section>
       )}
 
-      {/* ===================== HERO EDITORIAL ===================== */}
+      {/* ===================== HERO EDITORIAL + SOROTAN TOKO ===================== */}
       <Section>
-        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-          {/* Sisi kiri: narasi editorial (7 kolom) */}
-          <div className="lg:col-span-7">
-            <div className="relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-7 shadow-sm sm:p-10">
-              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--accent-primary)] via-[var(--accent-soft)] to-transparent" />
-              <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[var(--accent-primary)]">
-                Toko Buku Independen · Koleksi Terkurasi
-              </p>
+        <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 shadow-sm">
+          {/* Bagian atas: narasi editorial */}
+          <div className="relative p-7 sm:p-10">
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--accent-primary)] via-[var(--accent-soft)] to-transparent" />
+            <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[var(--accent-primary)]">
+              Toko Buku Independen · Koleksi Terkurasi
+            </p>
 
-              <h1 className="mt-5 max-w-2xl font-serif text-4xl leading-[1.15] tracking-tight text-[var(--text-primary)] sm:text-5xl lg:text-[3.25rem]">
-                Buku pilihan untuk dibawa pulang,{' '}
-                <span className="text-[var(--accent-primary)]">Minggu pagi.</span>
-              </h1>
+            <h1 className="mt-5 max-w-2xl font-serif text-4xl leading-[1.15] tracking-tight text-[var(--text-primary)] sm:text-5xl lg:text-[3.25rem]">
+              Buku pilihan untuk dibawa pulang,{' '}
+              <span className="text-[var(--accent-primary)]">Minggu pagi.</span>
+            </h1>
 
-              <p className="mt-5 max-w-xl text-sm leading-7 text-[var(--text-secondary)] sm:text-[15px]">
-                Kami merawat koleksi buku{' '}
-                <strong className="font-semibold text-[var(--text-primary)]">original</strong> dan{' '}
-                <strong className="font-semibold text-[var(--text-primary)]">bekas</strong> yang
-                terkurasi satu per satu. Pesan dari mana saja, bayar dengan QRIS
-                toko, lalu ambil di booth CFD pada hari Minggu pagi.
-              </p>
+            <p className="mt-5 max-w-xl text-sm leading-7 text-[var(--text-secondary)] sm:text-[15px]">
+              Kami merawat koleksi buku{' '}
+              <strong className="font-semibold text-[var(--text-primary)]">original</strong> dan{' '}
+              <strong className="font-semibold text-[var(--text-primary)]">bekas</strong> yang
+              terkurasi satu per satu. Pesan dari mana saja, bayar dengan QRIS
+              toko, lalu ambil di booth CFD pada hari Minggu pagi.
+            </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <a
-                  href="/katalog"
-                  className="inline-flex items-center justify-center rounded-lg bg-[var(--accent-primary)] px-6 py-3 text-sm font-semibold text-[var(--accent-text)] shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-[var(--accent-primary-hover)] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-                >
-                  Jelajahi Katalog Buku
-                </a>
-                <a
-                  href="#cara-pemesanan"
-                  className="inline-flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 px-6 py-3 text-sm font-semibold text-[var(--text-primary)] transition duration-200 hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-                >
-                  Cara Pemesanan
-                </a>
-              </div>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <a
+                href="/katalog"
+                className="inline-flex items-center justify-center rounded-lg bg-[var(--accent-primary)] px-6 py-3 text-sm font-semibold text-[var(--accent-text)] shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-[var(--accent-primary-hover)] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+              >
+                Jelajahi Katalog Buku
+              </a>
+              <a
+                href="#cara-pemesanan"
+                className="inline-flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 px-6 py-3 text-sm font-semibold text-[var(--text-primary)] transition duration-200 hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+              >
+                Cara Pemesanan
+              </a>
+            </div>
 
-              <div className="mt-8 border-t border-[var(--border-subtle)] pt-4 text-[11px] leading-5 text-[var(--text-secondary)]">
-                Pembayaran QRIS toko · bukti diverifikasi dua tahap · stok
-                disesuaikan otomatis
-              </div>
+            <div className="mt-8 border-t border-[var(--border-subtle)] pt-4 text-[11px] leading-5 text-[var(--text-secondary)]">
+              Pembayaran QRIS toko · bukti diverifikasi dua tahap · stok
+              disesuaikan otomatis
             </div>
           </div>
 
-          {/* Sisi kanan: kartu sorotan toko (5 kolom) */}
-          <aside className="lg:col-span-5">
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-7 shadow-sm sm:p-8">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[var(--accent-primary)]">
-                    Sorotan Toko
-                  </p>
-                  <h2 className="mt-2 font-serif text-xl text-[var(--text-primary)]">
-                    Kondisi hari ini
-                  </h2>
-                </div>
+          {/* Bagian bawah: sorotan toko ringkas, kontras tinggi, menyatu di kartu hero */}
+          <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            {/* Status Toko */}
+            <div className="p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
+                  Status Toko
+                </p>
                 <span
-                  className="mt-1 h-2 w-2 shrink-0 rounded-full"
+                  className="h-2 w-2 shrink-0 rounded-full"
                   style={{
                     backgroundColor:
-                      statusToko === null ? 'var(--status-warning-text)' : tokoBuka ? 'var(--status-success-text)' : 'var(--status-danger-text)',
+                      statusToko === null
+                        ? 'var(--status-warning-text)'
+                        : tokoBuka
+                          ? 'var(--status-success-text)'
+                          : 'var(--status-danger-text)',
                   }}
                   aria-hidden="true"
                 />
               </div>
-
-              <div className="mt-6">
+              <div className="mt-2">
                 {statusToko === null ? (
                   <Badge className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
                     Memeriksa status…
@@ -305,45 +314,45 @@ export default function Page() {
                     Toko Libur
                   </Badge>
                 )}
-                {statusToko && !tokoBuka && statusToko.activeClosureReason && (
-                  <p className="mt-3 text-xs leading-5 text-[var(--text-secondary)]">
-                    {statusToko.activeClosureReason}
-                  </p>
-                )}
               </div>
-
-              <div className="mt-7 space-y-5 border-t border-[var(--border-subtle)] pt-6">
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--accent-primary)]">
-                    Jadwal Pengambilan
-                  </p>
-                  <p className="mt-1 text-sm font-medium text-[var(--text-primary)]">
-                    Setiap Minggu pagi
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                    Booth CFD · tutup 09.00 WIB
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--accent-primary)]">
-                    Judul Tersedia
-                  </p>
-                  <p className="mt-1 font-serif text-3xl text-[var(--text-primary)]">
-                    {memuat ? '—' : judulTersedia}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                    judul siap dipesan hari ini
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-7 border-t border-[var(--border-subtle)] pt-5 text-[11px] leading-5 text-[var(--text-secondary)]">
+              {statusToko && !tokoBuka && statusToko.activeClosureReason && (
+                <p className="mt-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]">
+                  {statusToko.activeClosureReason}
+                </p>
+              )}
+              <p className="mt-2 text-[11px] leading-5 text-[var(--text-secondary)]">
                 {statusToko?.lastUpdated
-                  ? `Status diperbarui ${toWIBString(statusToko.lastUpdated)} WIB`
+                  ? `Diperbarui ${toWIBString(statusToko.lastUpdated)} WIB`
                   : 'Status toko diperbarui berkala.'}
-              </div>
+              </p>
             </div>
-          </aside>
+
+            {/* Jadwal Pengambilan */}
+            <div className="p-5 sm:p-6">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
+                Jadwal Pengambilan
+              </p>
+              <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
+                Setiap Minggu pagi
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Booth CFD · tutup 09.00 WIB
+              </p>
+            </div>
+
+            {/* Judul Tersedia */}
+            <div className="p-5 sm:p-6">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
+                Judul Tersedia
+              </p>
+              <p className="mt-1 font-serif text-3xl text-[var(--text-primary)]">
+                {memuat ? '—' : judulTersedia}
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                judul siap dipesan hari ini
+              </p>
+            </div>
+          </div>
         </div>
 
         {gagal && (
@@ -410,6 +419,8 @@ export default function Page() {
                 href={`/katalog/${encodeURIComponent(
                   buku.slug || slugBuku(buku.title, buku.code) || buku.code
                 )}`}
+                admin={adminDilarangBelanja(peran)}
+                peran={peran}
               />
             ))}
           </BookGrid>

@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { getSessionUser, type SessionUser } from '@/lib/auth'
+import { catatAudit } from '@/lib/pembayaranServer'
+import {
+  BATAS_BANNER_AKTIF,
+  batasPengajuanMenunggu,
+  statusPenerbitanBanner,
+} from '@/lib/bannerStatus'
 
 // Tipe minimal banner yang dikembalikan ke klien
 type BannerRecord = {
@@ -73,15 +79,31 @@ export async function POST(request: Request) {
 
     const client = prisma()
 
-    // Kuota 3 PENDING hanya berlaku untuk Admin Biasa
-    if (user.role === 'ADMIN_BIASA') {
+    // Status awal ditentukan peran: Admin Utama langsung terbit (ACTIVE),
+    // Admin Biasa tetap mengajukan (PENDING).
+    const statusAwal = statusPenerbitanBanner(user.role)
+
+    // Kuota 3 PENDING hanya berlaku untuk Admin Biasa. Admin Utama tidak dibatasi.
+    const batasMenunggu = batasPengajuanMenunggu(user.role)
+    if (batasMenunggu !== null) {
       const pendingCount = await client.banner.count({
         where: { submittedById: user.id, status: 'PENDING' },
       })
 
-      if (pendingCount >= 3) {
+      if (pendingCount >= batasMenunggu) {
         return NextResponse.json(
-          { error: 'Kuota pengajuan banner PENDING maksimal 3 sudah tercapai' },
+          { error: `Kuota pengajuan banner PENDING maksimal ${batasMenunggu} sudah tercapai` },
+          { status: 403 }
+        )
+      }
+    }
+
+    // Penerbitan langsung oleh Admin Utama tetap menghormati kuota banner aktif.
+    if (statusAwal === 'ACTIVE') {
+      const activeCount = await client.banner.count({ where: { status: 'ACTIVE' } })
+      if (activeCount >= BATAS_BANNER_AKTIF) {
+        return NextResponse.json(
+          { error: `Kuota banner AKTIF maksimal ${BATAS_BANNER_AKTIF} sudah tercapai` },
           { status: 403 }
         )
       }
@@ -93,16 +115,39 @@ export async function POST(request: Request) {
         description: description ? String(description) : null,
         imageUrl: String(imageUrl).trim(),
         url: url ? String(url).trim() : null,
-        status: 'PENDING',
+        status: statusAwal,
         submittedById: user.id,
       },
     })
+
+    // Penerbitan langsung adalah tindakan administratif: catat audit append-only.
+    if (statusAwal === 'ACTIVE') {
+      await catatAudit({
+        actorId: user.id,
+        actorRole: user.role,
+        action: 'terbitkan_banner',
+        targetEntity: 'Banner',
+        targetId: banner.id,
+        oldValue: {},
+        newValue: {
+          status: banner.status,
+          title: banner.title,
+          imageUrl: banner.imageUrl,
+          url: banner.url,
+        },
+        reason: 'Admin Utama menerbitkan banner langsung',
+        client,
+      })
+    }
 
     return NextResponse.json(
       {
         success: true,
         banner: sanitizeBanner(banner as BannerRecord, user.role),
-        message: 'Banner berhasil diajukan, menunggu persetujuan Admin Utama',
+        message:
+          statusAwal === 'ACTIVE'
+            ? 'Banner berhasil diterbitkan dan langsung tampil di Beranda & Katalog'
+            : 'Banner berhasil diajukan, menunggu persetujuan Admin Utama',
       },
       { status: 201 }
     )

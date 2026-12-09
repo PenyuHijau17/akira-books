@@ -1,15 +1,29 @@
 "use client"
 
 // src/components/BookCard.tsx
-// Kartu buku lebar (landscape) dengan latar belakang gelap-hangat eksplisit
-// dan konten teks di lapisan z-10 agar selalu terbaca jelas di Mode Gelap
+// Kartu buku lebar (landscape) dengan sampul sebagai latar belakang di sisi
+// kanan yang memudar mulus ke arah kiri, lalu menyatu dengan warna dasar kartu
+// gelap-hangat (mirip kartu profil Trakteer). Konten teks & tombol berada di
+// lapisan z-10 di sisi kiri agar selalu kontras dan terbaca jelas di Mode Gelap
 // maupun Mode Cerah. Tidak bergantung pada token tema CSS yang mungkin kosong.
+// Untuk akun admin, tombol "Edit" membuka BookFormModal langsung di halaman
+// (tanpa pindah rute) dan kartu diperbarui setelah simpan.
 // 100% Bahasa Indonesia, tanpa data modal/laba (GR-03).
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { Badge } from '@/components/ui'
 import { Bookmark } from 'lucide-react'
+import type { BukuModalData } from '@/components/admin/BookFormModal'
 import { formatRupiah } from '@/lib/timezone'
+
+// Modal admin dimuat saat dibutuhkan agar halaman publik (Beranda/Katalog)
+// tidak ikut mengirim bundel formulir pengelolaan buku.
+const BookFormModal = dynamic(
+  () => import('@/components/admin/BookFormModal').then((mod) => mod.BookFormModal),
+  { ssr: false }
+)
 
 export type BukuKartu = {
   id: string
@@ -33,10 +47,16 @@ type Props = {
   bolehTambahKeranjang?: boolean
   /** Buku sudah ditandai (bookmark) atau belum. */
   terditandai?: boolean
-  /** Tampilkan pintasan kelola untuk akun admin, bukan aksi belanja. */
+  /** Tampilkan tombol Edit (kelola buku) untuk akun admin, bukan aksi belanja. */
   admin?: boolean
+  /** Peran pengguna; dipakai modal untuk menampilkan harga modal (GR-03). */
+  peran?: string | null
   sedangMenambah?: boolean
   onTambahKeranjang?: () => void
+  /** Handler toggle tandaan (wishlist). Wajib agar tombol ikon aktif. */
+  onTandai?: () => void | Promise<void>
+  /** Request tandaan sedang diproses untuk buku ini. */
+  sedangMenandai?: boolean
   pesan?: string | null
   className?: string
 }
@@ -48,6 +68,10 @@ const labelStatus: Record<string, string> = {
   NONAKTIF: 'Nonaktif',
 }
 
+// Warna dasar kartu (sisi kiri) — dipakai sama persis oleh latar kartu dan
+// gradient overlay agar gambar sampul di sisi kanan menyatu tanpa garis potong.
+const WARNA_DASAR_KARTU = '#241b16'
+
 function varianStatus(status: string): 'success' | 'warning' | 'danger' | 'neutral' {
   if (status === 'TERSEDIA') return 'success'
   if (status === 'SEDANG_DIPESAN') return 'warning'
@@ -55,35 +79,14 @@ function varianStatus(status: string): 'success' | 'warning' | 'danger' | 'neutr
   return 'neutral'
 }
 
-function SampulKosongMini() {
-  return (
-    <div className="flex flex-col items-center justify-center gap-1 text-center p-4" role="img" aria-label="Sampul buku belum tersedia">
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        className="h-8 w-8 text-stone-400"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5H6.5A2.5 2.5 0 0 0 4 21V5.5Zm0 0v15.5M8 7h8M8 10.5h6"
-        />
-      </svg>
-      <span className="text-[10px] font-medium text-stone-400 uppercase tracking-wide">
-        Tanpa Sampul
-      </span>
-    </div>
-  )
-}
-
 /**
- * BookCard — kartu lebar dengan latar belakang gelap-hangat eksplisit.
- * Semua teks dan tombol berada di lapisan z-10 (text-white) di atas
- * lapisan gambar dan gradien gelap (z-0), sehingga tidak pernah
- * ketutup atau menyatu dengan background.
+ * BookCard — kartu lebar dengan sampul di sisi kanan yang memudar ke kiri.
+ *
+ * Lapisan:
+ * - z-0: gambar sampul (jika ada) di sisi kanan + gradien horizontal warna
+ *        dasar kartu -> transparan, atau gradien gelap-hangat bersih bila
+ *        tidak ada sampul (tanpa elemen gambar maupun label teks).
+ * - z-10: seluruh teks, badge, harga, dan tombol aksi di sisi kiri.
  */
 export function BookCard({
   buku,
@@ -92,50 +95,98 @@ export function BookCard({
   bolehTambahKeranjang = false,
   terditandai = false,
   admin = false,
+  peran = null,
   sedangMenambah = false,
   onTambahKeranjang,
+  onTandai,
+  sedangMenandai = false,
   pesan,
   className = '',
 }: Props) {
-  const status = String(buku.status || '')
-  const stok = Number(buku.stockTotal || 0)
+  // Salinan lokal agar kartu bisa diperbarui langsung setelah simpan dari
+  // modal admin, tanpa menunggu pemuatan ulang daftar oleh halaman induk.
+  const [dataBuku, setDataBuku] = useState<BukuKartu>(buku)
+  const [modalTerbuka, setModalTerbuka] = useState(false)
+  const [pesanSunting, setPesanSunting] = useState<string | null>(null)
+
+  useEffect(() => {
+    setDataBuku(buku)
+  }, [buku])
+
+  const status = String(dataBuku.status || '')
+  const stok = Number(dataBuku.stockTotal || 0)
   const label = labelStatus[status] ?? (status || 'Tidak diketahui')
   const tampilStok = status === 'TERSEDIA' || stok > 0
-  const hasImage = Boolean(buku.imageUrl)
+  const imageUrl =
+    typeof dataBuku.imageUrl === 'string' ? dataBuku.imageUrl.trim() : ''
+  const hasImage = imageUrl.length > 0
+  const pesanTampil = pesanSunting ?? pesan
+
+  async function setelahSimpan(hasil: unknown) {
+    const tersimpan = (hasil ?? {}) as Partial<BukuModalData>
+    setDataBuku((sebelum) => ({
+      ...sebelum,
+      ...(typeof tersimpan.title === 'string' ? { title: tersimpan.title } : {}),
+      ...(typeof tersimpan.author === 'string' ? { author: tersimpan.author } : {}),
+      ...(typeof tersimpan.publisher === 'string' ? { publisher: tersimpan.publisher } : {}),
+      ...(typeof tersimpan.imageUrl === 'string' ? { imageUrl: tersimpan.imageUrl } : {}),
+      ...(typeof tersimpan.sellingPrice === 'number'
+        ? { sellingPrice: tersimpan.sellingPrice }
+        : {}),
+      ...(typeof tersimpan.stockTotal === 'number' ? { stockTotal: tersimpan.stockTotal } : {}),
+      ...(typeof tersimpan.status === 'string' ? { status: tersimpan.status } : {}),
+    }))
+    setPesanSunting('Berhasil memperbarui data buku.')
+  }
 
   return (
     <article
       className={[
-        'group relative break-inside-avoid overflow-hidden rounded-[14px] mb-6',
-        'border border-stone-700 bg-stone-900 text-stone-100 shadow-sm',
+        'group relative flex h-full w-full min-w-0 flex-col break-inside-avoid overflow-hidden rounded-[14px]',
+        'border border-stone-700 text-stone-100 shadow-sm',
         'transition duration-300 hover:shadow-[var(--shadow-card)]',
         className,
       ].filter(Boolean).join(' ')}
-      style={{ background: 'linear-gradient(160deg, #2a211b 0%, #181310 100%)' }}
+      style={{ backgroundColor: WARNA_DASAR_KARTU }}
     >
-      {/* Sampul sebagai latar belakang penuh kartu (z-0, di bawah konten) */}
-      <div className="relative w-full overflow-hidden rounded-[12px]">
-        {buku.imageUrl ? (
+      {/* ===== Lapisan latar (z-0) ===== */}
+      {hasImage ? (
+        <>
+          {/* Sampul tajam di sisi kanan kartu */}
           <img
-            src={buku.imageUrl}
-            alt={`Sampul ${buku.title}`}
+            src={imageUrl}
+            alt={`Sampul ${dataBuku.title}`}
             loading="lazy"
-            className="absolute inset-0 h-full w-full object-cover opacity-45 z-0 pointer-events-none"
+            className="pointer-events-none absolute inset-y-0 right-0 z-0 h-full w-3/5 object-cover object-center sm:w-2/3"
           />
-        ) : (
-          <div className="absolute inset-0 h-full w-full z-0 pointer-events-none bg-gradient-to-br from-stone-800/40 via-stone-900/60 to-stone-950/80">
-            <SampulKosongMini />
-          </div>
-        )}
 
-        {/* Lapisan gradien gelap di atas gambar (z-0) agar teks kontras */}
-        <div className="absolute inset-0 h-full w-full z-0 pointer-events-none bg-gradient-to-t from-black/90 via-black/55 to-black/30" />
-      </div>
+          {/* Gradien horizontal: warna dasar kartu solid di kiri -> transparan
+              di kanan, agar sampul memudar mulus menyatu ke arah kiri. */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0"
+            style={{
+              background:
+                'linear-gradient(to right, #241b16 0%, #241b16 30%, rgba(36, 27, 22, 0.85) 55%, rgba(36, 27, 22, 0) 100%)',
+            }}
+          />
+        </>
+      ) : (
+        /* Tanpa sampul: gradien gelap-hangat bersih, tanpa gambar/label teks. */
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0"
+          style={{
+            background:
+              'linear-gradient(160deg, #2f241d 0%, #241b16 45%, #181310 100%)',
+          }}
+        />
+      )}
 
-      {/* Konten utama: semua teks & tombol di lapisan z-10 (text-white) */}
-      <div className="relative z-10 flex flex-col justify-between p-5 text-white">
+      {/* ===== Konten (z-10), sisi kiri ===== */}
+      <div className="relative z-10 flex flex-1 flex-col justify-between p-5 text-white">
         <div>
-          <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
             <Badge variant={varianStatus(status)} className="rounded-full px-2 py-0.5 text-[10px]">
               {label}
             </Badge>
@@ -149,35 +200,35 @@ export function BookCard({
           <Link
             href={href}
             className="block"
-            aria-label={`Lihat detail ${buku.title}`}
+            aria-label={`Lihat detail ${dataBuku.title}`}
           >
             <h3
-              className="line-clamp-2 break-words text-sm font-bold leading-snug text-white group-hover:text-stone-200 transition title"
-              title={buku.title}
+              className="line-clamp-2 break-words text-sm font-bold leading-snug text-white transition group-hover:text-stone-200 title"
+              title={dataBuku.title}
             >
-              {buku.title}
+              {dataBuku.title}
             </h3>
           </Link>
 
-          {buku.author && (
+          {dataBuku.author && (
             <p className="mt-0.5 line-clamp-1 text-xs text-stone-300">
-              {buku.author}
+              {dataBuku.author}
             </p>
           )}
 
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-sm font-semibold text-stone-200">
-              {formatRupiah(Number(buku.sellingPrice || 0))}
+              {formatRupiah(Number(dataBuku.sellingPrice || 0))}
             </span>
           </div>
         </div>
 
-        {/* Tombol aksi di kanan bawah (z-10) */}
-        <div className="mt-4 flex flex-wrap items-end justify-end gap-1.5">
+        {/* Tombol aksi di sisi kiri (z-10) agar tetap kontras di atas gradien */}
+        <div className="relative z-10 mt-4 flex flex-wrap items-end justify-start gap-1.5">
           <Link
             href={href}
-            className="inline-flex items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:bg-stone-700 hover:text-stone-50 hover:border-stone-500"
-            aria-label={`Lihat detail ${buku.title}`}
+            className="inline-flex items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:border-stone-500 hover:bg-stone-700 hover:text-stone-50"
+            aria-label={`Lihat detail ${dataBuku.title}`}
           >
             Lihat Detail
           </Link>
@@ -187,7 +238,7 @@ export function BookCard({
               type="button"
               onClick={onTambahKeranjang}
               disabled={sedangMenambah}
-              className="inline-flex cursor-pointer items-center rounded-md bg-stone-600 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:bg-stone-500 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400"
+              className="inline-flex cursor-pointer items-center rounded-md bg-stone-600 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:bg-stone-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {sedangMenambah ? '...' : '+ Keranjang'}
             </button>
@@ -196,8 +247,18 @@ export function BookCard({
           {bolehAksiBelanja && (
             <button
               type="button"
-              onClick={() => {}}
+              onClick={() => {
+                void onTandai?.()
+              }}
+              disabled={!onTandai || sedangMenandai}
+              aria-pressed={terditandai}
+              aria-busy={sedangMenandai}
               aria-label={
+                terditandai
+                  ? "Hapus dari daftar ditandai"
+                  : "Tambah ke daftar ditandai"
+              }
+              title={
                 terditandai
                   ? "Hapus dari daftar ditandai"
                   : "Tambah ke daftar ditandai"
@@ -208,6 +269,7 @@ export function BookCard({
                   ? "bg-[var(--accent-primary)] text-[var(--accent-text)] hover:bg-[var(--accent-primary-hover)]"
                   : "bg-stone-800 border border-stone-600 text-stone-300 hover:bg-stone-700 hover:text-stone-100 hover:border-stone-500",
                 "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400",
+                "disabled:cursor-not-allowed disabled:opacity-60",
               ].join(" ")}
             >
               {terditandai ? (
@@ -219,25 +281,40 @@ export function BookCard({
           )}
 
           {admin && (
-            <Link
-              href="/admin/buku"
-              className="inline-flex items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 transition hover:bg-stone-700 hover:text-stone-100 hover:border-stone-400"
+            <button
+              type="button"
+              onClick={() => {
+                setPesanSunting(null)
+                setModalTerbuka(true)
+              }}
+              className="inline-flex cursor-pointer items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 transition hover:border-stone-400 hover:bg-stone-700 hover:text-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400"
             >
-              Kelola Buku
-            </Link>
+              Edit
+            </button>
           )}
         </div>
       </div>
 
-      {pesan && (
+      {pesanTampil && (
         <p
           role="status"
-          className={`mt-2 text-[11px] ${
-            pesan.startsWith('Berhasil') ? 'text-stone-300' : 'text-red-400'
+          className={`relative z-10 px-5 pb-4 text-[11px] ${
+            pesanTampil.startsWith('Berhasil') ? 'text-stone-300' : 'text-red-400'
           }`}
         >
-          {pesan}
+          {pesanTampil}
         </p>
+      )}
+
+      {admin && (
+        <BookFormModal
+          open={modalTerbuka}
+          mode="edit"
+          peran={peran}
+          buku={dataBuku}
+          onClose={() => setModalTerbuka(false)}
+          onSaved={setelahSimpan}
+        />
       )}
     </article>
   )

@@ -16,10 +16,12 @@ import {
 import {
   beriTahuTerminal,
   catatAudit,
+  hapusBerkas,
   simpanBerkas,
   type BerkasServer,
 } from '@/lib/pembayaranServer'
 import { simpanNotifikasiBaku } from '@/lib/notifikasiPenyimpanan'
+import { BATAS_RIWAYAT_QRIS, riwayatQrisBerlebih } from '@/lib/riwayatQris'
 
 function adalahBerkas(nilai: unknown): nilai is BerkasServer {
   return Boolean(
@@ -38,7 +40,7 @@ async function dataQris() {
     client.qrisConfig.findMany({
       where: { isActive: false },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: BATAS_RIWAYAT_QRIS,
     }),
     client.order.count({ where: { orderStatus: 'MENUNGGU_PEMBAYARAN' } }),
   ])
@@ -57,6 +59,23 @@ async function dataQris() {
     riwayat: riwayat.map(ringkas),
     jumlahPesananAktif: pesananAktif,
     peringatan: pesanPeringatanQris(pesananAktif),
+  }
+}
+
+async function bersihkanBerkasQrisTidakTerpakai(daftar: string[]) {
+  const unik = Array.from(
+    new Set(daftar.filter((nama): nama is string => Boolean(nama && nama.trim())))
+  )
+  if (unik.length === 0) return
+
+  const masihDipakai = await prisma().qrisConfig.findMany({
+    where: { storageName: { in: unik } },
+    select: { storageName: true },
+  })
+  const terpakai = new Set(masihDipakai.map((item) => item.storageName))
+
+  for (const nama of unik) {
+    if (!terpakai.has(nama)) await hapusBerkas('qris', nama)
   }
 }
 
@@ -152,7 +171,7 @@ export async function POST(request: Request) {
     const tersimpan = await simpanBerkas(berkas, 'qris', qrisId)
 
     try {
-      await prisma().$transaction(
+      const hasilTransaksi = await prisma().$transaction(
         async (tx: any) => {
           const dikonsumsi = await tx.otpAndRecoveryToken.updateMany({
             where: { id: otpRecord.id, usedAt: null },
@@ -183,6 +202,43 @@ export async function POST(request: Request) {
             },
           })
 
+          // Retensi riwayat: simpan maksimal 5 entri terbaru. Entri paling lama
+          // dihapus dan berkasnya dibersihkan setelah transaksi sukses.
+          const riwayatTersimpan = await tx.qrisConfig.findMany({
+            where: { isActive: false },
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              imageUrl: true,
+              storageName: true,
+              createdAt: true,
+            },
+          })
+          const berlebih = riwayatQrisBerlebih(riwayatTersimpan)
+          if (berlebih.length > 0) {
+            await tx.qrisConfig.deleteMany({
+              where: {
+                id: { in: berlebih.map((item: any) => item.id) },
+                isActive: false,
+              },
+            })
+            await catatAudit({
+              actorId: user.id,
+              actorRole: 'ADMIN_UTAMA',
+              action: 'BERSIHKAN_RIWAYAT_QRIS',
+              targetEntity: 'QrisConfig',
+              targetId: qrisId,
+              oldValue: berlebih.map((item: any) => ({
+                id: item.id,
+                imageUrl: item.imageUrl,
+                createdAt: item.createdAt,
+              })),
+              newValue: { batasRiwayat: BATAS_RIWAYAT_QRIS },
+              reason: `Riwayat QRIS dibatasi maksimal ${BATAS_RIWAYAT_QRIS} entri terbaru`,
+              client: tx,
+            })
+          }
+
           const pesananAktif = await tx.order.findMany({
             where: { orderStatus: 'MENUNGGU_PEMBAYARAN' },
             select: { id: true, orderNumber: true, customerId: true },
@@ -212,10 +268,24 @@ export async function POST(request: Request) {
             client: tx,
           })
 
-          return { qrisId, jumlahDiberitahu: pesananAktif.length }
+          return {
+            qrisId,
+            jumlahDiberitahu: pesananAktif.length,
+            berkasDibuang: berlebih
+              .map((item: any) => item.storageName)
+              .filter((nama: unknown): nama is string => Boolean(nama)),
+          }
         },
         { maxWait: 20000, timeout: 30000, isolationLevel: 'Serializable' }
       )
+
+      // Bersihkan file gambar milik entri riwayat yang sudah dihapus, hanya jika
+      // benar-benar tidak dipakai QRIS aktif maupun riwayat yang tersisa.
+      try {
+        await bersihkanBerkasQrisTidakTerpakai(hasilTransaksi.berkasDibuang)
+      } catch (bersihError) {
+        console.error('Gagal membersihkan berkas riwayat QRIS:', bersihError)
+      }
 
       beriTahuTerminal(
         'QRIS Toko Diperbarui',
@@ -224,11 +294,17 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         success: true,
-        pesan: 'QRIS berhasil diperbarui. Riwayat QRIS lama tetap tersimpan.',
+        pesan: `QRIS berhasil diperbarui. Riwayat QRIS disimpan maksimal ${BATAS_RIWAYAT_QRIS} entri terbaru.`,
         data: await dataQris(),
       })
     } catch (error: any) {
       console.error('Transaksi ganti QRIS gagal:', error)
+      // Berkas baru belum tertaut ke database; hapus agar tidak menumpuk.
+      try {
+        await hapusBerkas('qris', tersimpan.storageName)
+      } catch (bersihError) {
+        console.error('Gagal menghapus berkas QRIS tertunda:', bersihError)
+      }
       return NextResponse.json(
         { error: error?.message || 'Gagal menyimpan QRIS baru' },
         { status: 400 }

@@ -24,6 +24,10 @@ import {
   type AkunPengguna,
   type RingkasanPeran,
 } from '@/lib/kelolaPengguna'
+import {
+  KELAS_KEPALA_TABEL_MENEMPEL,
+  KELAS_WADAH_TABEL_GULIR,
+} from '@/lib/tabelAdmin'
 
 type PeranTampilan = AkunPengguna['peran']
 
@@ -485,16 +489,16 @@ export default function PanelPengguna() {
                 Tidak ada akun Admin yang cocok dengan pencarian atau filter ini.
               </NoticeBox>
             ) : (
-              <div className="overflow-x-auto">
+              <div className={KELAS_WADAH_TABEL_GULIR}>
                 <table className="w-full min-w-[46rem] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-[var(--border-subtle)] text-xs uppercase tracking-wide text-[var(--text-secondary)]">
-                      <th className="py-2 pr-3">Pengguna</th>
-                      <th className="py-2 pr-3">No. HP</th>
-                      <th className="py-2 pr-3">Peran</th>
-                      <th className="py-2 pr-3">Status</th>
-                      <th className="py-2 pr-3">Tanggal Daftar</th>
-                      <th className="py-2">Aksi</th>
+                    <tr className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Pengguna</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>No. HP</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Peran</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Status</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Tanggal Daftar</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 text-left`}>Aksi</th>
                     </tr>
                   </thead>
                   <tbody>{daftarAdmin.map((akun) => barisAkun(akun, false))}</tbody>
@@ -522,17 +526,17 @@ export default function PanelPengguna() {
                 Tidak ada akun Pelanggan yang cocok dengan pencarian atau filter ini.
               </NoticeBox>
             ) : (
-              <div className="overflow-x-auto">
+              <div className={KELAS_WADAH_TABEL_GULIR}>
                 <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-[var(--border-subtle)] text-xs uppercase tracking-wide text-[var(--text-secondary)]">
-                      <th className="py-2 pr-3">Pengguna</th>
-                      <th className="py-2 pr-3">No. HP</th>
-                      <th className="py-2 pr-3">Peran</th>
-                      <th className="py-2 pr-3">Status</th>
-                      <th className="py-2 pr-3">Pesanan</th>
-                      <th className="py-2 pr-3">Tanggal Daftar</th>
-                      <th className="py-2">Aksi</th>
+                    <tr className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Pengguna</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>No. HP</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Peran</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Status</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Pesanan</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Tanggal Daftar</th>
+                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 text-left`}>Aksi</th>
                     </tr>
                   </thead>
                   <tbody>{daftarPelanggan.map((akun) => barisAkun(akun, true))}</tbody>

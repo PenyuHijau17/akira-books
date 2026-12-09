@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
 import { Menu, User, X } from "lucide-react"
-import { formatBadgeBelumDibaca } from "@/lib/notifikasi"
+import { EVENT_NOTIFIKASI_BERUBAH, formatBadgeBelumDibaca } from "@/lib/notifikasi"
 import { formatBadgeKeranjang } from "@/lib/keranjang"
 import { EVENT_KERANJANG_BERUBAH } from "@/lib/keranjangKlien"
 import { tautanNavigasiUntukPeran } from "@/lib/aksesBelanja"
@@ -94,6 +94,28 @@ export default function Header() {
       aktif = false
     }
   }, [pathname])
+
+  // Sinkronkan penghitung notifikasi saat status baca berubah di halaman /notifikasi.
+  useEffect(() => {
+    if (!user || !["CUSTOMER", "ADMIN_BIASA", "ADMIN_UTAMA"].includes(user.role)) return
+
+    let aktif = true
+    async function segarkanBelumDibaca() {
+      try {
+        const res = await fetch("/api/notifikasi?ringkas=1", { cache: "no-store" })
+        const data = await res.json()
+        if (aktif) setBelumDibaca(Number(data?.belumDibaca) || 0)
+      } catch {
+        // Biarkan angka lama; pemuatan ulang halaman akan menyinkronkan kembali.
+      }
+    }
+
+    window.addEventListener(EVENT_NOTIFIKASI_BERUBAH, segarkanBelumDibaca)
+    return () => {
+      aktif = false
+      window.removeEventListener(EVENT_NOTIFIKASI_BERUBAH, segarkanBelumDibaca)
+    }
+  }, [user])
 
   // Badge Keranjang hanya untuk Customer.
   useEffect(() => {

@@ -18,7 +18,7 @@ import {
   Section,
 } from '@/components/ui'
 import { AvatarPengguna } from '@/components/AvatarPengguna'
-import { formatWaktuWIB } from '@/lib/notifikasi'
+import { EVENT_NOTIFIKASI_BERUBAH, formatWaktuWIB } from '@/lib/notifikasi'
 import type { KartuNotifikasi } from '@/lib/notifikasiKartu'
 
 type AkunRingkas = {
@@ -63,25 +63,6 @@ function varianBadge(label: string): 'danger' | 'warning' | 'info' | 'neutral' {
   return 'neutral'
 }
 
-/**
- * Mengklasifikasikan notifikasi ke dalam 'proses' atau 'selesai'
- * berdasarkan jenis filter-nya.
- */
-function klasifikasiJenis(filterJenis: string | undefined): 'proses' | 'selesai' {
-  switch (filterJenis) {
-    case 'PEMESANAN':
-    case 'PEMBAYARAN':
-    case 'JADWAL':
-      return 'proses'
-    case 'PEMBATALAN':
-    case 'REFUND':
-    case 'SISTEM':
-    case 'KOREKSI HARGA':
-    default:
-      return 'selesai'
-  }
-}
-
 export default function HalamanNotifikasi() {
   const [saya, setSaya] = useState<SesiRingkas | null>(null)
   const [daftarAkun, setDaftarAkun] = useState<AkunRingkas[]>([])
@@ -120,10 +101,20 @@ export default function HalamanNotifikasi() {
       })
       const hasil = await res.json()
       if (!res.ok) throw new Error(hasil?.error || 'Gagal memuat notifikasi')
+      const kartu: KartuNotifikasi[] = Array.isArray(hasil?.kartu) ? hasil.kartu : []
       setData({
         belumDibaca: Number(hasil?.belumDibaca) || 0,
-        kartu: Array.isArray(hasil?.kartu) ? hasil.kartu : [],
+        kartu,
       })
+      // Bila tidak ada yang perlu diproses, arahkan ke tab Selesai agar
+      // pengguna langsung melihat isi inbox, bukan tab kosong.
+      setJenis((sekarang) =>
+        sekarang === 'proses' &&
+        kartu.length > 0 &&
+        !kartu.some((item) => item.kelompok === 'proses')
+          ? 'selesai'
+          : sekarang
+      )
       setPesan(null)
     } catch (error) {
       setPesan({
@@ -167,7 +158,48 @@ export default function HalamanNotifikasi() {
   const bukaAkun = (akun: AkunRingkas) => {
     setAkunDipilih(akun)
     setJenis('proses')
-    muatNotifikasi(akun)
+    // Lencana belum dibaca hilang seketika saat akun ditekan, lalu seluruh
+    // notifikasi akun ini ditandai dibaca di server sebelum daftar dimuat.
+    if (akun.belumDibaca > 0) {
+      setDaftarAkun((daftar) =>
+        daftar.map((item) =>
+          item.id === akun.id ? { ...item, belumDibaca: 0 } : item
+        )
+      )
+      void bukaAkunTerbaca(akun)
+      return
+    }
+    void muatNotifikasi(akun)
+  }
+
+  /**
+   * Tandai seluruh notifikasi satu akun sebagai dibaca lalu muat isinya.
+   * Penandaan dilakukan lebih dulu supaya kartu yang tampil sudah memakai
+   * kelompok Proses/Selesai terbaru (bukan sisa status belum dibaca).
+   */
+  async function bukaAkunTerbaca(akun: AkunRingkas) {
+    await tandaiAkun(akun)
+    await muatNotifikasi(akun)
+  }
+
+  async function tandaiAkun(akun: AkunRingkas) {
+    try {
+      const res = await fetch('/api/notifikasi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'tandai-dibaca',
+          ids: [],
+          semua: true,
+          userId: akun.id,
+        }),
+      })
+      if (!res.ok) return
+      // Sinkronkan penghitung lencana notifikasi di Header.
+      window.dispatchEvent(new Event(EVENT_NOTIFIKASI_BERUBAH))
+    } catch {
+      // Diamkan; pemuatan ulang halaman akan menyinkronkan status baca.
+    }
   }
 
   const kembali = () => {
@@ -179,10 +211,7 @@ export default function HalamanNotifikasi() {
 
   const kartuTampil = useMemo(() => {
     const semua = data?.kartu ?? []
-    return semua.filter((kartu) => {
-      const klasifikasi = klasifikasiJenis(kartu.filterJenis)
-      return klasifikasi === jenis
-    })
+    return semua.filter((kartu) => kartu.kelompok === jenis)
   }, [data, jenis])
 
   async function tandai(ids: string[], semua: boolean = false) {
@@ -199,6 +228,8 @@ export default function HalamanNotifikasi() {
       const hasil = await res.json()
       if (!res.ok) throw new Error(hasil?.error || 'Gagal menandai notifikasi')
       const jumlah = Number(hasil?.belumDibaca)
+      // Hilangkan lencana seketika, lalu muat ulang agar kartu yang sudah
+      // dibaca berpindah ke kelompok tab yang benar (Proses/Selesai).
       if (data) {
         setData({
           ...data,
@@ -210,7 +241,10 @@ export default function HalamanNotifikasi() {
           ),
         })
       }
+      await muatNotifikasi(admin && akunDipilih ? akunDipilih : null)
       if (admin) await muatDaftarAkun()
+      // Sinkronkan penghitung lencana notifikasi di Header.
+      window.dispatchEvent(new Event(EVENT_NOTIFIKASI_BERUBAH))
       setPesan({
         teks: `${hasil?.berubah ?? ids.length} notifikasi ditandai sudah dibaca.`,
         sukses: true,
@@ -376,9 +410,9 @@ export default function HalamanNotifikasi() {
   
               {!memuat && kartuTampil.length === 0 && (
                 <NoticeBox variant="muted" className="mt-6">
-                  {status === 'belum'
-                    ? 'Tidak ada notifikasi belum dibaca pada filter ini.'
-                    : 'Belum ada notifikasi pada filter ini.'}
+                  {jenis === 'proses'
+                    ? 'Tidak ada notifikasi yang masih perlu diproses.'
+                    : 'Belum ada notifikasi yang sudah selesai pada filter ini.'}
                 </NoticeBox>
               )}
   

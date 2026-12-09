@@ -131,6 +131,9 @@ export function bolehBacaNotifikasi(
   return pengguna.id === notifikasi.userId
 }
 
+/** Event browser: ditembakkan saat status baca notifikasi berubah agar Header ikut sinkron. */
+export const EVENT_NOTIFIKASI_BERUBAH = 'akira:notifikasi-berubah'
+
 /** Badge jumlah belum dibaca di navigasi (dibatasi agar tidak menyesatkan). */
 export function formatBadgeBelumDibaca(jumlah: number): string {
   if (!Number.isFinite(jumlah) || jumlah <= 0) return ''

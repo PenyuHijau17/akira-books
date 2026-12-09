@@ -15,6 +15,30 @@ function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
 }
 
+// GET /api/admin/buku/[id] — detail buku untuk melengkapi formulir edit.
+// GR-03: memakai dtoBuku sehingga costPrice hanya muncul untuk Admin Utama.
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await getSessionUser(request)
+    if (!user) return gagal('Sesi tidak valid. Silakan masuk kembali.', 401)
+    if (!butuhAksesAdmin(user.role)) return gagal('Hanya admin yang dapat melihat buku', 403)
+
+    const { id } = await context.params
+    const buku = await prisma().book.findUnique({ where: { id } })
+    if (!buku) return gagal('Buku tidak ditemukan', 404)
+
+    return NextResponse.json({
+      book: {
+        ...dtoBuku(buku, user.role),
+        status: statusBukuOtomatis(buku.status, buku.stockTotal),
+      },
+    })
+  } catch (error) {
+    console.error('Gagal mengambil detail buku:', error)
+    return gagal('Gagal mengambil detail buku', 500)
+  }
+}
+
 // PUT /api/admin/buku/[id] — ubah data buku / nonaktifkan.
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   try {

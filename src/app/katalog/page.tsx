@@ -70,6 +70,8 @@ function KatalogKonten() {
     bookIds,
     sedangMuat: sedangMuatSesi,
     pesan: pesanTandai,
+    toggle: toggleTandai,
+    sedangMengubah: sedangMenandaiId,
   } = useTandaiBuku()
   const admin = adminDilarangBelanja(pengguna?.role)
   const bolehAksiBelanja = bolehTampilAksiBelanja(pengguna?.role, sedangMuatSesi)
@@ -149,7 +151,7 @@ function KatalogKonten() {
   // secara langsung tanpa menunggu fetch ulang.
   const daftarTampil = hanyaTandai ? filterBukuTandaan(books, bookIds) : books
 
-  const pilihFilter = 'rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent'
+  const pilihFilter = 'w-full min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent'
 
   return (
     <Page>
@@ -168,102 +170,102 @@ function KatalogKonten() {
         <div id="pencarian" className="scroll-mt-28 border-b border-[var(--border-subtle)] pb-4 pt-6 sm:pt-8">
           <Card>
             <CardContent className="p-4 sm:p-6">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2">
+              <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {/* Pencarian + Bersihkan: satu sel penuh di HP, satu kolom di desktop */}
+                <div className="flex w-full min-w-0 max-w-full flex-col gap-2 sm:col-span-2 sm:flex-row lg:col-span-1">
                   <input
                     type="text"
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder="Cari judul, penulis, atau kode buku..."
-                    className="rounded-l-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent"
+                    className="w-full min-w-0 max-w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] focus:border-transparent sm:flex-1"
                     aria-label="Cari judul, penulis, atau kode buku"
                   />
                   <button
+                    type="button"
                     onClick={() => setQ('')}
-                    className="bg-[var(--accent-primary)] text-[var(--accent-text)] px-4 py-2 rounded-r-md hover:bg-[var(--accent-primary-hover)] transition-colors"
+                    className="w-full min-w-0 max-w-full rounded-md bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent-primary-hover)] sm:w-auto sm:shrink-0"
                     aria-label="Bersihkan pencarian"
                   >
                     Bersihkan
                   </button>
                 </div>
 
-                {/* Filter berdampingan dengan pencarian */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={kategori}
-                    onChange={(e) => {
-                      setKategori(e.target.value)
-                      setQ('')
-                    }}
-                    className={pilihFilter}
-                    aria-label="Filter kategori"
-                  >
-                    <option value="">Semua Kategori</option>
-                    {facets.kategori.map((item) => (
-                      <option key={item.value} value={item.value}>{item.label}</option>
-                    ))}
-                  </select>
+                {/* Filter responsif: 1 kolom di HP, 2 di tablet, 3 di desktop */}
+                <select
+                  value={kategori}
+                  onChange={(e) => {
+                    setKategori(e.target.value)
+                    setQ('')
+                  }}
+                  className={pilihFilter}
+                  aria-label="Filter kategori"
+                >
+                  <option value="">Semua Kategori</option>
+                  {facets.kategori.map((item) => (
+                    <option key={item.value} value={item.value}>{item.label}</option>
+                  ))}
+                </select>
 
-                  <select
-                    value={penulis}
-                    onChange={(e) => setPenulis(e.target.value)}
-                    className={pilihFilter}
-                    aria-label="Filter penulis"
-                  >
-                    <option value="">Semua Penulis</option>
-                    {facets.penulis.map((nama) => (
-                      <option key={nama} value={nama}>{nama}</option>
-                    ))}
-                  </select>
+                <select
+                  value={penulis}
+                  onChange={(e) => setPenulis(e.target.value)}
+                  className={pilihFilter}
+                  aria-label="Filter penulis"
+                >
+                  <option value="">Semua Penulis</option>
+                  {facets.penulis.map((nama) => (
+                    <option key={nama} value={nama}>{nama}</option>
+                  ))}
+                </select>
 
-                  <select
-                    value={penerbit}
-                    onChange={(e) => setPenerbit(e.target.value)}
-                    className={pilihFilter}
-                    aria-label="Filter penerbit"
-                  >
-                    <option value="">Semua Penerbit</option>
-                    {facets.penerbit.map((nama) => (
-                      <option key={nama} value={nama}>{nama}</option>
-                    ))}
-                  </select>
+                <select
+                  value={penerbit}
+                  onChange={(e) => setPenerbit(e.target.value)}
+                  className={pilihFilter}
+                  aria-label="Filter penerbit"
+                >
+                  <option value="">Semua Penerbit</option>
+                  {facets.penerbit.map((nama) => (
+                    <option key={nama} value={nama}>{nama}</option>
+                  ))}
+                </select>
 
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    className={pilihFilter}
-                    aria-label="Filter status"
-                  >
-                    <option value="TERSEDIA">Tersedia</option>
-                    <option value="SEDANG_DIPESAN">Sedang Dipesan</option>
-                    <option value="TERJUAL">Terjual</option>
-                    <option value="NONAKTIF">Nonaktif</option>
-                  </select>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className={pilihFilter}
+                  aria-label="Filter status"
+                >
+                  <option value="TERSEDIA">Tersedia</option>
+                  <option value="SEDANG_DIPESAN">Sedang Dipesan</option>
+                  <option value="TERJUAL">Terjual</option>
+                  <option value="NONAKTIF">Nonaktif</option>
+                </select>
 
-                  <select
-                    value={sort}
-                    onChange={(e) => setSort(e.target.value as any)}
-                    className={pilihFilter}
-                    aria-label="Urutkan buku"
-                  >
-                    <option value="terbaru">Terbaru</option>
-                    <option value="harga_rendah">Harga Rendah</option>
-                    <option value="harga_tinggi">Harga Tinggi</option>
-                  </select>
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as any)}
+                  className={pilihFilter}
+                  aria-label="Urutkan buku"
+                >
+                  <option value="terbaru">Terbaru</option>
+                  <option value="harga_rendah">Harga Rendah</option>
+                  <option value="harga_tinggi">Harga Tinggi</option>
+                </select>
 
-                  {pengguna?.role === 'CUSTOMER' && (
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
-                      <input
-                        type="checkbox"
-                        checked={hanyaTandai}
-                        onChange={(e) => setHanyaTandai(e.target.checked)}
-                        aria-label="Hanya Buku Ditandai"
-                        className="h-4 w-4 accent-[var(--accent-primary)]"
-                      />
-                      Hanya Buku Ditandai
-                    </label>
-                  )}
-                </div>
+                {pengguna?.role === 'CUSTOMER' && (
+                  <label className="inline-flex w-full min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={hanyaTandai}
+                      onChange={(e) => setHanyaTandai(e.target.checked)}
+                      aria-label="Hanya Buku Ditandai"
+                      className="h-4 w-4 shrink-0 accent-[var(--accent-primary)]"
+                    />
+                    <span className="min-w-0">Hanya Buku Ditandai</span>
+                  </label>
+                )}
               </div>
               {error && (
                 <NoticeBox variant="warning" className="mt-2">
@@ -319,8 +321,11 @@ function KatalogKonten() {
                     bolehAksiBelanja={bolehAksiBelanja}
                     bolehTambahKeranjang={bisaBeli}
                     admin={admin}
+                    peran={pengguna?.role ?? null}
                     sedangMenambah={menambahId === book.id}
                     terditandai={bookIds.has(book.id)}
+                    onTandai={() => toggleTandai(book.id, book.title)}
+                    sedangMenandai={sedangMenandaiId === book.id}
                     onTambahKeranjang={() => tambahKeKeranjang(book)}
                     pesan={pesanKeranjang[book.id]}
                   />
