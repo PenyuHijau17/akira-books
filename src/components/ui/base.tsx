@@ -16,6 +16,10 @@
 import * as React from "react"
 import { NoticeBox, type NoticeBoxVariant } from "./NoticeBox"
 import { KELAS_KONTAINER } from "@/lib/tataLetak"
+import {
+  KELAS_KEPALA_TABEL_MENEMPEL,
+  KELAS_WADAH_TABEL_GULIR,
+} from "@/lib/tabelAdmin"
 
 export { KELAS_KONTAINER }
 
@@ -229,3 +233,141 @@ export const BookGrid = React.forwardRef<
 })
 
 BookGrid.displayName = "BookGrid"
+
+// ---------------------------------------------------------------------------
+// Tabel terpusat
+// ---------------------------------------------------------------------------
+//
+// Semua tabel daftar panjang (pengguna, inventaris, laporan) memakai kumpulan
+// komponen di bawah agar padding, jarak antarkolom, dan kepala tabel yang
+// menempel (sticky) selalu seragam di Mode Gelap maupun Mode Cerah.
+
+/**
+ * <TabelGulir> — wadah tabel yang membatasi tinggi dan menggulir sendiri,
+ * sehingga kepala tabel menempel di dalam kartu, bukan menutupi navbar.
+ */
+export const TabelGulir = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>((props, ref) => {
+  const { children, className, ...rest } = props
+
+  return (
+    <div
+      ref={ref}
+      className={[KELAS_WADAH_TABEL_GULIR, "relative w-full", className ?? ""]
+        .filter(Boolean)
+        .join(" ")}
+      {...rest}
+    >
+      {children}
+    </div>
+  )
+})
+
+TabelGulir.displayName = "TabelGulir"
+
+/**
+ * <Tabel> — tabel dasar dengan lebar minimum agar kolom Aksi tidak terpotong.
+ * Beri `className` untuk menyesuaikan lebar minimum per halaman.
+ */
+export const Tabel = React.forwardRef<
+  HTMLTableElement,
+  React.TableHTMLAttributes<HTMLTableElement>
+>((props, ref) => {
+  const { children, className, ...rest } = props
+
+  return (
+    <table
+      ref={ref}
+      className={[
+        "w-full min-w-[44rem] border-collapse text-left text-sm text-[var(--text-primary)]",
+        className ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      {...rest}
+    >
+      {children}
+    </table>
+  )
+})
+
+Tabel.displayName = "Tabel"
+
+/** <KepalaTabel> — <thead> dengan baris judul kolom bergaya seragam. */
+export const KepalaTabel = React.forwardRef<
+  HTMLTableSectionElement,
+  React.HTMLAttributes<HTMLTableSectionElement>
+>((props, ref) => {
+  const { children, className, ...rest } = props
+
+  return (
+    <thead ref={ref} {...rest}>
+      <tr
+        className={[
+          "text-xs uppercase tracking-wide text-[var(--text-secondary)]",
+          className ?? "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {children}
+      </tr>
+    </thead>
+  )
+})
+
+KepalaTabel.displayName = "KepalaTabel"
+
+/**
+ * <SelKepala> — sel kepala tabel (<th>) yang menempel saat digulir.
+ * Padding 3 (0.75rem) konsisten dengan <SelTabel>.
+ */
+export const SelKepala = React.forwardRef<
+  HTMLTableCellElement,
+  React.ThHTMLAttributes<HTMLTableCellElement>
+>((props, ref) => {
+  const { children, className, scope = "col", ...rest } = props
+
+  return (
+    <th
+      ref={ref}
+      scope={scope}
+      className={[
+        KELAS_KEPALA_TABEL_MENEMPEL,
+        "px-3 py-2.5 text-left align-middle font-semibold",
+        className ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      {...rest}
+    >
+      {children}
+    </th>
+  )
+})
+
+SelKepala.displayName = "SelKepala"
+
+/** <SelTabel> — sel isi tabel (<td>) dengan padding seragam. */
+export const SelTabel = React.forwardRef<
+  HTMLTableCellElement,
+  React.TdHTMLAttributes<HTMLTableCellElement>
+>((props, ref) => {
+  const { children, className, ...rest } = props
+
+  return (
+    <td
+      ref={ref}
+      className={["px-3 py-3 align-middle", className ?? ""]
+        .filter(Boolean)
+        .join(" ")}
+      {...rest}
+    >
+      {children}
+    </td>
+  )
+})
+
+SelTabel.displayName = "SelTabel"

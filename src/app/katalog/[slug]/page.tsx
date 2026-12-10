@@ -310,10 +310,10 @@ function DetailBukuKonten({
             <CardFooter>
               {!sedangMuatSesi && admin ? (
                 <a
-                  href="/admin/buku"
+                  href="/katalog"
                   className="inline-flex w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
                 >
-                  Kelola di Admin Buku
+                  Kelola di Katalog
                 </a>
               ) : bolehAksiBelanja ? (
                 <div className="w-full space-y-2">

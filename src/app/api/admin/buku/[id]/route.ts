@@ -144,7 +144,39 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
       return gagal('Buku masih memiliki stok tertahan pesanan dan tidak dapat dihapus', 400)
     }
 
-    await prisma().book.delete({ where: { id } })
+    // Perlindungan data transaksi historis (BR-011, BR-021): buku yang pernah
+    // masuk pesanan atau penjualan offline tidak boleh dihapus permanen.
+    const hasil = await prisma().$transaction(async (tx: any) => {
+      // Sebagian baris lama hanya mengisi kolom relasi `bookBookId`; keduanya
+      // dihitung agar perlindungan riwayat transaksi tidak bisa dilewati.
+      const [pesananTerkait, penjualanTerkait] = await Promise.all([
+        tx.orderItem.count({ where: { OR: [{ bookId: id }, { bookBookId: id }] } }),
+        tx.offlineSaleItem.count({
+          where: { OR: [{ bookId: id }, { bookBookId: id }] },
+        }),
+      ])
+      if (pesananTerkait > 0 || penjualanTerkait > 0) {
+        return { terlarang: true as const }
+      }
+
+      // Data turunan non-transaksi dibersihkan agar tidak menjadi baris yatim.
+      await tx.cartItem.deleteMany({
+        where: { OR: [{ bookId: id }, { bookBookId: id }] },
+      })
+      await tx.wishlistItem.deleteMany({ where: { bookId: id } })
+      await tx.stockMovement.deleteMany({ where: { bookId: id } })
+      await tx.bookCostHistory.deleteMany({ where: { bookId: id } })
+      await tx.book.delete({ where: { id } })
+      return { terlarang: false as const }
+    })
+
+    if (hasil.terlarang) {
+      return gagal(
+        'Buku ini memiliki riwayat transaksi sehingga tidak dapat dihapus permanen. Nonaktifkan buku sebagai gantinya.',
+        409
+      )
+    }
+
     await catatAudit({
       actorId: user.id,
       actorRole: 'ADMIN_UTAMA',

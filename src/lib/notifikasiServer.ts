@@ -78,6 +78,19 @@ function filterNotifikasiSistem(): FilterSistemRingkas {
 
 const PERAN_NOTIFIKASI_VALID = new Set(['CUSTOMER', 'ADMIN_BIASA', 'ADMIN_UTAMA'])
 
+/**
+ * Akun yang boleh tampil sebagai kartu di panel notifikasi Admin.
+ *
+ * Admin Utama hanya memantau notifikasi pelanggan ditambah kelompok
+ * "Sistem Toko"; akun Admin Biasa maupun Admin Utama sendiri tidak dibuatkan
+ * kartu agar notifikasi pesanan/pembayaran tidak tampil ganda di kartu admin.
+ * Admin Biasa tetap melihat seluruh akun sesuai kebutuhan operasionalnya.
+ */
+export function daftarPeranAkunTerlihat(peran: string | null | undefined): string[] {
+  if (peran === 'ADMIN_UTAMA') return ['CUSTOMER']
+  return ['CUSTOMER', 'ADMIN_BIASA', 'ADMIN_UTAMA']
+}
+
 /** Akun yang bisa dijadikan kartu daftar: aktif, bernama, dan perannya dikenal. */
 function userNotifikasiValid(user: InfoUserRingkas | undefined): boolean {
   return Boolean(
@@ -362,7 +375,11 @@ export async function daftarAkunNotifikasi(args: {
   const [users, semuaBaris, sistemTerbaru] = await Promise.all([
     idsValid.length
       ? client.user.findMany({
-          where: { id: { in: idsValid }, isActive: true },
+          where: {
+            id: { in: idsValid },
+            isActive: true,
+            role: { in: daftarPeranAkunTerlihat(args.peran) },
+          },
           select: { id: true, name: true, avatarUrl: true, role: true },
         })
       : [],

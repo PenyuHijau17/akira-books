@@ -173,4 +173,59 @@ describe('Daftar akun notifikasi Admin', () => {
       await db.user.deleteMany({ where: { id: { in: [tanpaNama.id, admin.id] } } })
     }
   }, 60000)
+
+  it('Admin Utama tidak membuat kartu untuk akun Admin lain', async () => {
+    const db = prisma()
+    const unik = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+    const adminBiasa = await db.user.create({
+      data: {
+        email: `notif-akun-adminbiasa-${unik}@example.test`,
+        passwordHash: 'x',
+        name: 'Admin Biasa Uji',
+        role: 'ADMIN_BIASA',
+      },
+    })
+    const pelanggan = await db.user.create({
+      data: {
+        email: `notif-akun-pelanggan-${unik}@example.test`,
+        passwordHash: 'x',
+        name: 'Pelanggan Uji',
+        role: 'CUSTOMER',
+      },
+    })
+
+    try {
+      await simpanNotifikasiBaku({
+        userId: adminBiasa.id,
+        groupKey: `pesanan:bbbbbbbb-1111-2222-3333-444444444444:uji`,
+        message: 'Pesanan baru menunggu verifikasi pembayaran.',
+        kategori: 'PESANAN',
+        client: db,
+      })
+      await simpanNotifikasiBaku({
+        userId: pelanggan.id,
+        groupKey: `pesanan:aaaaaaaa-1111-2222-3333-444444444444:uji`,
+        message: 'Pesanan Anda berhasil dibuat.',
+        kategori: 'PESANAN',
+        client: db,
+      })
+
+      // Admin Utama: akun Admin Biasa tidak muncul sebagai kartu, pelanggan muncul.
+      const utama = await daftarAkunNotifikasi({ peran: 'ADMIN_UTAMA', client: db })
+      expect(utama.akun.some((akun) => akun.id === adminBiasa.id)).toBe(false)
+      expect(utama.akun.some((akun) => akun.id === pelanggan.id)).toBe(true)
+      expect(
+        utama.akun.every((akun) => akun.sistem || akun.peran === 'CUSTOMER')
+      ).toBe(true)
+
+      // Admin Biasa tetap melihat akun Admin Biasa lain sesuai kebutuhan operasional.
+      const biasa = await daftarAkunNotifikasi({ peran: 'ADMIN_BIASA', client: db })
+      expect(biasa.akun.some((akun) => akun.id === adminBiasa.id)).toBe(true)
+    } finally {
+      await db.notification.deleteMany({
+        where: { userId: { in: [adminBiasa.id, pelanggan.id] } },
+      })
+      await db.user.deleteMany({ where: { id: { in: [adminBiasa.id, pelanggan.id] } } })
+    }
+  }, 60000)
 })

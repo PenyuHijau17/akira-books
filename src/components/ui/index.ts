@@ -11,3 +11,10 @@ export type { NoticeBoxProps, NoticeBoxVariant } from "./NoticeBox"
 export type { PageHeaderProps } from "./PageHeader"
 export { Modal } from "./Modal"
 export { Page, PageHeader, Section, BookGrid, KELAS_KONTAINER } from "./base"
+export {
+  TabelGulir,
+  Tabel,
+  KepalaTabel,
+  SelKepala,
+  SelTabel,
+} from "./base"

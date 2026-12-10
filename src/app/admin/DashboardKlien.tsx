@@ -141,7 +141,7 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
                 Stok menipis (≤ {AMBANG_STOK_MENIPIS}):{' '}
                 <strong>{sedangMemuat ? '…' : ringkasan?.stokMenipis ?? 0}</strong> judul
               </p>
-              <a href="/admin/buku" className={`mt-3 ${kelasTautan}`}>
+              <a href="/katalog" className={`mt-3 ${kelasTautan}`}>
                 Kelola buku &amp; stok
               </a>
             </CardContent>

@@ -1,14 +1,32 @@
 "use client"
 
 import { useState, useEffect } from 'react'
+import dynamic from 'next/dynamic'
 import BannerCarousel from '@/components/BannerCarousel'
 import { BookCard } from '@/components/BookCard'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
-import { Page, PageHeader, Section, NoticeBox, Card, CardContent, BookGrid } from '@/components/ui'
+import {
+  AlertBanner,
+  BookGrid,
+  Button,
+  Card,
+  CardContent,
+  NoticeBox,
+  Page,
+  PageHeader,
+  Section,
+} from '@/components/ui'
 import { slugBuku } from '@/lib/slugBuku'
 import { filterBukuTandaan } from '@/lib/tandaiBuku'
 import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja'
 import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
+
+// Formulir tambah buku dimuat saat dibutuhkan (hanya dipakai admin) agar
+// pengunjung/Customer tidak mengunduh bundel pengelolaan buku.
+const BookFormModal = dynamic(
+  () => import('@/components/admin/BookFormModal').then((mod) => mod.BookFormModal),
+  { ssr: false }
+)
 
 type Facets = {
   kategori: Array<{ value: string; label: string }>
@@ -77,6 +95,10 @@ function KatalogKonten() {
   const bolehAksiBelanja = bolehTampilAksiBelanja(pengguna?.role, sedangMuatSesi)
   const [menambahId, setMenambahId] = useState<string | null>(null)
   const [pesanKeranjang, setPesanKeranjang] = useState<Record<string, string>>({})
+  // Penanda muat ulang untuk perubahan buku oleh admin (tambah/ubah/hapus).
+  const [versiData, setVersiData] = useState(0)
+  const [modalTambah, setModalTambah] = useState(false)
+  const [pesanAdmin, setPesanAdmin] = useState<{ teks: string; sukses: boolean } | null>(null)
 
   // Fetch hanya bergantung pada nilai primitif filter. Fungsi fetch dibuat
   // di dalam effect (bukan fungsi non-memoized di dependency), dan status
@@ -116,7 +138,24 @@ function KatalogKonten() {
     return () => {
       aktif = false
     }
-  }, [q, kategori, penulis, penerbit, status, sort, hanyaTandai])
+  }, [q, kategori, penulis, penerbit, status, sort, hanyaTandai, versiData])
+
+  // Tautan langsung /katalog?tambah=1 membuka formulir tambah buku untuk admin
+  // (pengganti /admin/buku). Parameter dibersihkan agar tidak membuka ulang
+  // formulir saat halaman dimuat ulang atau tombol kembali ditekan.
+  useEffect(() => {
+    if (sedangMuatSesi || !admin) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('tambah') !== '1') return
+    setModalTambah(true)
+    params.delete('tambah')
+    const sisa = params.toString()
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${sisa ? `?${sisa}` : ''}`
+    )
+  }, [admin, sedangMuatSesi])
 
   async function tambahKeKeranjang(book: any) {
     if (!book?.id) return
@@ -158,7 +197,32 @@ function KatalogKonten() {
       <PageHeader
         title="Katalog Buku"
         subtitle="Cari, filter, dan pesan buku yang tersedia di Akira Books."
+        actions={
+          admin ? (
+            <Button
+              onClick={() => {
+                setPesanAdmin(null)
+                setModalTambah(true)
+              }}
+              disabled={sedangMuatSesi}
+            >
+              + Tambah Buku Baru
+            </Button>
+          ) : undefined
+        }
       />
+
+      {pesanAdmin && (
+        <Section>
+          <AlertBanner
+            type={pesanAdmin.sukses ? 'success' : 'error'}
+            autoDismissMs={pesanAdmin.sukses ? 4000 : undefined}
+            onClose={() => setPesanAdmin(null)}
+          >
+            {pesanAdmin.teks}
+          </AlertBanner>
+        </Section>
+      )}
 
       {/* Banner Promosi */}
       <Section>
@@ -240,7 +304,7 @@ function KatalogKonten() {
                   <option value="TERSEDIA">Tersedia</option>
                   <option value="SEDANG_DIPESAN">Sedang Dipesan</option>
                   <option value="TERJUAL">Terjual</option>
-                  <option value="NONAKTIF">Nonaktif</option>
+                  {admin && <option value="NONAKTIF">Nonaktif</option>}
                 </select>
 
                 <select
@@ -328,6 +392,7 @@ function KatalogKonten() {
                     sedangMenandai={sedangMenandaiId === book.id}
                     onTambahKeranjang={() => tambahKeKeranjang(book)}
                     pesan={pesanKeranjang[book.id]}
+                    onBukuBerubah={() => setVersiData((nilai) => nilai + 1)}
                   />
                 )
               })}
@@ -335,6 +400,20 @@ function KatalogKonten() {
           )}
         </div>
       </Section>
+
+      {admin && (
+        <BookFormModal
+          open={modalTambah}
+          mode="tambah"
+          peran={pengguna?.role ?? null}
+          onClose={() => setModalTambah(false)}
+          onSaved={async () => {
+            setModalTambah(false)
+            setPesanAdmin({ teks: 'Buku baru berhasil ditambahkan.', sukses: true })
+            setVersiData((nilai) => nilai + 1)
+          }}
+        />
+      )}
     </Page>
   )
 }

@@ -2,7 +2,9 @@
 
 // src/app/admin/pengguna/PanelPengguna.tsx
 // Panel Kelola Pengguna untuk Admin Utama. 100% Bahasa Indonesia,
-// memakai komponen @/components/ui. GR-03: tidak ada data modal/laba di sini.
+// memakai komponen @/components/ui (termasuk tabel terpusat dari base.tsx).
+// Pembuatan akun dilakukan lewat pendaftaran publik, bukan dari panel ini.
+// GR-03: tidak ada data modal/laba di sini.
 
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -13,21 +15,22 @@ import {
   CardContent,
   CardHeader,
   Input,
+  KepalaTabel,
   NoticeBox,
   Page,
   PageHeader,
   Section,
   Select,
+  SelKepala,
+  SelTabel,
+  Tabel,
+  TabelGulir,
 } from '@/components/ui'
 import {
   labelPeranKelola,
   type AkunPengguna,
   type RingkasanPeran,
 } from '@/lib/kelolaPengguna'
-import {
-  KELAS_KEPALA_TABEL_MENEMPEL,
-  KELAS_WADAH_TABEL_GULIR,
-} from '@/lib/tabelAdmin'
 
 type PeranTampilan = AkunPengguna['peran']
 
@@ -35,15 +38,6 @@ const ringkasanKosong: RingkasanPeran = {
   CUSTOMER: 0,
   ADMIN_BIASA: 0,
   total: 0,
-}
-
-const formAwal = {
-  nama: '',
-  email: '',
-  whatsapp: '',
-  password: '',
-  peran: 'ADMIN_BIASA',
-  adminPassword: '',
 }
 
 const pesanDari = (error: unknown, fallback: string) =>
@@ -84,8 +78,7 @@ export default function PanelPengguna() {
   const [peran, setPeran] = useState('SEMUA')
   const [memuat, setMemuat] = useState(true)
   const [memproses, setMemproses] = useState<string | null>(null)
-  const [bukaFormTambah, setBukaFormTambah] = useState(false)
-  const [form, setForm] = useState(formAwal)
+  const [kataSandi, setKataSandi] = useState('')
   const [pesan, setPesan] = useState<{ teks: string; sukses: boolean } | null>(null)
 
   const muat = useCallback(async () => {
@@ -113,47 +106,10 @@ export default function PanelPengguna() {
     muat()
   }, [muat])
 
-  async function tambahAkun() {
-    if (!form.nama.trim() || !form.email.trim()) {
-      setPesan({ teks: 'Nama dan email wajib diisi.', sukses: false })
-      return
-    }
-    if (form.password.length < 8) {
-      setPesan({ teks: 'Kata sandi minimal 8 karakter.', sukses: false })
-      return
-    }
-    if (!form.adminPassword) {
-      setPesan({
-        teks: 'Kata Sandi Admin Utama wajib diisi untuk membuat akun.',
-        sukses: false,
-      })
-      return
-    }
-
-    setMemproses('tambah')
-    try {
-      const res = await fetch('/api/admin/pengguna', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      })
-      const hasil = await res.json()
-      if (!res.ok) throw new Error(hasil?.error || 'Gagal membuat akun')
-      setForm(formAwal)
-      setBukaFormTambah(false)
-      await muat()
-      setPesan({ teks: hasil.pesan || 'Akun berhasil dibuat.', sukses: true })
-    } catch (error: unknown) {
-      setPesan({ teks: pesanDari(error, 'Gagal membuat akun'), sukses: false })
-    } finally {
-      setMemproses(null)
-    }
-  }
-
   async function ubahPeran(akun: AkunPengguna) {
     const peranBaru = akun.peran === 'CUSTOMER' ? 'ADMIN_BIASA' : 'CUSTOMER'
     const kunci = `peran:${akun.id}`
-    if (!form.adminPassword) {
+    if (!kataSandi) {
       setPesan({
         teks: 'Kata Sandi Admin Utama wajib diisi untuk mengubah peran.',
         sukses: false,
@@ -173,7 +129,7 @@ export default function PanelPengguna() {
       const res = await fetch(`/api/admin/pengguna/${akun.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: peranBaru, adminPassword: form.adminPassword }),
+        body: JSON.stringify({ role: peranBaru, adminPassword: kataSandi }),
       })
       const hasil = await res.json()
       if (!res.ok) throw new Error(hasil?.error || 'Gagal mengubah peran')
@@ -198,7 +154,7 @@ export default function PanelPengguna() {
         return
       }
     }
-    if (!form.adminPassword) {
+    if (!kataSandi) {
       setPesan({
         teks: 'Kata Sandi Admin Utama wajib diisi untuk mengubah status akun.',
         sukses: false,
@@ -223,7 +179,7 @@ export default function PanelPengguna() {
         body: JSON.stringify({
           isActive: aktifBaru,
           alasan,
-          adminPassword: form.adminPassword,
+          adminPassword: kataSandi,
         }),
       })
       const hasil = await res.json()
@@ -245,7 +201,7 @@ export default function PanelPengguna() {
   function barisAkun(akun: AkunPengguna, tampilkanPesanan: boolean) {
     return (
       <tr key={akun.id} className="border-b border-[var(--border-subtle)] last:border-0">
-        <td className="py-3 pr-3">
+        <SelTabel className="min-w-[16rem]">
           <div className="flex items-center gap-3">
             {akun.avatarUrl ? (
               <img
@@ -258,24 +214,26 @@ export default function PanelPengguna() {
                 {inisialNama(akun.nama)}
               </span>
             )}
-            <div>
-              <p className="font-semibold">{akun.nama}</p>
-              <p className="text-xs text-[var(--text-secondary)]">{akun.email}</p>
+            <div className="min-w-0">
+              <p className="break-words font-semibold">{akun.nama}</p>
+              <p className="break-words text-xs text-[var(--text-secondary)]">{akun.email}</p>
             </div>
           </div>
-        </td>
-        <td className="py-3 pr-3">{akun.whatsapp || '—'}</td>
-        <td className="py-3 pr-3">
+        </SelTabel>
+        <SelTabel className="whitespace-nowrap">{akun.whatsapp || '—'}</SelTabel>
+        <SelTabel className="whitespace-nowrap">
           <Badge variant={varianPeran[akun.peran]}>{labelPeranKelola(akun.peran)}</Badge>
-        </td>
-        <td className="py-3 pr-3">
+        </SelTabel>
+        <SelTabel className="whitespace-nowrap">
           <Badge variant={akun.isActive ? 'success' : 'danger'}>
             {akun.isActive ? 'Aktif' : 'Nonaktif'}
           </Badge>
-        </td>
-        {tampilkanPesanan && <td className="py-3 pr-3">{akun.jumlahPesanan}</td>}
-        <td className="py-3 pr-3">{formatTanggal(akun.tanggalDaftar)}</td>
-        <td className="py-3">
+        </SelTabel>
+        {tampilkanPesanan && (
+          <SelTabel className="whitespace-nowrap">{akun.jumlahPesanan}</SelTabel>
+        )}
+        <SelTabel className="whitespace-nowrap">{formatTanggal(akun.tanggalDaftar)}</SelTabel>
+        <SelTabel className="whitespace-nowrap">
           <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
@@ -298,7 +256,7 @@ export default function PanelPengguna() {
               {akun.isActive ? 'Nonaktifkan' : 'Aktifkan'}
             </Button>
           </div>
-        </td>
+        </SelTabel>
       </tr>
     )
   }
@@ -323,228 +281,149 @@ export default function PanelPengguna() {
 
       <Section>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Card>
-          <CardContent>
-            <p className="text-2xl font-bold">{ringkasan.total}</p>
-            <p className="text-xs text-[var(--text-secondary)]">Total Akun Terkelola</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <p className="text-2xl font-bold">{ringkasan.ADMIN_BIASA}</p>
-            <p className="text-xs text-[var(--text-secondary)]">Admin</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <p className="text-2xl font-bold">{ringkasan.CUSTOMER}</p>
-            <p className="text-xs text-[var(--text-secondary)]">Pelanggan</p>
-          </CardContent>
-        </Card>
-      </div>
+          <Card>
+            <CardContent>
+              <p className="text-2xl font-bold">{ringkasan.total}</p>
+              <p className="text-xs text-[var(--text-secondary)]">Total Akun Terkelola</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent>
+              <p className="text-2xl font-bold">{ringkasan.ADMIN_BIASA}</p>
+              <p className="text-xs text-[var(--text-secondary)]">Admin</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent>
+              <p className="text-2xl font-bold">{ringkasan.CUSTOMER}</p>
+              <p className="text-xs text-[var(--text-secondary)]">Pelanggan</p>
+            </CardContent>
+          </Card>
+        </div>
       </Section>
 
       <Section>
-      <Card>
-        <CardHeader>
-          <h2 className="font-serif text-lg font-semibold">Verifikasi Tindakan Sensitif</h2>
-        </CardHeader>
-        <CardContent>
-          <div className="max-w-md">
-            <Input
-              label="Kata Sandi Admin Utama"
-              type="password"
-              value={form.adminPassword}
-              onChange={(event) =>
-                setForm((nilai) => ({ ...nilai, adminPassword: event.target.value }))
-              }
-              helperText="Wajib untuk membuat akun, mengubah peran, dan mengubah status akun."
-              placeholder="Masukkan kata sandi Admin Utama"
-              autoComplete="current-password"
-            />
-          </div>
-        </CardContent>
-      </Card>
-      </Section>
-
-      <Section>
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-serif text-lg font-semibold">Pencarian dan Filter</h2>
-            <Button
-              variant={bukaFormTambah ? 'secondary' : 'primary'}
-              onClick={() => setBukaFormTambah((nilai) => !nilai)}
-              disabled={memproses !== null}
-            >
-              {bukaFormTambah ? 'Tutup Formulir' : '+ Tambah Akun Baru'}
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 md:grid-cols-[1fr_14rem]">
-            <Input
-              label="Cari nama atau email"
-              value={cari}
-              onChange={(event) => setCari(event.target.value)}
-              placeholder="Misalnya: Ana atau @email.com"
-            />
-            <Select
-              label="Filter peran"
-              value={peran}
-              onChange={(event) => setPeran(event.target.value)}
-              options={[
-                { value: 'SEMUA', label: 'Semua' },
-                { value: 'ADMIN_BIASA', label: 'Admin' },
-                { value: 'CUSTOMER', label: 'Pelanggan' },
-              ]}
-            />
-          </div>
-        </CardContent>
-      </Card>
-      </Section>
-
-      {bukaFormTambah && (
-        <Section>
         <Card>
           <CardHeader>
-            <h2 className="font-serif text-lg font-semibold">Tambah Akun Baru</h2>
+            <h2 className="font-serif text-lg font-semibold">Verifikasi Tindakan Sensitif</h2>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="max-w-md">
               <Input
-                label="Nama"
-                value={form.nama}
-                onChange={(event) => setForm((nilai) => ({ ...nilai, nama: event.target.value }))}
-                placeholder="Nama lengkap"
+                label="Kata Sandi Admin Utama"
+                type="password"
+                value={kataSandi}
+                onChange={(event) => setKataSandi(event.target.value)}
+                helperText="Wajib untuk mengubah peran dan status akun."
+                placeholder="Masukkan kata sandi Admin Utama"
+                autoComplete="current-password"
               />
+            </div>
+          </CardContent>
+        </Card>
+      </Section>
+
+      <Section>
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-serif text-lg font-semibold">Pencarian dan Filter</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Akun baru dibuat melalui halaman pendaftaran publik.
+              </p>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3 md:grid-cols-[1fr_14rem]">
               <Input
-                label="Email"
-                type="email"
-                value={form.email}
-                onChange={(event) => setForm((nilai) => ({ ...nilai, email: event.target.value }))}
-                placeholder="nama@kontoh.com"
-              />
-              <Input
-                label="No. HP (opsional)"
-                value={form.whatsapp}
-                onChange={(event) =>
-                  setForm((nilai) => ({ ...nilai, whatsapp: event.target.value }))
-                }
-                placeholder="08123456789"
+                label="Cari nama atau email"
+                value={cari}
+                onChange={(event) => setCari(event.target.value)}
+                placeholder="Misalnya: Ana atau @email.com"
               />
               <Select
-                label="Peran"
-                value={form.peran}
-                onChange={(event) => setForm((nilai) => ({ ...nilai, peran: event.target.value }))}
+                label="Filter peran"
+                value={peran}
+                onChange={(event) => setPeran(event.target.value)}
                 options={[
+                  { value: 'SEMUA', label: 'Semua' },
                   { value: 'ADMIN_BIASA', label: 'Admin' },
                   { value: 'CUSTOMER', label: 'Pelanggan' },
                 ]}
               />
-              <Input
-                label="Kata sandi"
-                type="password"
-                value={form.password}
-                onChange={(event) =>
-                  setForm((nilai) => ({ ...nilai, password: event.target.value }))
-                }
-                helperText="Minimal 8 karakter."
-                placeholder="••••••••"
-              />
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button onClick={tambahAkun} isLoading={memproses === 'tambah'} disabled={memproses !== null}>
-                Simpan Akun
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setBukaFormTambah(false)
-                  setForm(formAwal)
-                }}
-                disabled={memproses !== null}
-              >
-                Batal
-              </Button>
             </div>
           </CardContent>
         </Card>
-        </Section>
-      )}
+      </Section>
 
       {peran !== 'CUSTOMER' && (
         <Section>
-        <Card>
-          <CardHeader>
-            <h2 className="font-serif text-lg font-semibold">
-              Daftar Admin ({daftarAdmin.length})
-            </h2>
-          </CardHeader>
-          <CardContent>
-            {memuat ? (
-              <p className="text-sm text-[var(--text-secondary)]">Memuat daftar admin…</p>
-            ) : daftarAdmin.length === 0 ? (
-              <NoticeBox variant="muted">
-                Tidak ada akun Admin yang cocok dengan pencarian atau filter ini.
-              </NoticeBox>
-            ) : (
-              <div className={KELAS_WADAH_TABEL_GULIR}>
-                <table className="w-full min-w-[46rem] border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Pengguna</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>No. HP</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Peran</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Status</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Tanggal Daftar</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 text-left`}>Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody>{daftarAdmin.map((akun) => barisAkun(akun, false))}</tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          <Card>
+            <CardHeader>
+              <h2 className="font-serif text-lg font-semibold">
+                Daftar Admin ({daftarAdmin.length})
+              </h2>
+            </CardHeader>
+            <CardContent>
+              {memuat ? (
+                <p className="text-sm text-[var(--text-secondary)]">Memuat daftar admin…</p>
+              ) : daftarAdmin.length === 0 ? (
+                <NoticeBox variant="muted">
+                  Tidak ada akun Admin yang cocok dengan pencarian atau filter ini.
+                </NoticeBox>
+              ) : (
+                <TabelGulir>
+                  <Tabel className="min-w-[46rem]">
+                    <KepalaTabel>
+                      <SelKepala>Pengguna</SelKepala>
+                      <SelKepala>No. HP</SelKepala>
+                      <SelKepala>Peran</SelKepala>
+                      <SelKepala>Status</SelKepala>
+                      <SelKepala>Tanggal Daftar</SelKepala>
+                      <SelKepala className="whitespace-nowrap">Aksi</SelKepala>
+                    </KepalaTabel>
+                    <tbody>{daftarAdmin.map((akun) => barisAkun(akun, false))}</tbody>
+                  </Tabel>
+                </TabelGulir>
+              )}
+            </CardContent>
+          </Card>
         </Section>
       )}
 
       {peran !== 'ADMIN_BIASA' && (
         <Section>
-        <Card>
-          <CardHeader>
-            <h2 className="font-serif text-lg font-semibold">
-              Daftar Pelanggan ({daftarPelanggan.length})
-            </h2>
-          </CardHeader>
-          <CardContent>
-            {memuat ? (
-              <p className="text-sm text-[var(--text-secondary)]">Memuat daftar pelanggan…</p>
-            ) : daftarPelanggan.length === 0 ? (
-              <NoticeBox variant="muted">
-                Tidak ada akun Pelanggan yang cocok dengan pencarian atau filter ini.
-              </NoticeBox>
-            ) : (
-              <div className={KELAS_WADAH_TABEL_GULIR}>
-                <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Pengguna</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>No. HP</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Peran</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Status</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Pesanan</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 pr-3 text-left`}>Tanggal Daftar</th>
-                      <th className={`${KELAS_KEPALA_TABEL_MENEMPEL} py-2 text-left`}>Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody>{daftarPelanggan.map((akun) => barisAkun(akun, true))}</tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          <Card>
+            <CardHeader>
+              <h2 className="font-serif text-lg font-semibold">
+                Daftar Pelanggan ({daftarPelanggan.length})
+              </h2>
+            </CardHeader>
+            <CardContent>
+              {memuat ? (
+                <p className="text-sm text-[var(--text-secondary)]">Memuat daftar pelanggan…</p>
+              ) : daftarPelanggan.length === 0 ? (
+                <NoticeBox variant="muted">
+                  Tidak ada akun Pelanggan yang cocok dengan pencarian atau filter ini.
+                </NoticeBox>
+              ) : (
+                <TabelGulir>
+                  <Tabel className="min-w-[52rem]">
+                    <KepalaTabel>
+                      <SelKepala>Pengguna</SelKepala>
+                      <SelKepala>No. HP</SelKepala>
+                      <SelKepala>Peran</SelKepala>
+                      <SelKepala>Status</SelKepala>
+                      <SelKepala>Pesanan</SelKepala>
+                      <SelKepala>Tanggal Daftar</SelKepala>
+                      <SelKepala className="whitespace-nowrap">Aksi</SelKepala>
+                    </KepalaTabel>
+                    <tbody>{daftarPelanggan.map((akun) => barisAkun(akun, true))}</tbody>
+                  </Tabel>
+                </TabelGulir>
+              )}
+            </CardContent>
+          </Card>
         </Section>
       )}
     </Page>

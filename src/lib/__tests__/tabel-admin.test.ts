@@ -3,6 +3,13 @@ import {
   KELAS_KEPALA_TABEL_MENEMPEL,
   KELAS_WADAH_TABEL_GULIR,
 } from '@/lib/tabelAdmin'
+import {
+  KepalaTabel,
+  SelKepala,
+  SelTabel,
+  Tabel,
+  TabelGulir,
+} from '@/components/ui/base'
 
 /**
  * Kelas tabel admin dipakai bersama di beberapa halaman. Uji ini menjaga agar
@@ -20,5 +27,11 @@ describe('Kelas tabel admin', () => {
     expect(KELAS_KEPALA_TABEL_MENEMPEL).toContain('z-20')
     expect(KELAS_KEPALA_TABEL_MENEMPEL).toContain('bg-[var(--bg-surface-muted)]')
     expect(KELAS_KEPALA_TABEL_MENEMPEL).not.toMatch(/bg-(white|black|gray-)/)
+  })
+
+  it('mengekspor komponen tabel terpusat dari base.tsx', () => {
+    for (const komponen of [TabelGulir, Tabel, KepalaTabel, SelKepala, SelTabel]) {
+      expect(komponen).toBeTruthy()
+    }
   })
 })

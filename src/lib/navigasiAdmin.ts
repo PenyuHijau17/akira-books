@@ -37,17 +37,12 @@ export const MODUL_PENJUALAN: TautanAdmin[] = [
   },
 ]
 
-/** Delapan menu utama yang tampil di panel FAB Menu Admin. */
+/** Menu utama yang tampil di panel FAB Menu Admin. */
 export const MENU_ADMIN: TautanAdmin[] = [
   {
     href: '/admin',
     label: 'Dashboard Admin',
     deskripsi: 'Ringkasan operasional toko dalam satu halaman.',
-  },
-  {
-    href: '/admin/buku',
-    label: 'Kelola Buku',
-    deskripsi: 'Judul, stok, dan katalog toko.',
   },
   {
     href: '/admin/penjualan',

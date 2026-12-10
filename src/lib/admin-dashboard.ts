@@ -88,7 +88,7 @@ export type PintasanAdmin = {
 }
 
 const PINTASAN_BERSAMA: PintasanAdmin[] = [
-  { href: '/admin/buku', label: 'Kelola Buku', deskripsi: 'Judul, stok, dan katalog toko' },
+  { href: '/katalog', label: 'Kelola Buku', deskripsi: 'Judul, stok, dan katalog toko' },
   { href: '/admin/pesanan', label: 'Proses Pesanan', deskripsi: 'Bayar, jadwal, batal, dan refund' },
   { href: '/admin/penjualan-offline', label: 'Penjualan Offline', deskripsi: 'Penjualan langsung di booth CFD' },
   { href: '/admin/banner', label: 'Banner Promo', deskripsi: 'Pengajuan dan pengelolaan banner' },

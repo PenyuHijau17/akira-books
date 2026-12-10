@@ -51,6 +51,8 @@ type Props = {
   admin?: boolean
   /** Peran pengguna; dipakai modal untuk menampilkan harga modal (GR-03). */
   peran?: string | null
+  /** Dipanggil setelah status/hapus buku berubah agar halaman induk memuat ulang. */
+  onBukuBerubah?: () => void
   sedangMenambah?: boolean
   onTambahKeranjang?: () => void
   /** Handler toggle tandaan (wishlist). Wajib agar tombol ikon aktif. */
@@ -96,6 +98,7 @@ export function BookCard({
   terditandai = false,
   admin = false,
   peran = null,
+  onBukuBerubah,
   sedangMenambah = false,
   onTambahKeranjang,
   onTandai,
@@ -108,6 +111,7 @@ export function BookCard({
   const [dataBuku, setDataBuku] = useState<BukuKartu>(buku)
   const [modalTerbuka, setModalTerbuka] = useState(false)
   const [pesanSunting, setPesanSunting] = useState<string | null>(null)
+  const [sedangAksi, setSedangAksi] = useState(false)
 
   useEffect(() => {
     setDataBuku(buku)
@@ -121,6 +125,72 @@ export function BookCard({
     typeof dataBuku.imageUrl === 'string' ? dataBuku.imageUrl.trim() : ''
   const hasImage = imageUrl.length > 0
   const pesanTampil = pesanSunting ?? pesan
+  // Penghapusan permanen hanya tersedia untuk Admin Utama (sama dengan API).
+  const bolehHapus = admin && peran === 'ADMIN_UTAMA'
+
+  const pesanGalat = (error: unknown, cadangan: string) =>
+    error instanceof Error && error.message ? error.message : cadangan
+
+  /** Nonaktifkan buku (tetap tersimpan) atau aktifkan kembali jika sedang nonaktif. */
+  async function ubahStatusBuku() {
+    const aktifkan = status === 'NONAKTIF'
+    const konfirmasi = aktifkan
+      ? `Aktifkan kembali buku "${dataBuku.title}" agar tampil di katalog?`
+      : `Nonaktifkan buku "${dataBuku.title}"? Buku tetap tersimpan dan dapat diaktifkan kembali.`
+    if (!window.confirm(konfirmasi)) return
+
+    setSedangAksi(true)
+    setPesanSunting(null)
+    try {
+      const res = await fetch(`/api/admin/buku/${dataBuku.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          aktifkan
+            ? { status: 'TERSEDIA' }
+            : { hanyaNonaktifkan: true, alasan: 'Dinonaktifkan dari katalog oleh admin' }
+        ),
+      })
+      const hasil = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(hasil?.error || 'Gagal mengubah status buku')
+      const statusBaru = String(hasil?.book?.status || (aktifkan ? 'TERSEDIA' : 'NONAKTIF'))
+      setDataBuku((sebelum) => ({ ...sebelum, status: statusBaru }))
+      setPesanSunting(
+        aktifkan ? 'Berhasil mengaktifkan kembali buku.' : 'Berhasil menonaktifkan buku.'
+      )
+      onBukuBerubah?.()
+    } catch (error) {
+      setPesanSunting(pesanGalat(error, 'Gagal mengubah status buku'))
+    } finally {
+      setSedangAksi(false)
+    }
+  }
+
+  /** Hapus permanen (Admin Utama). Server menolak bila buku punya riwayat transaksi. */
+  async function hapusBuku() {
+    if (
+      !window.confirm(
+        `Hapus permanen buku "${dataBuku.title}"? Tindakan ini tidak dapat dibatalkan. ` +
+          'Buku yang memiliki riwayat transaksi tidak dapat dihapus; nonaktifkan saja.'
+      )
+    ) {
+      return
+    }
+
+    setSedangAksi(true)
+    setPesanSunting(null)
+    try {
+      const res = await fetch(`/api/admin/buku/${dataBuku.id}`, { method: 'DELETE' })
+      const hasil = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(hasil?.error || 'Gagal menghapus buku')
+      setPesanSunting('Berhasil menghapus buku permanen.')
+      onBukuBerubah?.()
+    } catch (error) {
+      setPesanSunting(pesanGalat(error, 'Gagal menghapus buku'))
+    } finally {
+      setSedangAksi(false)
+    }
+  }
 
   async function setelahSimpan(hasil: unknown) {
     const tersimpan = (hasil ?? {}) as Partial<BukuModalData>
@@ -194,6 +264,14 @@ export function BookCard({
               <span className="text-[10px] font-semibold text-stone-300">
                 Stok {stok}
               </span>
+            )}
+            {admin && dataBuku.code && (
+              <Badge
+                variant="neutral"
+                className="rounded-full px-2 py-0.5 font-mono text-[10px] tracking-wide"
+              >
+                {dataBuku.code}
+              </Badge>
             )}
           </div>
 
@@ -281,16 +359,48 @@ export function BookCard({
           )}
 
           {admin && (
-            <button
-              type="button"
-              onClick={() => {
-                setPesanSunting(null)
-                setModalTerbuka(true)
-              }}
-              className="inline-flex cursor-pointer items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 transition hover:border-stone-400 hover:bg-stone-700 hover:text-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400"
-            >
-              Edit
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setPesanSunting(null)
+                  setModalTerbuka(true)
+                }}
+                disabled={sedangAksi}
+                className="inline-flex cursor-pointer items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 transition hover:border-stone-400 hover:bg-stone-700 hover:text-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void ubahStatusBuku()
+                }}
+                disabled={sedangAksi}
+                className={[
+                  'inline-flex cursor-pointer items-center rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition',
+                  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400',
+                  'disabled:cursor-not-allowed disabled:opacity-60',
+                  status === 'NONAKTIF'
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                    : 'border-amber-500/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20',
+                ].join(' ')}
+              >
+                {sedangAksi ? '…' : status === 'NONAKTIF' ? 'Aktifkan' : 'Nonaktifkan'}
+              </button>
+              {bolehHapus && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void hapusBuku()
+                  }}
+                  disabled={sedangAksi}
+                  className="inline-flex cursor-pointer items-center rounded-md border border-red-500/50 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-red-200 transition hover:bg-red-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Hapus
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

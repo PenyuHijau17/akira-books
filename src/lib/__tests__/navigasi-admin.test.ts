@@ -12,12 +12,11 @@ import {
 } from '@/lib/navigasiAdmin'
 
 describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
-  it('menyediakan delapan menu utama dan tiga modul penjualan', () => {
-    expect(MENU_ADMIN).toHaveLength(8)
+  it('menyediakan tujuh menu utama dan tiga modul penjualan', () => {
+    expect(MENU_ADMIN).toHaveLength(7)
     expect(MODUL_PENJUALAN).toHaveLength(3)
     expect(MENU_ADMIN.map((m) => m.label)).toEqual([
       'Dashboard Admin',
-      'Kelola Buku',
       'Penjualan / Pesanan',
       'Banner Promo',
       'Laporan Keuangan',
@@ -25,17 +24,19 @@ describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
       'Backup & Pemulihan',
       'Kelola Pengguna',
     ])
+    // Pengelolaan buku dipindahkan ke /katalog; tautan lama tidak lagi di menu.
+    expect(MENU_ADMIN.map((m) => m.href)).not.toContain('/admin/buku')
   })
 
   it('menyembunyikan menu khusus Admin Utama dari Admin Biasa', () => {
     const biasa = daftarMenuAdmin('ADMIN_BIASA').map((m) => m.href)
     const utama = daftarMenuAdmin('ADMIN_UTAMA').map((m) => m.href)
 
-    expect(biasa).toHaveLength(5)
+    expect(biasa).toHaveLength(4)
     expect(biasa).not.toContain('/admin/laporan')
     expect(biasa).not.toContain('/admin/backup')
     expect(biasa).not.toContain('/admin/pengguna')
-    expect(utama).toHaveLength(8)
+    expect(utama).toHaveLength(7)
     expect(utama).toContain('/admin/laporan')
     expect(utama).toContain('/admin/backup')
     expect(utama).toContain('/admin/pengguna')
