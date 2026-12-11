@@ -102,6 +102,45 @@ export function daftarMingguBerikutnya(
   return hasil
 }
 
+/** Checkout hanya menawarkan 3 hari Minggu terdekat. */
+export const JUMLAH_MINGGU_CHECKOUT = 3
+
+export const TEKS_MAKS_MINGGU_CHECKOUT = `Pilihan tanggal dibatasi ${JUMLAH_MINGGU_CHECKOUT} hari Minggu terdekat.`
+
+/** Daftar tepat 3 hari Minggu berikutnya untuk dropdown checkout. */
+export function daftarMingguCheckout(sekarang: Date = new Date()): string[] {
+  return daftarMingguBerikutnya(JUMLAH_MINGGU_CHECKOUT, sekarang)
+}
+
+/**
+ * Validasi tanggal pengambilan checkout: harus Minggu di masa depan DAN
+ * termasuk salah satu dari 3 Minggu terdekat. Batas ini khusus checkout;
+ * penjadwalan ulang pada detail pesanan tetap memakai `validasiTanggalMinggu`.
+ */
+export function validasiTanggalMingguCheckout(
+  tanggal: Date | string,
+  sekarang: Date = new Date()
+): HasilValidasiTanggal {
+  const dasar = validasiTanggalMinggu(tanggal, sekarang)
+  if (!dasar.valid) return dasar
+
+  const d = tanggal instanceof Date ? tanggal : new Date(tanggal)
+  const wib = new Date(d.getTime() + OFFSET_WIB_MS)
+  const iso = `${wib.getUTCFullYear()}-${String(wib.getUTCMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(wib.getUTCDate()).padStart(2, '0')}`
+
+  if (!daftarMingguCheckout(sekarang).includes(iso)) {
+    return {
+      valid: false,
+      alasan: `Tanggal pengambilan hanya dapat dipilih maksimal ${JUMLAH_MINGGU_CHECKOUT} hari Minggu ke depan`,
+    }
+  }
+
+  return { valid: true, alasan: null }
+}
+
 /** Ubah "YYYY-MM-DD" (tanggal WIB) menjadi Date pukul 09.00 WIB. */
 export function tanggalMingguKeDate(tanggal: string): Date {
   // 09.00 WIB = 02.00 UTC

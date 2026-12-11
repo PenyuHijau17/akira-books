@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
+import { bukaModalAuth } from '@/lib/authKlien'
 
 type PenggunaTandai = { id?: string; role?: string } | null
 
@@ -70,9 +71,9 @@ export function TandaiBukuProvider({ children }: { children: ReactNode }) {
     async (bookId: string, judul?: string) => {
       if (!bookId) return
 
-      // Pengunjung/admin tidak memiliki wishlist: arahkan ke halaman masuk.
+      // Pengunjung membuka modal auth; akun admin tidak memakai fitur tandai.
       if (pengguna?.role !== 'CUSTOMER') {
-        window.location.assign('/login')
+        if (!pengguna) bukaModalAuth('masuk')
         return
       }
 

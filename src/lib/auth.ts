@@ -119,6 +119,10 @@ export type SessionUser = {
   name: string | null
   whatsapp: string | null
   avatarUrl?: string | null
+  // Potongan 1:1 untuk foto dari link URL (null bila belum diatur).
+  avatarCropZoom?: number | null
+  avatarCropX?: number | null
+  avatarCropY?: number | null
   role: 'PENGUNGGUNG' | 'CUSTOMER' | 'ADMIN_BIASA' | 'ADMIN_UTAMA'
   isActive: boolean
 }
@@ -152,6 +156,9 @@ export async function getSessionUser(request: Request): Promise<SessionUser | nu
     name: user.name,
     whatsapp: user.whatsapp,
     avatarUrl: user.avatarUrl ?? null,
+    avatarCropZoom: user.avatarCropZoom ?? null,
+    avatarCropX: user.avatarCropX ?? null,
+    avatarCropY: user.avatarCropY ?? null,
     role: user.role as SessionUser['role'],
     isActive: user.isActive,
   }

@@ -20,7 +20,7 @@ import {
   saringFieldModal,
   tanggalMingguKeDate,
   validasiIdempotencyKey,
-  validasiTanggalMinggu,
+  validasiTanggalMingguCheckout,
 } from '@/lib/pesanan'
 
 type BarisBukuTerkunci = {
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     if (typeof pickupSundayDate !== 'string') {
       return responsGagal('Tanggal pengambilan wajib diisi', 400)
     }
-    const cekTanggal = validasiTanggalMinggu(pickupSundayDate)
+    const cekTanggal = validasiTanggalMingguCheckout(pickupSundayDate)
     if (!cekTanggal.valid) return responsGagal(cekTanggal.alasan || 'Tanggal tidak valid', 400)
 
     // Idempotensi: kiriman ulang tidak membuat pesanan baru

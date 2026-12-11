@@ -12,7 +12,6 @@ import {
   Card,
   CardContent,
   CardFooter,
-  CardHeader,
   Modal,
   NoticeBox,
   Page,
@@ -20,8 +19,11 @@ import {
   Section,
 } from '@/components/ui'
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
+import CheckoutKlien from '@/app/checkout/CheckoutKlien'
 import { hitungJumlahKeranjang } from '@/lib/keranjang'
 import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
+import { bukaModalAuth } from '@/lib/authKlien'
+import { KELAS_KONTAINER } from '@/lib/tataLetak'
 
 type BukuRingkas = {
   id: string
@@ -79,6 +81,7 @@ function IsiHalamanKeranjang() {
   const [pesanError, setPesanError] = useState<string | null>(null)
   const [perluLogin, setPerluLogin] = useState(false)
   const [bukaKonfirmasi, setBukaKonfirmasi] = useState(false)
+  const [bukaCheckout, setBukaCheckout] = useState(false)
 
   const ringkasanJumlah = hitungJumlahKeranjang(keranjang?.items)
   const ringkasanTeks = memuat
@@ -111,6 +114,30 @@ function IsiHalamanKeranjang() {
   useEffect(() => {
     muat()
   }, [muat])
+
+  // Rute /checkout dialihkan ke /keranjang?checkout=1; parameter ini membuka
+  // modal checkout langsung di atas keranjang.
+  useEffect(() => {
+    const parameter = new URLSearchParams(window.location.search)
+    if (parameter.get('checkout') === '1') setBukaCheckout(true)
+  }, [])
+
+  function sinkronkanUrlCheckout(aktif: boolean) {
+    const url = new URL(window.location.href)
+    if (aktif) url.searchParams.set('checkout', '1')
+    else url.searchParams.delete('checkout')
+    window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+  }
+
+  function bukaModalCheckout() {
+    setBukaCheckout(true)
+    sinkronkanUrlCheckout(true)
+  }
+
+  function tutupModalCheckout() {
+    setBukaCheckout(false)
+    sinkronkanUrlCheckout(false)
+  }
 
   async function kirim(method: string, url: string, body?: unknown) {
     setSedangProses(true)
@@ -157,7 +184,7 @@ function IsiHalamanKeranjang() {
             title="Silakan masuk terlebih dahulu"
             description="Keranjang belanja hanya tersedia bagi pelanggan yang sudah masuk."
           />
-          <Button onClick={() => router.push('/login')}>Masuk ke Akun</Button>
+          <Button onClick={() => bukaModalAuth('masuk')}>Masuk ke Akun</Button>
         </Section>
       </Page>
     )
@@ -358,51 +385,8 @@ function IsiHalamanKeranjang() {
                 </div>
               </Section>
 
-              <Section>
-                <Card style={{ marginTop: '1.5rem' }}>
-                  <CardHeader>
-                    <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
-                      Ringkasan Belanja
-                    </h2>
-                  </CardHeader>
-                  <CardContent>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Total sementara</span>
-                      <strong style={{ color: 'var(--text-primary)' }}>{rupiah(keranjang.total)}</strong>
-                    </div>
-                    <NoticeBox
-                      variant="muted"
-                      style={{ marginTop: '0.85rem', fontSize: '0.85rem' }}
-                    >
-                      Harga final mengikuti snapshot saat checkout. Perubahan katalog tidak
-                      memengaruhi pesanan yang sudah dibuat.
-                    </NoticeBox>
-                    <NoticeBox
-                      variant="info"
-                      aria-label="Informasi checkout semua buku"
-                      style={{ marginTop: '0.85rem' }}
-                    >
-                      <strong>Checkout semua buku sekaligus.</strong> Menekan tombol{' '}
-                      <strong>Lanjut ke Checkout</strong> akan memproses seluruh{' '}
-                      {ringkasanJumlah.jumlahItem} judul ({ringkasanJumlah.totalEksemplar}{' '}
-                      eksemplar) di keranjang ini menjadi satu pesanan.
-                    </NoticeBox>
-                  </CardContent>
-                  <CardFooter
-                    style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}
-                  >
-                    <Button variant="secondary" onClick={() => router.push('/katalog')}>
-                      Terus Belanja
-                    </Button>
-                    <Button
-                      disabled={keranjang.perluTinjauUlang || sedangProses}
-                      onClick={() => router.push('/checkout')}
-                    >
-                      Lanjut ke Checkout
-                    </Button>
-                  </CardFooter>
-                </Card>
-              </Section>
+              {/* Ruang aman agar bilah belanja mengambang tidak menutupi item terakhir. */}
+              <div aria-hidden="true" className="h-24" />
 
               <Modal
                 open={bukaKonfirmasi}
@@ -425,6 +409,46 @@ function IsiHalamanKeranjang() {
           )}
         </>
       )}
+
+      {/* Bilah belanja mengambang: total sementara + aksi checkout. */}
+      {!memuat && keranjang && keranjang.items.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 shadow-[var(--shadow-nav)] backdrop-blur">
+          <div
+            className={[
+              KELAS_KONTAINER,
+              'flex flex-wrap items-center justify-between gap-3 py-3',
+            ].join(' ')}
+          >
+            <div className="min-w-0">
+              <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                Total sementara · {ringkasanJumlah.jumlahItem} judul ({ringkasanJumlah.totalEksemplar}{' '}
+                eksemplar)
+              </div>
+              <strong className="text-lg text-[var(--text-primary)]">
+                {rupiah(keranjang.total)}
+              </strong>
+            </div>
+            <Button
+              onClick={bukaModalCheckout}
+              disabled={keranjang.perluTinjauUlang || sedangProses}
+            >
+              Lanjut ke Checkout
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Checkout sebagai modal di atas keranjang (footer aksi sticky di dalam modal). */}
+      <Modal
+        open={bukaCheckout}
+        onOpenChange={(buka) => {
+          if (!buka) tutupModalCheckout()
+        }}
+        title="Checkout Pesanan"
+        size="xl"
+      >
+        <CheckoutKlien onKembali={tutupModalCheckout} />
+      </Modal>
     </Page>
   )
 }

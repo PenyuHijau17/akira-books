@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BATAS_PANJANG_URL_AVATAR,
   BATAS_UKURAN_AVATAR,
   berkasAvatarDariUrl,
   deteksiEkstensiAvatar,
@@ -7,6 +8,7 @@ import {
   namaFileAvatar,
   urlAvatar,
   validasiAvatar,
+  validasiUrlGambarAvatar,
 } from '@/lib/avatar'
 
 const jpeg = [0xff, 0xd8, 0xff, 0xe0, 0, 16]
@@ -71,5 +73,28 @@ describe('Foto profil — nama berkas aman', () => {
     expect(berkasAvatarDariUrl('https://contoh.test/foto.png')).toBeNull()
     expect(berkasAvatarDariUrl('/uploads/avatars/../../.env')).toBeNull()
     expect(berkasAvatarDariUrl(null)).toBeNull()
+  })
+})
+
+describe('Foto profil — link URL gambar', () => {
+  it('menerima URL https yang valid', () => {
+    const hasil = validasiUrlGambarAvatar('https://cdn.contoh.test/foto.png')
+    expect(hasil.valid).toBe(true)
+    expect(hasil.url).toBe('https://cdn.contoh.test/foto.png')
+  })
+
+  it('menolak skema selain https dan kredensial tersemat', () => {
+    expect(validasiUrlGambarAvatar('http://contoh.test/foto.png').valid).toBe(false)
+    expect(validasiUrlGambarAvatar('javascript:alert(1)').valid).toBe(false)
+    expect(validasiUrlGambarAvatar('https://user:pass@contoh.test/foto.png').valid).toBe(false)
+  })
+
+  it('menolak link kosong, tidak valid, dan terlalu panjang', () => {
+    expect(validasiUrlGambarAvatar('').valid).toBe(false)
+    expect(validasiUrlGambarAvatar('bukan-url').valid).toBe(false)
+    expect(
+      validasiUrlGambarAvatar(`https://contoh.test/${'a'.repeat(BATAS_PANJANG_URL_AVATAR)}`)
+        .valid
+    ).toBe(false)
   })
 })

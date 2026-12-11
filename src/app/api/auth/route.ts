@@ -8,6 +8,7 @@ import {
   hashToken,
   parseSessionToken,
   getSessionUser,
+  kirimEmailKeTerminal,
 } from '@/lib/auth'
 import { tentukanTujuanSetelahLogin } from '@/lib/admin-dashboard'
 
@@ -49,6 +50,9 @@ export async function GET(request: Request) {
         name: user.name,
         whatsapp: user.whatsapp,
         avatarUrl: user.avatarUrl ?? null,
+        avatarCropZoom: user.avatarCropZoom ?? null,
+        avatarCropX: user.avatarCropX ?? null,
+        avatarCropY: user.avatarCropY ?? null,
         role: user.role,
       },
     })
@@ -182,6 +186,9 @@ export async function POST(request: Request) {
             email: user.email,
             name: user.name,
             avatarUrl: user.avatarUrl ?? null,
+            avatarCropZoom: user.avatarCropZoom ?? null,
+            avatarCropX: user.avatarCropX ?? null,
+            avatarCropY: user.avatarCropY ?? null,
             role: user.role,
           },
           redirectUrl,
@@ -240,8 +247,32 @@ export async function POST(request: Request) {
           name: updated.name,
           whatsapp: updated.whatsapp,
           avatarUrl: updated.avatarUrl ?? null,
+          avatarCropZoom: updated.avatarCropZoom ?? null,
+          avatarCropX: updated.avatarCropX ?? null,
+          avatarCropY: updated.avatarCropY ?? null,
           role: updated.role,
         },
+      })
+    }
+
+    // ===== Lupa kata sandi =====
+    // Abstraksi email ke terminal (OD-04): tidak ada layanan surel eksternal
+    // (GR-01). Jawaban selalu sukses agar keberadaan akun tidak bocor.
+    if (action === 'lupa-password') {
+      const email = String(body.email ?? '').trim().toLowerCase()
+      if (!email) {
+        return NextResponse.json({ error: 'Email wajib diisi' }, { status: 400 })
+      }
+
+      kirimEmailKeTerminal(
+        email,
+        'Pemulihan Kata Sandi Akira Books',
+        'Permintaan pemulihan kata sandi diterima. Hubungi Admin Utama untuk verifikasi identitas.'
+      )
+
+      return NextResponse.json({
+        success: true,
+        message: 'Jika email terdaftar, tautan pemulihan kata sandi akan dikirim.',
       })
     }
 

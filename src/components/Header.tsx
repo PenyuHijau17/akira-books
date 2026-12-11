@@ -7,8 +7,24 @@
 
 import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
-import { Menu, User, X } from "lucide-react"
+import { Menu, User, X, BookOpen, ShoppingCart, ClipboardList, Sun, Moon, Bell } from "lucide-react"
 import { EVENT_NOTIFIKASI_BERUBAH, formatBadgeBelumDibaca } from "@/lib/notifikasi"
+import { EVENT_PROFIL_BERUBAH } from "@/lib/avatar"
+import {
+  bolehTampilMenuNotifikasi,
+  lencanaNotifikasiUntukHref,
+} from "@/lib/navigasiNotifikasi"
+import { ModalProfilAkun } from "@/components/profil/ModalProfilAkun"
+import { AvatarPengguna } from "@/components/AvatarPengguna"
+import { cropAvatarPengguna } from "@/lib/cropAvatar"
+import { ModalAuth } from "@/components/auth/ModalAuth"
+import {
+  EVENT_AUTH_BUKA,
+  bukaModalAuth,
+  hapusParameterAuth,
+  modeAuthDariQuery,
+  type ModeAuth,
+} from "@/lib/authKlien"
 import { formatBadgeKeranjang } from "@/lib/keranjang"
 import { EVENT_KERANJANG_BERUBAH } from "@/lib/keranjangKlien"
 import { tautanNavigasiUntukPeran } from "@/lib/aksesBelanja"
@@ -34,7 +50,33 @@ type User = {
   email: string
   name: string | null
   avatarUrl: string | null
+  avatarCropZoom?: number | null
+  avatarCropX?: number | null
+  avatarCropY?: number | null
   role: "PENGUNGGUNG" | "CUSTOMER" | "ADMIN_BIASA" | "ADMIN_UTAMA"
+}
+
+// Gaya tombol ikon navbar (Katalog, Keranjang, Pesanan, Tema) agar kompak
+// dan konsisten. Badge mengambang di sudut kanan atas garis border tombol.
+const KELAS_TOMBOL_IKON =
+  "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition"
+const KELAS_TOMBOL_TEKS =
+  "inline-flex items-center gap-2 whitespace-nowrap px-3.5 py-2 rounded-md border transition"
+const KELAS_LENCANA_MENGAMBANG =
+  "absolute -top-1.5 -right-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[var(--bg-surface)] px-1 text-center text-[10px] font-bold leading-none shadow-sm"
+
+/** Ikon untuk tautan navbar yang diminta tampil sebagai tombol ikon. */
+function ikonUntukHref(href: string) {
+  switch (href) {
+    case "/katalog":
+      return <BookOpen className="h-[18px] w-[18px]" aria-hidden="true" />
+    case "/keranjang":
+      return <ShoppingCart className="h-[18px] w-[18px]" aria-hidden="true" />
+    case "/pesanan":
+      return <ClipboardList className="h-[18px] w-[18px]" aria-hidden="true" />
+    default:
+      return null
+  }
 }
 
 // --- Ikon dari lucide-react ---
@@ -45,17 +87,10 @@ export default function Header() {
   const [jumlahKeranjang, setJumlahKeranjang] = useState(0)
   const [memuat, setMemuat] = useState(true)
   const [panelAdminTerbuka, setPanelAdminTerbuka] = useState(false)
+  const [profilTerbuka, setProfilTerbuka] = useState(false)
+  const [authTerbuka, setAuthTerbuka] = useState(false)
+  const [modeAuth, setModeAuth] = useState<ModeAuth>("masuk")
   const [tema, setTema] = useState<TemaAplikasi>(TEMA_DEFAULT)
-
-  // Inisial nama untuk avatar tanpa foto
-  const inisialNama = user?.name
-    ? user.name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    : "?"
 
   // Cek ulang sesi setiap pathname berubah.
   useEffect(() => {
@@ -151,9 +186,68 @@ export default function Header() {
     }
   }, [pathname, user?.role])
 
+  // Segarkan identitas Header setelah profil/foto diubah lewat modal profil.
+  useEffect(() => {
+    let aktif = true
+
+    async function segarkanProfil() {
+      try {
+        const res = await fetch("/api/auth", { cache: "no-store" })
+        const data = await res.json()
+        if (aktif) setUser(data?.user ?? null)
+      } catch {
+        // Biarkan data lama; halaman berikutnya akan memuat ulang sesi.
+      }
+    }
+
+    window.addEventListener(EVENT_PROFIL_BERUBAH, segarkanProfil)
+    return () => {
+      aktif = false
+      window.removeEventListener(EVENT_PROFIL_BERUBAH, segarkanProfil)
+    }
+  }, [])
+
+  // Buka modal auth saat komponen lain meminta (mis. tombol Masuk di keranjang).
+  // Pengguna yang sudah login tidak boleh dipaksa membuka modal auth.
+  useEffect(() => {
+    function tanganiPermintaan(event: Event) {
+      if (user) return
+      const detail = (event as CustomEvent<{ mode?: ModeAuth }>).detail
+      const mode = detail?.mode
+      setModeAuth(mode === "daftar" || mode === "lupa" ? mode : "masuk")
+      setAuthTerbuka(true)
+    }
+
+    window.addEventListener(EVENT_AUTH_BUKA, tanganiPermintaan)
+    return () => window.removeEventListener(EVENT_AUTH_BUKA, tanganiPermintaan)
+  }, [user])
+
+  // Bila sesi baru terbentuk, tutup modal auth yang mungkin masih terbuka.
+  useEffect(() => {
+    if (user) setAuthTerbuka(false)
+  }, [user])
+
+  // Rute lama /login dan /register dialihkan ke /?auth=masuk|daftar.
+  // Parameter dibaca setelah sesi diketahui agar pengguna yang sudah login
+  // tidak melihat modal, lalu URL dibersihkan supaya tidak terbuka lagi.
+  useEffect(() => {
+    if (memuat) return
+    const mode = modeAuthDariQuery(window.location.search)
+    if (!mode) return
+
+    const bersih = hapusParameterAuth(window.location.pathname, window.location.search)
+    window.history.replaceState(null, "", bersih)
+
+    if (!user) {
+      setModeAuth(mode)
+      setAuthTerbuka(true)
+    }
+  }, [memuat, user, pathname])
+
   // Tutup panel FAB berpindah halaman atau menekan Escape.
   useEffect(() => {
     setPanelAdminTerbuka(false)
+    setProfilTerbuka(false)
   }, [pathname])
 
   useEffect(() => {
@@ -201,7 +295,8 @@ export default function Header() {
       })
     } finally {
       setUser(null)
-      window.location.href = "/login"
+      // Kembali ke beranda; jangan langsung membuka modal auth setelah keluar.
+      window.location.href = "/"
     }
   }
 
@@ -238,25 +333,20 @@ export default function Header() {
         <div className="flex w-full flex-nowrap items-center justify-between gap-4 overflow-visible py-3">
           {/* Sisi kiri: avatar/foto profil + nama toko */}
           <div className="flex shrink-0 items-center gap-2.5">
-            {/* Foto profil / avatar pengguna */}
+            {/* Foto profil / avatar pengguna — membuka modal profil dari halaman mana pun */}
             {!memuat && user ? (
-              <a
-                href="/account"
-                className="flex shrink-0 items-center justify-center h-8 w-8 rounded-full border border-[var(--border-strong)]/60 overflow-hidden transition hover:border-[var(--accent-soft)]"
+              <button
+                type="button"
+                onClick={() => setProfilTerbuka(true)}
+                className="shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
                 aria-label="Buka profil akun Anda"
+                aria-haspopup="dialog"
+                aria-expanded={profilTerbuka}
+                title="Profil Akun"
               >
-                {user.avatarUrl ? (
-                  <img
-                    src={user.avatarUrl}
-                    alt={`Foto profil ${user.name}`}
-                    className="h-8 w-8 object-cover"
-                  />
-                ) : (
-                  <span className="h-8 w-8 flex items-center justify-center bg-[var(--accent-primary)] text-[var(--accent-text)] font-serif text-sm font-bold">
-                    {inisialNama}
-                  </span>
-                )}
-              </a>
+                {/* AvatarPengguna sudah menangani cadangan inisial bila foto gagal dimuat. */}
+                <AvatarPengguna nama={user.name} avatarUrl={user.avatarUrl} crop={cropAvatarPengguna(user)} ukuran="kecil" />
+              </button>
             ) : (
               <div className="flex shrink-0 items-center justify-center h-8 w-8 rounded-full border border-[var(--border-strong)]/60 bg-[var(--bg-surface-muted)] text-[var(--text-muted)]">
                 <User />
@@ -278,59 +368,85 @@ export default function Header() {
               .map((tautan) => {
                 const tampilBadgeKeranjang =
                   tautan.href === "/keranjang" && badgeKeranjang.length > 0
+                const badgeNotifikasi = lencanaNotifikasiUntukHref(
+                  user?.role,
+                  tautan.href,
+                  belumDibaca
+                )
                 const aktif = pathname === tautan.href
+                const label = labelUntukHref(tautan.href)
+                const ikon = ikonUntukHref(tautan.href)
+                const keteranganAkses = tampilBadgeKeranjang
+                  ? `${label}, ${jumlahKeranjang} eksemplar`
+                  : badgeNotifikasi
+                    ? `${label}, ${belumDibaca} notifikasi belum dibaca`
+                    : label
                 return (
                   <a
                     key={tautan.href}
                     href={tautan.href}
+                    title={label}
                     aria-current={aktif ? "page" : undefined}
-                    aria-label={
-                      tampilBadgeKeranjang
-                        ? `${labelUntukHref(tautan.href)}, ${jumlahKeranjang} eksemplar`
-                        : labelUntukHref(tautan.href)
-                    }
-                    className={[`
-                      inline-flex items-center gap-2 whitespace-nowrap px-3.5 py-2 rounded-md border transition
-                    `,
+                    aria-label={keteranganAkses}
+                    className={[
+                      ikon ? KELAS_TOMBOL_IKON : KELAS_TOMBOL_TEKS,
                       aktif
                         ? "border-[var(--accent-soft)] bg-[var(--accent-primary)]/20 text-[var(--accent-soft)]"
                         : "border-[var(--border-strong)]/60 text-[var(--text-primary)]/90 hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)]",
                       "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]",
                     ].join(" ")}
                   >
-                    {labelUntukHref(tautan.href)}
+                    {ikon ?? label}
                     {tampilBadgeKeranjang && (
                       <span
                         aria-hidden="true"
-                        className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[var(--bg-surface)] bg-[var(--accent-primary)] px-1 text-center text-[10px] font-bold leading-none text-[var(--accent-text)] shadow-sm"
+                        className={[
+                          KELAS_LENCANA_MENGAMBANG,
+                          "bg-[var(--accent-primary)] text-[var(--accent-text)]",
+                        ].join(" ")}
                       >
                         {badgeKeranjang}
+                      </span>
+                    )}
+                    {badgeNotifikasi && (
+                      <span
+                        aria-hidden="true"
+                        className={[
+                          KELAS_LENCANA_MENGAMBANG,
+                          "bg-[var(--status-warning-text)] text-[var(--bg-surface)]",
+                        ].join(" ")}
+                      >
+                        {badgeNotifikasi}
                       </span>
                     )}
                   </a>
                 )
               })}
 
-            {/* Notifikasi lonceng */}
-            {!memuat && user && (
+            {/* Notifikasi — tombol ikon lonceng khusus Admin; Pelanggan memakai
+                lencana di tombol Pesanan. Badge mengambang di sudut border. */}
+            {!memuat && user && bolehTampilMenuNotifikasi(user.role) && (
               <a
                 href="/notifikasi"
-                title="Notifikasi"
+                title={badge ? `Notifikasi (${belumDibaca} belum dibaca)` : "Notifikasi"}
                 aria-label={`Notifikasi${badge ? `, ${belumDibaca} belum dibaca` : ""}`}
                 aria-current={pathname === "/notifikasi" ? "page" : undefined}
-                className={[`
-                  inline-flex items-center gap-2 whitespace-nowrap px-3.5 py-2 rounded-md border transition
-                `,
+                className={[
+                  KELAS_TOMBOL_IKON,
                   pathname === "/notifikasi"
                     ? "border-[var(--accent-soft)] bg-[var(--accent-primary)]/20 text-[var(--accent-soft)]"
                     : "border-[var(--border-strong)]/60 text-[var(--text-primary)]/90 hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)]",
                   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]",
                 ].join(" ")}
               >
-                Notifikasi
+                <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
                 {badge && (
                   <span
-                    className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[var(--bg-surface)] bg-[var(--accent-primary)] px-1 text-center text-[10px] font-bold leading-none text-[var(--accent-text)] shadow-sm"
+                    aria-hidden="true"
+                    className={[
+                      KELAS_LENCANA_MENGAMBANG,
+                      "bg-[var(--status-warning-text)] text-[var(--bg-surface)]",
+                    ].join(" ")}
                   >
                     {badge}
                   </span>
@@ -350,42 +466,44 @@ export default function Header() {
               </button>
             )}
 
-            {/* Tema */}
+            {/* Tema — tombol ikon matahari/bulan */}
             <button
               type="button"
               onClick={gantiTema}
               aria-label={labelTombolTema(tema)}
               title={labelTombolTema(tema)}
-              className="inline-flex items-center gap-2 whitespace-nowrap px-3.5 py-2 rounded-md border border-[var(--border-strong)]/60 text-[var(--text-secondary)] transition hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
+              className={[
+                KELAS_TOMBOL_IKON,
+                "border-[var(--border-strong)]/60 text-[var(--text-secondary)] hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)]",
+                "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]",
+              ].join(" ")}
             >
               {tema === "dark" ? (
-                <>
-                  <span className="text-xs">☀️</span>
-                  <span className="text-xs">Terang</span>
-                </>
+                <Sun className="h-[18px] w-[18px]" aria-hidden="true" />
               ) : (
-                <>
-                  <span className="text-xs">🌙</span>
-                  <span className="text-xs">Gelap</span>
-                </>
+                <Moon className="h-[18px] w-[18px]" aria-hidden="true" />
               )}
             </button>
 
-            {/* Masuk / Daftar (belum login) */}
+            {/* Masuk / Daftar (belum login) — membuka modal auth terpadu */}
             {!memuat && !user && (
               <>
-                <a
-                  href="/login"
-                  className="rounded-sm border border-[var(--border-strong)]/60 px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-soft)] transition hover:bg-[var(--accent-primary)]/15"
+                <button
+                  type="button"
+                  onClick={() => bukaModalAuth("masuk")}
+                  aria-haspopup="dialog"
+                  className="rounded-sm border border-[var(--border-strong)]/60 px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-soft)] transition hover:bg-[var(--accent-primary)]/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
                 >
                   Masuk
-                </a>
-                <a
-                  href="/register"
-                  className="rounded-sm bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent-primary-hover)]"
+                </button>
+                <button
+                  type="button"
+                  onClick={() => bukaModalAuth("daftar")}
+                  aria-haspopup="dialog"
+                  className="rounded-sm bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
                 >
                   Daftar
-                </a>
+                </button>
               </>
             )}
           </div>
@@ -510,6 +628,22 @@ export default function Header() {
           </button>
         </div>
       )}
+
+      {/* Modal profil akun — dibuka dari avatar navbar di halaman mana pun. */}
+      {user && (
+        <ModalProfilAkun
+          terbuka={profilTerbuka}
+          onTutup={() => setProfilTerbuka(false)}
+          pengguna={user}
+        />
+      )}
+      {/* Modal auth terpadu — dibuka dari navbar, rute /login dan /register,
+          atau saat tamu memicu aksi yang memerlukan login. */}
+      <ModalAuth
+        terbuka={authTerbuka}
+        modeAwal={modeAuth}
+        onTutup={() => setAuthTerbuka(false)}
+      />
     </nav>
   )
 }

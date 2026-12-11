@@ -2,21 +2,30 @@
 
 // src/components/BookCard.tsx
 // Kartu buku lebar (landscape) dengan sampul sebagai latar belakang di sisi
-// kanan yang memudar mulus ke arah kiri, lalu menyatu dengan warna dasar kartu
-// gelap-hangat (mirip kartu profil Trakteer). Konten teks & tombol berada di
-// lapisan z-10 di sisi kiri agar selalu kontras dan terbaca jelas di Mode Gelap
-// maupun Mode Cerah. Tidak bergantung pada token tema CSS yang mungkin kosong.
+// kanan yang memudar mulus ke arah kiri. Warna dominan sampul diekstrak lewat
+// kanvas kecil saat gambar dimuat, lalu digelapkan secukupnya agar teks tetap
+// tajam terbaca; tanpa sampul dipakai gradien gelap netral. Konten teks &
+// tombol berada di lapisan z-10 di sisi kiri.
 // Untuk akun admin, tombol "Edit" membuka BookFormModal langsung di halaman
 // (tanpa pindah rute) dan kartu diperbarui setelah simpan.
 // 100% Bahasa Indonesia, tanpa data modal/laba (GR-03).
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { Badge } from '@/components/ui'
+import { Badge, Toast } from '@/components/ui'
 import { Bookmark } from 'lucide-react'
 import type { BukuModalData } from '@/components/admin/BookFormModal'
 import { formatRupiah } from '@/lib/timezone'
+import {
+  GRADIEN_TANPA_SAMPUL,
+  WARNA_KARTU_NETRAL,
+  gelapkanHinggaKontras,
+  gradienSampul,
+  rgbKeHex,
+  warnaDominanDariPiksel,
+  type WarnaRgb,
+} from '@/lib/warnabuku'
 
 // Modal admin dimuat saat dibutuhkan agar halaman publik (Beranda/Katalog)
 // tidak ikut mengirim bundel formulir pengelolaan buku.
@@ -70,9 +79,29 @@ const labelStatus: Record<string, string> = {
   NONAKTIF: 'Nonaktif',
 }
 
-// Warna dasar kartu (sisi kiri) — dipakai sama persis oleh latar kartu dan
-// gradient overlay agar gambar sampul di sisi kanan menyatu tanpa garis potong.
-const WARNA_DASAR_KARTU = '#241b16'
+// Ukuran sampel kecil: cukup untuk membaca warna dominan tanpa membebani
+// perangkat saat banyak kartu tampil sekaligus.
+const UKURAN_SAMPEL_WARNA = 32
+
+/**
+ * Ekstrak warna dominan dari elemen gambar yang sudah dimuat memakai kanvas
+ * kecil. Gambar lintas asal yang membuat kanvas "ternoda" akan melempar galat;
+ * pemanggil memakai warna netral sebagai cadangan.
+ */
+function ekstrakWarnaDominan(gambar: HTMLImageElement): WarnaRgb | null {
+  try {
+    const kanvas = document.createElement('canvas')
+    kanvas.width = UKURAN_SAMPEL_WARNA
+    kanvas.height = UKURAN_SAMPEL_WARNA
+    const konteks = kanvas.getContext('2d', { willReadFrequently: true })
+    if (!konteks) return null
+    konteks.drawImage(gambar, 0, 0, UKURAN_SAMPEL_WARNA, UKURAN_SAMPEL_WARNA)
+    const data = konteks.getImageData(0, 0, UKURAN_SAMPEL_WARNA, UKURAN_SAMPEL_WARNA).data
+    return warnaDominanDariPiksel(data)
+  } catch {
+    return null
+  }
+}
 
 function varianStatus(status: string): 'success' | 'warning' | 'danger' | 'neutral' {
   if (status === 'TERSEDIA') return 'success'
@@ -112,10 +141,29 @@ export function BookCard({
   const [modalTerbuka, setModalTerbuka] = useState(false)
   const [pesanSunting, setPesanSunting] = useState<string | null>(null)
   const [sedangAksi, setSedangAksi] = useState(false)
+  const [warnaSampul, setWarnaSampul] = useState<WarnaRgb | null>(null)
+  const [pesanPropTertutup, setPesanPropTertutup] = useState(false)
 
   useEffect(() => {
     setDataBuku(buku)
   }, [buku])
+
+  // Warna sampul lama tidak boleh dipakai untuk gambar baru.
+  useEffect(() => {
+    setWarnaSampul(null)
+  }, [dataBuku.imageUrl])
+
+  // Pesan baru dari halaman induk selalu ditampilkan lagi setelah ditutup.
+  useEffect(() => {
+    setPesanPropTertutup(false)
+  }, [pesan])
+
+  // Warna dominan digelapkan sebelum dipakai agar teks putih tetap kontras.
+  const warnaDasar = useMemo(
+    () => (warnaSampul ? gelapkanHinggaKontras(warnaSampul) : null),
+    [warnaSampul]
+  )
+  const warnaKartu = warnaDasar ? rgbKeHex(warnaDasar) : WARNA_KARTU_NETRAL
 
   const status = String(dataBuku.status || '')
   const stok = Number(dataBuku.stockTotal || 0)
@@ -124,9 +172,15 @@ export function BookCard({
   const imageUrl =
     typeof dataBuku.imageUrl === 'string' ? dataBuku.imageUrl.trim() : ''
   const hasImage = imageUrl.length > 0
-  const pesanTampil = pesanSunting ?? pesan
+  const pesanTampil = pesanSunting ?? (pesanPropTertutup ? null : pesan)
+  const pesanSukses = Boolean(pesanTampil && pesanTampil.startsWith('Berhasil'))
   // Penghapusan permanen hanya tersedia untuk Admin Utama (sama dengan API).
   const bolehHapus = admin && peran === 'ADMIN_UTAMA'
+
+  /** Baca warna dominan begitu sampul selesai dimuat (fallback: warna netral). */
+  function saatSampulDimuat(event: SyntheticEvent<HTMLImageElement>) {
+    setWarnaSampul(ekstrakWarnaDominan(event.currentTarget))
+  }
 
   const pesanGalat = (error: unknown, cadangan: string) =>
     error instanceof Error && error.message ? error.message : cadangan
@@ -214,10 +268,10 @@ export function BookCard({
       className={[
         'group relative flex h-full w-full min-w-0 flex-col break-inside-avoid overflow-hidden rounded-[14px]',
         'border border-stone-700 text-stone-100 shadow-sm',
-        'transition duration-300 hover:shadow-[var(--shadow-card)]',
+        'transition-[background-color,box-shadow] duration-500 hover:shadow-[var(--shadow-card)]',
         className,
       ].filter(Boolean).join(' ')}
-      style={{ backgroundColor: WARNA_DASAR_KARTU }}
+      style={{ backgroundColor: warnaKartu }}
     >
       {/* ===== Lapisan latar (z-0) ===== */}
       {hasImage ? (
@@ -227,29 +281,24 @@ export function BookCard({
             src={imageUrl}
             alt={`Sampul ${dataBuku.title}`}
             loading="lazy"
+            onLoad={saatSampulDimuat}
             className="pointer-events-none absolute inset-y-0 right-0 z-0 h-full w-3/5 object-cover object-center sm:w-2/3"
           />
 
-          {/* Gradien horizontal: warna dasar kartu solid di kiri -> transparan
-              di kanan, agar sampul memudar mulus menyatu ke arah kiri. */}
+          {/* Gradien horizontal dari warna dominan sampul: solid di kiri ->
+              transparan di kanan, agar sampul memudar mulus ke arah kiri. */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0"
-            style={{
-              background:
-                'linear-gradient(to right, #241b16 0%, #241b16 30%, rgba(36, 27, 22, 0.85) 55%, rgba(36, 27, 22, 0) 100%)',
-            }}
+            className="pointer-events-none absolute inset-0 z-0 transition-colors duration-500"
+            style={{ background: gradienSampul(warnaDasar) }}
           />
         </>
       ) : (
-        /* Tanpa sampul: gradien gelap-hangat bersih, tanpa gambar/label teks. */
+        /* Tanpa sampul: gradien gelap-hangat netral, tanpa gambar/label teks. */
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0"
-          style={{
-            background:
-              'linear-gradient(160deg, #2f241d 0%, #241b16 45%, #181310 100%)',
-          }}
+          style={{ background: GRADIEN_TANPA_SAMPUL }}
         />
       )}
 
@@ -405,16 +454,17 @@ export function BookCard({
         </div>
       </div>
 
-      {pesanTampil && (
-        <p
-          role="status"
-          className={`relative z-10 px-5 pb-4 text-[11px] ${
-            pesanTampil.startsWith('Berhasil') ? 'text-stone-300' : 'text-red-400'
-          }`}
-        >
-          {pesanTampil}
-        </p>
-      )}
+      <Toast
+        open={Boolean(pesanTampil)}
+        variant={pesanSukses ? 'success' : 'error'}
+        autoDismissMs={pesanSukses ? 4000 : 6000}
+        onClose={() => {
+          setPesanSunting(null)
+          setPesanPropTertutup(true)
+        }}
+      >
+        {pesanTampil}
+      </Toast>
 
       {admin && (
         <BookFormModal

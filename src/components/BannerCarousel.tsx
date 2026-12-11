@@ -6,11 +6,13 @@
 // - Hanya menampilkan banner berstatus ACTIVE dari /api/kbanner
 // - Autoplay, berhenti saat hover / sentuh
 // - Overlay blur di sisi kiri agar teks terbaca
-// - Tanpa tombol CTA
+// - Tanpa tombol CTA dan tanpa panah: navigasi lewat titik indikator / geser
+// - Titik indikator aktif memanjang menjadi pil dengan transisi halus
 // - Jika hanya 1 banner: tampil statis tanpa navigasi
 // - Jika 0 banner: tidak merender apa pun
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { kelasTitikBanner } from "@/lib/carouselBanner"
 
 type Banner = {
   id: string
@@ -108,7 +110,7 @@ export default function BannerCarousel() {
       onTouchEnd={onTouchEnd}
     >
       <div className="relative h-56 w-full overflow-hidden sm:h-72 md:h-96">
-        {/* Trek horizontal: bergeser mulus saat panah, titik, auto-slide, atau swipe */}
+        {/* Trek horizontal: bergeser mulus saat titik, auto-slide, atau swipe */}
         <div
           className="flex h-full w-full transition-transform duration-500 ease-out"
           style={{ transform: `translateX(-${index * 100}%)` }}
@@ -150,41 +152,21 @@ export default function BannerCarousel() {
         </div>
       </div>
 
-      {/* Navigasi hanya jika lebih dari 1 banner */}
+      {/* Navigasi hanya jika lebih dari 1 banner: titik indikator animasi,
+          titik aktif memanjang menjadi pil penanda slide. */}
       {banyak && (
-        <>
-          <button
-            type="button"
-            onClick={() => keIndex(index - 1)}
-            aria-label="Banner sebelumnya"
-            className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-[var(--overlay-strong)]/60 p-2 text-[var(--text-on-overlay)] transition hover:bg-[var(--overlay-strong)]/80"
-          >
-            <span aria-hidden="true">‹</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => keIndex(index + 1)}
-            aria-label="Banner berikutnya"
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-[var(--overlay-strong)]/60 p-2 text-[var(--text-on-overlay)] transition hover:bg-[var(--overlay-strong)]/80"
-          >
-            <span aria-hidden="true">›</span>
-          </button>
-
-          <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2">
-            {banners.map((b, i) => (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => keIndex(i)}
-                aria-label={`Banner ke-${i + 1}`}
-                aria-current={i === index}
-                className={`h-2.5 w-2.5 rounded-full transition ${
-                  i === index ? "bg-[var(--accent-soft)]" : "bg-[var(--accent-soft)]/50"
-                }`}
-              />
-            ))}
-          </div>
-        </>
+        <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2">
+          {banners.map((b, i) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => keIndex(i)}
+              aria-label={`Banner ke-${i + 1}`}
+              aria-current={i === index}
+              className={kelasTitikBanner(i === index)}
+            />
+          ))}
+        </div>
       )}
     </section>
   )

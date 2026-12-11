@@ -120,3 +120,24 @@ export function ringkasanPeran(daftar: AkunPengguna[]): RingkasanPeran {
   }
   return hasil
 }
+
+export type StatistikHeaderPengguna = {
+  kunci: 'total' | 'admin' | 'pelanggan'
+  label: string
+  nilai: number
+}
+
+/**
+ * Tiga angka ringkas untuk bagian bawah kartu header "Kelola Pengguna".
+ * Urutannya tetap: total akun terkelola, Admin, lalu Pelanggan.
+ */
+export function statistikHeaderPengguna(
+  ringkasan: RingkasanPeran
+): StatistikHeaderPengguna[] {
+  const angka = (nilai: number) => (Number.isFinite(nilai) ? Math.max(0, nilai) : 0)
+  return [
+    { kunci: 'total', label: 'Total Akun Terkelola', nilai: angka(ringkasan.total) },
+    { kunci: 'admin', label: 'Admin', nilai: angka(ringkasan.ADMIN_BIASA) },
+    { kunci: 'pelanggan', label: 'Pelanggan', nilai: angka(ringkasan.CUSTOMER) },
+  ]
+}

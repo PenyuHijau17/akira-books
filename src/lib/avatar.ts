@@ -95,3 +95,39 @@ export function berkasAvatarDariUrl(url: string | null | undefined): string | nu
   )
   return cocok?.[1] ?? null
 }
+
+/** Event browser: dipancarkan setelah profil/foto berubah agar Header ikut segar. */
+export const EVENT_PROFIL_BERUBAH = 'akira:profil-berubah'
+
+export const BATAS_PANJANG_URL_AVATAR = 2048
+
+export type HasilValidasiUrlAvatar = {
+  valid: boolean
+  alasan?: string
+  url?: string
+}
+
+/**
+ * Validasi link foto profil. Hanya URL https publik tanpa kredensial yang
+ * diterima agar tidak ada konten campuran (mixed content) atau skema berbahaya.
+ */
+export function validasiUrlGambarAvatar(url: unknown): HasilValidasiUrlAvatar {
+  const teks = String(url ?? '').trim()
+  if (!teks) return { valid: false, alasan: 'Masukkan link gambar terlebih dahulu.' }
+  if (teks.length > BATAS_PANJANG_URL_AVATAR)
+    return { valid: false, alasan: 'Link gambar terlalu panjang.' }
+
+  let terurai: URL
+  try {
+    terurai = new URL(teks)
+  } catch {
+    return { valid: false, alasan: 'Format link gambar tidak valid.' }
+  }
+
+  if (terurai.protocol !== 'https:')
+    return { valid: false, alasan: 'Link gambar harus diawali https://' }
+  if (terurai.username || terurai.password)
+    return { valid: false, alasan: 'Link gambar tidak boleh memuat kredensial.' }
+
+  return { valid: true, url: terurai.toString() }
+}

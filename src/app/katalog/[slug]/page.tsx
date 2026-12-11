@@ -12,7 +12,6 @@
 
 import { useEffect, useState } from 'react'
 import {
-  AlertBanner,
   Badge,
   Button,
   Card,
@@ -23,6 +22,7 @@ import {
   Page,
   PageHeader,
   Section,
+  Toast,
 } from '@/components/ui'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
 import { TombolTandaiBuku } from '@/components/TombolTandaiBuku'
@@ -74,13 +74,27 @@ function DetailBukuKonten({
   const [book, setBook] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [pesanKeranjang, setPesanKeranjang] = useState<{ jenis: 'success' | 'error'; teks: string } | null>(null)
+  // Satu slot umpan balik aksi: toast mengambang di bawah navbar.
+  const [pesanAksi, setPesanAksi] = useState<{
+    jenis: 'success' | 'error' | 'info'
+    teks: string
+  } | null>(null)
   const [sedangMenambah, setSedangMenambah] = useState(false)
   const {
     pengguna,
     sedangMuat: sedangMuatSesi,
     pesan: pesanTandai,
   } = useTandaiBuku()
+
+  // Pesan tandaan dari context ikut tampil lewat slot toast yang sama.
+  useEffect(() => {
+    if (pesanTandai) {
+      setPesanAksi({
+        jenis: pesanTandai.toLowerCase().includes('berhasil') ? 'success' : 'info',
+        teks: pesanTandai,
+      })
+    }
+  }, [pesanTandai])
   // Admin tidak melihat aksi belanja; cukup info stok dan pintas kelola.
   const admin = adminDilarangBelanja(pengguna?.role)
   const bolehAksiBelanja = bolehTampilAksiBelanja(pengguna?.role, sedangMuatSesi)
@@ -102,7 +116,7 @@ function DetailBukuKonten({
   async function tambahKeKeranjang() {
     if (!book?.id) return
     setSedangMenambah(true)
-    setPesanKeranjang(null)
+    setPesanAksi(null)
     try {
       const res = await fetch('/api/keranjang', {
         method: 'POST',
@@ -112,9 +126,9 @@ function DetailBukuKonten({
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Gagal menambah ke keranjang')
       beritahuKeranjangBerubah()
-      setPesanKeranjang({ jenis: 'success', teks: 'Buku berhasil ditambahkan ke keranjang.' })
+      setPesanAksi({ jenis: 'success', teks: 'Buku berhasil ditambahkan ke keranjang.' })
     } catch (e: any) {
-      setPesanKeranjang({
+      setPesanAksi({
         jenis: 'error',
         teks: e?.message === 'Tidak diizinkan'
           ? 'Silakan masuk sebagai pelanggan untuk menambah buku ke keranjang.'
@@ -196,6 +210,15 @@ function DetailBukuKonten({
 
   return (
     <Page>
+      <Toast
+        open={Boolean(pesanAksi)}
+        variant={pesanAksi?.jenis ?? 'info'}
+        autoDismissMs={pesanAksi && pesanAksi.jenis !== 'error' ? 4000 : undefined}
+        onClose={() => setPesanAksi(null)}
+      >
+        {pesanAksi?.teks}
+      </Toast>
+
       <PageHeader
         title={book.title || 'Detail Buku'}
         subtitle={
@@ -291,21 +314,6 @@ function DetailBukuKonten({
                   {Number(book.stockTotal || 0)} eksemplar
                 </p>
               </div>
-  
-              {pesanKeranjang && (
-                <AlertBanner
-                  type={pesanKeranjang.jenis}
-                  title={pesanKeranjang.jenis === 'success' ? 'Berhasil' : 'Perhatian'}
-                  description={pesanKeranjang.teks}
-                  autoDismissMs={pesanKeranjang.jenis === 'success' ? 3500 : undefined}
-                  onClose={() => setPesanKeranjang(null)}
-                />
-              )}
-              {pesanTandai && (
-                <NoticeBox role="status" variant="info">
-                  {pesanTandai}
-                </NoticeBox>
-              )}
             </CardContent>
             <CardFooter>
               {!sedangMuatSesi && admin ? (

@@ -42,6 +42,7 @@ import {
   labelStatusRefund,
 } from '@/lib/pesanan'
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
+import { bukaModalAuth } from '@/lib/authKlien'
 
 type ItemPesanan = {
   id: string
@@ -657,7 +658,7 @@ function IsiDetailPesanan({
             title="Silakan masuk terlebih dahulu"
             description="Detail pesanan hanya tersedia bagi pemilik pesanan."
           />
-          <Button onClick={() => router.push('/login')}>Masuk ke Akun</Button>
+          <Button onClick={() => bukaModalAuth('masuk')}>Masuk ke Akun</Button>
         </Section>
       </Page>
     )

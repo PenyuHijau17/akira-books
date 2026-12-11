@@ -9,8 +9,9 @@ import Link from 'next/link'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
 import { BookCard } from '@/components/BookCard'
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
-import { Button, Card, NoticeBox, Page, PageHeader, Section, BookGrid } from '@/components/ui'
+import { Button, Card, NoticeBox, Page, PageHeader, Section, BookGrid, Toast } from '@/components/ui'
 import { slugBuku } from '@/lib/slugBuku'
+import { bukaModalAuth } from '@/lib/authKlien'
 import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
 
 type BukuDitandai = {
@@ -50,7 +51,21 @@ function DaftarBukuDitandai() {
   const [sedangMuat, setSedangMuat] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [menambahId, setMenambahId] = useState<string | null>(null)
-  const [pesanKeranjang, setPesanKeranjang] = useState<Record<string, string>>({})
+  // Satu slot umpan balik aksi: tampil sebagai toast mengambang di bawah navbar.
+  const [pesanAksi, setPesanAksi] = useState<{
+    jenis: 'success' | 'error' | 'info'
+    teks: string
+  } | null>(null)
+
+  // Pesan tandaan dari context ikut tampil lewat slot toast yang sama.
+  useEffect(() => {
+    if (pesanTandai) {
+      setPesanAksi({
+        jenis: pesanTandai.toLowerCase().includes('berhasil') ? 'success' : 'info',
+        teks: pesanTandai,
+      })
+    }
+  }, [pesanTandai])
 
   useEffect(() => {
     if (sedangMuatSesi) return
@@ -86,7 +101,7 @@ function DaftarBukuDitandai() {
 
   async function tambahKeKeranjang(book: BukuDitandai) {
     setMenambahId(book.id)
-    setPesanKeranjang((sebelum) => ({ ...sebelum, [book.id]: '' }))
+    setPesanAksi(null)
     try {
       const res = await fetch('/api/keranjang', {
         method: 'POST',
@@ -96,15 +111,12 @@ function DaftarBukuDitandai() {
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error || 'Gagal menambah buku ke keranjang')
       beritahuKeranjangBerubah()
-      setPesanKeranjang((sebelum) => ({
-        ...sebelum,
-        [book.id]: 'Berhasil ditambahkan ke keranjang.',
-      }))
+      setPesanAksi({ jenis: 'success', teks: 'Buku berhasil ditambahkan ke keranjang.' })
     } catch (e: any) {
-      setPesanKeranjang((sebelum) => ({
-        ...sebelum,
-        [book.id]: e?.message || 'Gagal menambah buku ke keranjang.',
-      }))
+      setPesanAksi({
+        jenis: 'error',
+        teks: e?.message || 'Gagal menambah buku ke keranjang.',
+      })
     } finally {
       setMenambahId(null)
     }
@@ -129,12 +141,7 @@ function DaftarBukuDitandai() {
           notice="Silakan masuk sebagai pelanggan untuk menyimpan dan melihat buku yang Anda incar."
           noticeVariant="info"
           actions={
-            <Link
-              href="/login"
-              className="inline-flex rounded-sm bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-primary-hover)]"
-            >
-              Masuk Sekarang
-            </Link>
+            <Button onClick={() => bukaModalAuth('masuk')}>Masuk Sekarang</Button>
           }
         />
       </Page>
@@ -178,12 +185,15 @@ function DaftarBukuDitandai() {
             </NoticeBox>
           </Section>
         )}
-        {pesanTandai && (
-          <Section>
-            <NoticeBox role="status" variant="info" className="mb-4 text-sm">
-              {pesanTandai}
-            </NoticeBox>
-          </Section>
+        {pesanAksi && (
+          <Toast
+            open={Boolean(pesanAksi)}
+            variant={pesanAksi.jenis}
+            autoDismissMs={pesanAksi.jenis === 'error' ? undefined : 4000}
+            onClose={() => setPesanAksi(null)}
+          >
+            {pesanAksi.teks}
+          </Toast>
         )}
 
         {daftarTampil.length === 0 ? (
@@ -216,7 +226,6 @@ function DaftarBukuDitandai() {
                     sedangMenandai={sedangMenandaiId === book.id}
                     sedangMenambah={menambahId === book.id}
                     onTambahKeranjang={() => tambahKeKeranjang(book)}
-                    pesan={pesanKeranjang[book.id]}
                   />
                 )
               })

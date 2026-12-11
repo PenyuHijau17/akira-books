@@ -6,7 +6,6 @@ import BannerCarousel from '@/components/BannerCarousel'
 import { BookCard } from '@/components/BookCard'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
 import {
-  AlertBanner,
   BookGrid,
   Button,
   Card,
@@ -15,6 +14,7 @@ import {
   Page,
   PageHeader,
   Section,
+  Toast,
 } from '@/components/ui'
 import { slugBuku } from '@/lib/slugBuku'
 import { filterBukuTandaan } from '@/lib/tandaiBuku'
@@ -94,11 +94,25 @@ function KatalogKonten() {
   const admin = adminDilarangBelanja(pengguna?.role)
   const bolehAksiBelanja = bolehTampilAksiBelanja(pengguna?.role, sedangMuatSesi)
   const [menambahId, setMenambahId] = useState<string | null>(null)
-  const [pesanKeranjang, setPesanKeranjang] = useState<Record<string, string>>({})
   // Penanda muat ulang untuk perubahan buku oleh admin (tambah/ubah/hapus).
   const [versiData, setVersiData] = useState(0)
   const [modalTambah, setModalTambah] = useState(false)
-  const [pesanAdmin, setPesanAdmin] = useState<{ teks: string; sukses: boolean } | null>(null)
+  // Satu slot umpan balik aksi: tampil sebagai toast mengambang di bawah
+  // navbar sehingga tidak menggeser tata letak halaman.
+  const [pesanAksi, setPesanAksi] = useState<{
+    jenis: 'success' | 'error' | 'info'
+    teks: string
+  } | null>(null)
+
+  // Pesan tandaan berasal dari context; teruskan ke slot toast yang sama.
+  useEffect(() => {
+    if (pesanTandai) {
+      setPesanAksi({
+        jenis: pesanTandai.toLowerCase().includes('berhasil') ? 'success' : 'info',
+        teks: pesanTandai,
+      })
+    }
+  }, [pesanTandai])
 
   // Fetch hanya bergantung pada nilai primitif filter. Fungsi fetch dibuat
   // di dalam effect (bukan fungsi non-memoized di dependency), dan status
@@ -160,7 +174,7 @@ function KatalogKonten() {
   async function tambahKeKeranjang(book: any) {
     if (!book?.id) return
     setMenambahId(book.id)
-    setPesanKeranjang((sebelum) => ({ ...sebelum, [book.id]: '' }))
+    setPesanAksi(null)
 
     try {
       const res = await fetch('/api/keranjang', {
@@ -172,15 +186,12 @@ function KatalogKonten() {
       if (!res.ok) throw new Error(data?.error || 'Gagal menambah buku ke keranjang')
 
       beritahuKeranjangBerubah()
-      setPesanKeranjang((sebelum) => ({
-        ...sebelum,
-        [book.id]: 'Berhasil ditambahkan ke keranjang.',
-      }))
+      setPesanAksi({ jenis: 'success', teks: 'Buku berhasil ditambahkan ke keranjang.' })
     } catch (e: any) {
-      setPesanKeranjang((sebelum) => ({
-        ...sebelum,
-        [book.id]: e?.message || 'Gagal menambah buku ke keranjang.',
-      }))
+      setPesanAksi({
+        jenis: 'error',
+        teks: e?.message || 'Gagal menambah buku ke keranjang.',
+      })
     } finally {
       setMenambahId(null)
     }
@@ -201,7 +212,7 @@ function KatalogKonten() {
           admin ? (
             <Button
               onClick={() => {
-                setPesanAdmin(null)
+                setPesanAksi(null)
                 setModalTambah(true)
               }}
               disabled={sedangMuatSesi}
@@ -212,26 +223,23 @@ function KatalogKonten() {
         }
       />
 
-      {pesanAdmin && (
-        <Section>
-          <AlertBanner
-            type={pesanAdmin.sukses ? 'success' : 'error'}
-            autoDismissMs={pesanAdmin.sukses ? 4000 : undefined}
-            onClose={() => setPesanAdmin(null)}
-          >
-            {pesanAdmin.teks}
-          </AlertBanner>
-        </Section>
-      )}
+      <Toast
+        open={Boolean(pesanAksi)}
+        variant={pesanAksi?.jenis ?? 'info'}
+        autoDismissMs={pesanAksi && pesanAksi.jenis !== 'error' ? 4000 : undefined}
+        onClose={() => setPesanAksi(null)}
+      >
+        {pesanAksi?.teks}
+      </Toast>
 
       {/* Banner Promosi */}
       <Section>
         <BannerCarousel />
       </Section>
 
-      {/* Pencarian */}
-      <Section title="Pencarian & Filter" description="Cari, filter, dan urutkan buku yang tersedia.">
-        <div id="pencarian" className="scroll-mt-28 border-b border-[var(--border-subtle)] pb-4 pt-6 sm:pt-8">
+      {/* Pencarian & Filter — kotak pencarian tampil langsung tanpa header ganda */}
+      <Section>
+        <div id="pencarian" className="scroll-mt-28 border-b border-[var(--border-subtle)] pb-4 pt-1 sm:pt-2">
           <Card>
             <CardContent className="p-4 sm:p-6">
               <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -336,11 +344,6 @@ function KatalogKonten() {
                   {error}
                 </NoticeBox>
               )}
-              {pesanTandai && (
-                <NoticeBox role="status" variant="info" className="mt-2">
-                  {pesanTandai}
-                </NoticeBox>
-              )}
             </CardContent>
           </Card>
         </div>
@@ -391,7 +394,6 @@ function KatalogKonten() {
                     onTandai={() => toggleTandai(book.id, book.title)}
                     sedangMenandai={sedangMenandaiId === book.id}
                     onTambahKeranjang={() => tambahKeKeranjang(book)}
-                    pesan={pesanKeranjang[book.id]}
                     onBukuBerubah={() => setVersiData((nilai) => nilai + 1)}
                   />
                 )
@@ -409,7 +411,7 @@ function KatalogKonten() {
           onClose={() => setModalTambah(false)}
           onSaved={async () => {
             setModalTambah(false)
-            setPesanAdmin({ teks: 'Buku baru berhasil ditambahkan.', sukses: true })
+            setPesanAksi({ jenis: 'success', teks: 'Buku baru berhasil ditambahkan.' })
             setVersiData((nilai) => nilai + 1)
           }}
         />

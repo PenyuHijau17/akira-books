@@ -18,7 +18,9 @@ import {
   Section,
 } from '@/components/ui'
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
+import { RiwayatNotifikasiPelanggan } from '@/components/pesanan/RiwayatNotifikasiPelanggan'
 import { labelStatusPesanan } from '@/lib/pesanan'
+import { bukaModalAuth } from '@/lib/authKlien'
 
 type ItemPesanan = {
   id: string
@@ -102,7 +104,7 @@ function IsiHalamanPesanan() {
             title="Silakan masuk terlebih dahulu"
             description="Daftar pesanan hanya tersedia bagi pelanggan yang sudah masuk."
           />
-          <Button onClick={() => router.push('/login')}>Masuk ke Akun</Button>
+          <Button onClick={() => bukaModalAuth('masuk')}>Masuk ke Akun</Button>
         </Section>
       </Page>
     )
@@ -112,8 +114,12 @@ function IsiHalamanPesanan() {
     <Page>
       <PageHeader
         title="Pesanan Saya"
-        subtitle="Lihat status pembayaran dan jadwal pengambilan pesanan Anda."
+        subtitle="Lihat status pembayaran, jadwal pengambilan, dan notifikasi pesanan Anda."
       />
+
+      <Section>
+        <RiwayatNotifikasiPelanggan />
+      </Section>
 
       {pesanError && (
         <Section>

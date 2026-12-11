@@ -5,6 +5,7 @@ import {
   labelPeranKelola,
   ringkasanPeran,
   saringAkunPengguna,
+  statistikHeaderPengguna,
 } from '@/lib/kelolaPengguna'
 
 /** Logika murni panel Kelola Pengguna (GR-02/GR-03), tanpa database. */
@@ -99,5 +100,27 @@ describe('Kelola Pengguna — DTO dan aturan peran', () => {
       ADMIN_BIASA: 1,
       total: 2,
     })
+  })
+
+  it('menyusun tiga angka ringkas untuk kartu header Kelola Pengguna', () => {
+    const statistik = statistikHeaderPengguna({
+      CUSTOMER: 12,
+      ADMIN_BIASA: 3,
+      total: 15,
+    })
+    expect(statistik).toEqual([
+      { kunci: 'total', label: 'Total Akun Terkelola', nilai: 15 },
+      { kunci: 'admin', label: 'Admin', nilai: 3 },
+      { kunci: 'pelanggan', label: 'Pelanggan', nilai: 12 },
+    ])
+  })
+
+  it('menjaga angka statistik tetap bilangan bulat tidak negatif', () => {
+    const statistik = statistikHeaderPengguna({
+      CUSTOMER: -4,
+      ADMIN_BIASA: Number.NaN,
+      total: Number.POSITIVE_INFINITY,
+    })
+    expect(statistik.map((item) => item.nilai)).toEqual([0, 0, 0])
   })
 })

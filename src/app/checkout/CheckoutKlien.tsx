@@ -1,12 +1,12 @@
 "use client"
 
 // src/app/checkout/CheckoutKlien.tsx
-// Halaman Checkout (Tahap 7) — 100% Bahasa Indonesia, tema kertas klasik.
-// Komponen klien dipisah dari page.tsx agar prerender produksi aman (Tahap 13).
-// Tata letak: dua kartu simetris — "Penentuan Pesanan" (kiri) dan
-// "Ringkasan Belanja" (kanan). Saat metode QRIS dipilih, kode QRIS toko dan
-// form unggah bukti transfer tampil langsung agar pesanan + bukti selesai dalam
-// satu langkah (pesanan disimpan lebih dahulu, lalu bukti diunggah otomatis).
+// Isi checkout (Tahap 7) yang tampil sebagai MODAL di atas halaman keranjang.
+// 100% Bahasa Indonesia, tema kertas klasik.
+// Footer aksi menempel di bawah area gulir modal (sticky bottom bar) berisi
+// total belanja serta tombol Buat Pesanan dan Batal / Kembali ke Keranjang.
+// Rute lama /checkout dialihkan ke /keranjang?checkout=1.
+// Tanggal pengambilan dibatasi 3 hari Minggu terdekat (validasi juga di server).
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -16,16 +16,17 @@ import {
   Button,
   Card,
   CardContent,
-  CardFooter,
   CardHeader,
   Input,
   NoticeBox,
-  Page,
-  PageHeader,
-  Section,
 } from '@/components/ui'
 import { TEKS_BATAS_PENGAMBILAN } from '@/lib/detailPesanan'
-import { daftarMingguBerikutnya, TENGGAT_PEMBAYARAN_JAM } from '@/lib/pesanan'
+import { bukaModalAuth } from '@/lib/authKlien'
+import {
+  TEKS_MAKS_MINGGU_CHECKOUT,
+  TENGGAT_PEMBAYARAN_JAM,
+  daftarMingguCheckout,
+} from '@/lib/pesanan'
 
 type ItemKeranjang = {
   id: string
@@ -58,6 +59,11 @@ type QrisAktif = {
   pesan: string
 }
 
+type PropsCheckout = {
+  /** Tutup modal dan kembali ke keranjang. */
+  onKembali: () => void
+}
+
 const UKURAN_MAKS_BUKTI = 5 * 1024 * 1024
 const TIPE_BUKTI = ['image/jpeg', 'image/png', 'image/webp']
 
@@ -68,7 +74,7 @@ const rupiah = (nilai: number) =>
     maximumFractionDigits: 0,
   }).format(nilai || 0)
 
-export default function CheckoutKlien() {
+export default function CheckoutKlien({ onKembali }: PropsCheckout) {
   const router = useRouter()
   const [keranjang, setKeranjang] = useState<PayloadKeranjang | null>(null)
   const [memuat, setMemuat] = useState(true)
@@ -87,7 +93,8 @@ export default function CheckoutKlien() {
   // bukti (tidak membuat pesanan ganda) ketika unggahan pertama gagal.
   const [pesananDibuatId, setPesananDibuatId] = useState<string | null>(null)
 
-  const daftarTanggal = useMemo(() => daftarMingguBerikutnya(8), [])
+  // Hanya 3 hari Minggu terdekat yang ditawarkan.
+  const daftarTanggal = useMemo(() => daftarMingguCheckout(), [])
 
   useEffect(() => {
     setIdempotencyKey(
@@ -248,21 +255,6 @@ export default function CheckoutKlien() {
     }
   }
 
-  if (perluLogin) {
-    return (
-      <Page>
-        <Section>
-          <AlertBanner
-            type="warning"
-            title="Silakan masuk terlebih dahulu"
-            description="Checkout hanya tersedia bagi pelanggan yang sudah masuk."
-          />
-          <Button onClick={() => router.push('/login')}>Masuk ke Akun</Button>
-        </Section>
-      </Page>
-    )
-  }
-
   const metodeQris = metodePembayaran === 'QRIS'
   const pesananSiap =
     Boolean(keranjang) &&
@@ -278,66 +270,62 @@ export default function CheckoutKlien() {
       ? !(metodeQris && Boolean(berkasBukti))
       : !pesananSiap
 
+  const totalTampil = keranjang?.total ?? 0
+
   return (
-    <Page>
-      <PageHeader
-        title="Checkout Pesanan"
-        notice={
-          <>
-            Pembayaran wajib diselesaikan dalam <strong>{TENGGAT_PEMBAYARAN_JAM} jam</strong>{' '}
-            setelah pesanan dibuat.
-          </>
-        }
-        noticeVariant="info"
-        className="scroll-mt-24"
-      />
+    <div className="grid gap-4">
+      <NoticeBox variant="info">
+        Pembayaran wajib diselesaikan dalam <strong>{TENGGAT_PEMBAYARAN_JAM} jam</strong>{' '}
+        setelah pesanan dibuat.
+      </NoticeBox>
 
       {tokoLibur && (
-        <Section>
-          <AlertBanner
-            type="warning"
-            isStoreClosed
-            title="Toko sedang libur"
-            closureReason={
-              alasanLibur ||
-              'Checkout tidak dapat diproses saat toko tutup. Keranjang Anda tetap tersimpan.'
-            }
-          />
-        </Section>
+        <AlertBanner
+          type="warning"
+          isStoreClosed
+          title="Toko sedang libur"
+          closureReason={
+            alasanLibur ||
+            'Checkout tidak dapat diproses saat toko tutup. Keranjang Anda tetap tersimpan.'
+          }
+        />
       )}
 
       {pesanError && (
-        <Section>
-          <AlertBanner type="error" title="Checkout tidak berhasil" description={pesanError} />
-        </Section>
+        <AlertBanner type="error" title="Checkout tidak berhasil" description={pesanError} />
       )}
 
-      {memuat ? (
-        <Section>
-          <Card>
-            <CardContent>
-              <p>Sedang menyiapkan checkout...</p>
-            </CardContent>
-          </Card>
-        </Section>
+      {perluLogin ? (
+        <AlertBanner
+          type="warning"
+          title="Silakan masuk terlebih dahulu"
+          description="Checkout hanya tersedia bagi pelanggan yang sudah masuk."
+        >
+          <div className="mt-3">
+            <Button onClick={() => bukaModalAuth('masuk')}>Masuk ke Akun</Button>
+          </div>
+        </AlertBanner>
+      ) : memuat ? (
+        <Card>
+          <CardContent>
+            <p>Sedang menyiapkan checkout...</p>
+          </CardContent>
+        </Card>
       ) : !keranjang ? null : (
         <>
           {keranjang.perluTinjauUlang && (
-            <Section>
-              <AlertBanner
-                type="warning"
-                title="Keranjang perlu ditinjau ulang"
-                description={
-                  (keranjang.alasanTinjau ||
-                    'Stok berubah. Kembali ke keranjang dan setujui ulang sebelum checkout.') +
-                  ' Gunakan tombol "Kembali ke Keranjang" di bawah ringkasan belanja.'
-                }
-              />
-            </Section>
+            <AlertBanner
+              type="warning"
+              title="Keranjang perlu ditinjau ulang"
+              description={
+                (keranjang.alasanTinjau ||
+                  'Stok berubah. Kembali ke keranjang dan setujui ulang sebelum checkout.') +
+                ' Gunakan tombol "Batal / Kembali ke Keranjang" di bawah.'
+              }
+            />
           )}
 
-          <Section>
-            <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2">
+          <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
             <Card className="flex h-full flex-col">
               <CardHeader className="flex-col gap-1">
                 <h2 className="m-0 font-serif text-lg text-[var(--text-primary)]">
@@ -369,7 +357,7 @@ export default function CheckoutKlien() {
                     value: tanggal,
                     label: tanggal,
                   }))}
-                  helperText={`Pengambilan hanya tersedia pada hari Minggu. ${TEKS_BATAS_PENGAMBILAN}`}
+                  helperText={`Pengambilan hanya tersedia pada hari Minggu. ${TEKS_MAKS_MINGGU_CHECKOUT} ${TEKS_BATAS_PENGAMBILAN}`}
                 />
 
                 <div className="flex flex-wrap gap-2">
@@ -417,7 +405,7 @@ export default function CheckoutKlien() {
                       min={1}
                       value={nominalTransfer}
                       onChange={(event) => setNominalTransfer(event.target.value)}
-                      helperText={`Total belanja: ${rupiah(keranjang.total)}`}
+                      helperText={`Total belanja: ${rupiah(totalTampil)}`}
                     />
                     {berkasBukti && (
                       <p className="m-0 break-all text-xs text-[var(--text-secondary)]">
@@ -462,36 +450,45 @@ export default function CheckoutKlien() {
                 ))}
                 <div className="flex items-center justify-between gap-3">
                   <strong>Total</strong>
-                  <strong className="text-[var(--text-primary)]">{rupiah(keranjang.total)}</strong>
+                  <strong className="text-[var(--text-primary)]">{rupiah(totalTampil)}</strong>
                 </div>
               </CardContent>
-              <CardFooter>
-                <div className="flex w-full flex-wrap items-center gap-3">
-                  <Button
-                    onClick={buatPesanan}
-                    isLoading={sedangProses}
-                    disabled={tombolUtamaNonaktif}
-                  >
-                    {pesananDibuatId ? 'Unggah Bukti & Selesai' : 'Buat Pesanan'}
-                  </Button>
-                  {pesananDibuatId && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => router.push(`/pesanan/${pesananDibuatId}?berhasil=1`)}
-                    >
-                      Lihat Detail Pesanan
-                    </Button>
-                  )}
-                  <Button variant="secondary" onClick={() => router.push('/keranjang')}>
-                    Kembali ke Keranjang
-                  </Button>
-                </div>
-              </CardFooter>
             </Card>
-            </div>
-          </Section>
+          </div>
         </>
       )}
-    </Page>
+
+      {/* Sticky bottom bar di dalam area gulir modal: total + aksi utama. */}
+      <div className="sticky bottom-0 z-10 -mx-5 -mb-4 mt-1 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-5 py-4 backdrop-blur sm:-mx-6 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              Total Belanja
+            </div>
+            <strong className="text-lg text-[var(--text-primary)]">{rupiah(totalTampil)}</strong>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={onKembali} disabled={sedangProses}>
+              Batal / Kembali ke Keranjang
+            </Button>
+            {pesananDibuatId && (
+              <Button
+                variant="secondary"
+                onClick={() => router.push(`/pesanan/${pesananDibuatId}?berhasil=1`)}
+              >
+                Lihat Detail Pesanan
+              </Button>
+            )}
+            <Button
+              onClick={buatPesanan}
+              isLoading={sedangProses}
+              disabled={tombolUtamaNonaktif || perluLogin || memuat}
+            >
+              {pesananDibuatId ? 'Unggah Bukti & Selesai' : 'Buat Pesanan'}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }

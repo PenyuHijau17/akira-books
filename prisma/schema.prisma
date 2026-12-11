@@ -27,6 +27,10 @@ model User {
   name          String?
   whatsapp      String?
   avatarUrl     String?     // Foto profil lokal: /uploads/avatars/<nama-berkas>
+  // Potongan 1:1 untuk foto dari link URL (foto unggahan sudah dipotong di klien).
+  avatarCropZoom Float?    // 1 = pas memenuhi kotak, >1 memperbesar
+  avatarCropX    Float?    // Geser horizontal ternormalisasi terhadap kotak pratinjau
+  avatarCropY    Float?    // Geser vertikal ternormalisasi terhadap kotak pratinjau
   role          Role
   isActive      Boolean     @default(true)
   deactivationReason String?

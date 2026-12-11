@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
+  JUMLAH_MINGGU_CHECKOUT,
   buatNomorPesanan,
   daftarMingguBerikutnya,
+  daftarMingguCheckout,
   hitungSnapshotPesanan,
   tanggalMingguKeDate,
   validasiTanggalMinggu,
+  validasiTanggalMingguCheckout,
   type SnapshotItemPesanan,
 } from '../pesanan'
 import type { BukuUntukKeranjang } from '../keranjang'
@@ -91,5 +94,25 @@ describe('Tahap 7 — Snapshot pesanan (BR-011)', () => {
     expect(daftar).toHaveLength(4)
     expect(daftar[0]).toBe('2026-11-29')
     expect(daftar.every((tanggal) => validasiTanggalMinggu(tanggal, new Date('2026-11-23T00:00:00.000Z')).valid)).toBe(true)
+  })
+
+  it('membatasi dropdown checkout menjadi 3 hari Minggu terdekat', () => {
+    const sekarang = new Date('2026-11-23T00:00:00.000Z') // Senin WIB
+    const daftar = daftarMingguCheckout(sekarang)
+
+    expect(JUMLAH_MINGGU_CHECKOUT).toBe(3)
+    expect(daftar).toEqual(['2026-11-29', '2026-12-06', '2026-12-13'])
+  })
+
+  it('menolak tanggal checkout di luar 3 Minggu terdekat', () => {
+    const sekarang = new Date('2026-11-23T00:00:00.000Z')
+
+    expect(validasiTanggalMingguCheckout('2026-11-29', sekarang).valid).toBe(true)
+    expect(validasiTanggalMingguCheckout('2026-12-13', sekarang).valid).toBe(true)
+    expect(validasiTanggalMingguCheckout('2026-12-20', sekarang).valid).toBe(false)
+    expect(validasiTanggalMingguCheckout('2026-12-20', sekarang).alasan).toContain('3 hari Minggu')
+    // Validasi dasar (bukan Minggu / masa lalu) tetap berlaku.
+    expect(validasiTanggalMingguCheckout('2026-12-14', sekarang).valid).toBe(false)
+    expect(validasiTanggalMingguCheckout('2026-11-22', sekarang).valid).toBe(false)
   })
 })

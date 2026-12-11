@@ -28,6 +28,7 @@ import {
 } from '@/components/ui'
 import {
   labelPeranKelola,
+  statistikHeaderPengguna,
   type AkunPengguna,
   type RingkasanPeran,
 } from '@/lib/kelolaPengguna'
@@ -271,36 +272,26 @@ export default function PanelPengguna() {
             Muat Ulang
           </Button>
         }
-      />
+      >
+        {/* Ringkasan akun terkelola menyatu di bagian bawah kartu header. */}
+        <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+          {statistikHeaderPengguna(ringkasan).map((item) => (
+            <div
+              key={item.kunci}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
+            >
+              <dt className="text-xs text-[var(--text-secondary)]">{item.label}</dt>
+              <dd className="text-xl font-bold text-[var(--text-primary)]">{item.nilai}</dd>
+            </div>
+          ))}
+        </dl>
+      </PageHeader>
 
       {pesan && (
         <Section>
           <AlertBanner type={pesan.sukses ? 'success' : 'error'}>{pesan.teks}</AlertBanner>
         </Section>
       )}
-
-      <Section>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Card>
-            <CardContent>
-              <p className="text-2xl font-bold">{ringkasan.total}</p>
-              <p className="text-xs text-[var(--text-secondary)]">Total Akun Terkelola</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent>
-              <p className="text-2xl font-bold">{ringkasan.ADMIN_BIASA}</p>
-              <p className="text-xs text-[var(--text-secondary)]">Admin</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent>
-              <p className="text-2xl font-bold">{ringkasan.CUSTOMER}</p>
-              <p className="text-xs text-[var(--text-secondary)]">Pelanggan</p>
-            </CardContent>
-          </Card>
-        </div>
-      </Section>
 
       <Section>
         <Card>
