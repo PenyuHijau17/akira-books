@@ -14,7 +14,7 @@ export default async function HalamanJadwalAdmin({
   const { order } = await searchParams
   redirect(
     order
-      ? `/admin/pesanan?tab=konfirmasi-jadwal&order=${encodeURIComponent(order)}`
-      : '/admin/pesanan?tab=konfirmasi-jadwal'
+      ? `/admin/pesanan?tab=perlu-tindakan&order=${encodeURIComponent(order)}`
+      : '/admin/pesanan?tab=perlu-tindakan'
   )
 }

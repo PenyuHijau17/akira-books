@@ -4,6 +4,7 @@
 
 import prisma from '@/lib/prisma'
 import { simpanNotifikasiBaku } from '@/lib/notifikasiPenyimpanan'
+import { hitungDiskonSatuan } from '@/lib/diskon'
 import {
   hitungJumlahKeranjang,
   hitungPenyesuaianKeranjang,
@@ -20,6 +21,9 @@ export type ItemKeranjangTampil = {
   quantity: number
   stokTersedia: number
   subtotal: number
+  hargaNormal: number
+  nominalDiskon: number
+  hargaFinal: number
   book: {
     id: string
     code: string
@@ -28,6 +32,10 @@ export type ItemKeranjangTampil = {
     imageUrl: string | null
     sellingPrice: number
     status: string
+    discountType?: string | null
+    discountValue?: number | null
+    discountStartAt?: string | Date | null
+    discountEndAt?: string | Date | null
   } | null
 }
 
@@ -96,13 +104,22 @@ function bentukPayload(
   const itemTampil: ItemKeranjangTampil[] = items.map((item) => {
     const buku = bukuMap[item.bookId]
     const harga = buku?.sellingPrice ?? 0
+    const diskon = hitungDiskonSatuan(harga, {
+      discountType: buku?.discountType,
+      discountValue: buku?.discountValue,
+      discountStartAt: buku?.discountStartAt,
+      discountEndAt: buku?.discountEndAt,
+    })
 
     return {
       id: item.id,
       bookId: item.bookId,
       quantity: item.quantity,
       stokTersedia: hitungStokTersedia(buku),
-      subtotal: harga * item.quantity,
+      subtotal: diskon.hargaFinal * item.quantity,
+      hargaNormal: diskon.hargaNormal,
+      nominalDiskon: diskon.nominalDiskon,
+      hargaFinal: diskon.hargaFinal,
       book: buku
         ? {
             id: buku.id,
@@ -113,6 +130,10 @@ function bentukPayload(
               (buku as BukuUntukKeranjang & { imageUrl?: string | null }).imageUrl ?? null,
             sellingPrice: harga,
             status: buku.status ?? 'TERSEDIA',
+            discountType: buku.discountType ?? null,
+            discountValue: buku.discountValue ?? null,
+            discountStartAt: buku.discountStartAt ?? null,
+            discountEndAt: buku.discountEndAt ?? null,
           }
         : null,
     }
@@ -231,6 +252,10 @@ export async function muatBukuMap(
       stockReserved: b.stockReserved,
       status: b.status,
       mergedIntoBookId: b.mergedIntoBookId,
+      discountType: b.discountType,
+      discountValue: b.discountValue,
+      discountStartAt: b.discountStartAt,
+      discountEndAt: b.discountEndAt,
       ...({ costPrice: b.costPrice } as object),
       ...({ author: b.author, imageUrl: b.imageUrl } as object),
     }

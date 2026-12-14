@@ -23,6 +23,31 @@ export type EntriRiwayatTampilan = {
   nominal: number
 }
 
+export type TitikStatistikTampilan = {
+  label: string
+  online: number
+  offline: number
+}
+
+export type TopBukuTampilan = {
+  judul: string
+  kode: string
+  unit: number
+}
+
+export type StatistikTampilan = {
+  saluran: { online: number; offline: number }
+  titik: TitikStatistikTampilan[]
+  topBuku: TopBukuTampilan[]
+}
+
+export type RiwayatHalamanTampilan = {
+  halaman: number
+  perHalaman: number
+  total: number
+  totalHalaman: number
+}
+
 export type LaporanTampilan = {
   periode: {
     jenis: string
@@ -32,7 +57,9 @@ export type LaporanTampilan = {
     zonaWaktu: string
   }
   ringkasan: RingkasanTampilan
+  statistik: StatistikTampilan
   riwayat: EntriRiwayatTampilan[]
+  riwayatHalaman: RiwayatHalamanTampilan
 }
 
 /** Label ringkasan yang benar-benar tampil di halaman laporan. */
@@ -80,6 +107,9 @@ export function saringRiwayatTampilan(entri: unknown): EntriRiwayatTampilan[] {
 export function saringLaporanUntukTampilan(laporan: any): LaporanTampilan {
   const periode = laporan?.periode ?? {}
   const ringkasan = laporan?.ringkasan ?? {}
+  const statistik = laporan?.statistik ?? {}
+  const saluran = statistik?.saluran ?? {}
+  const halaman = laporan?.riwayatHalaman ?? {}
   return {
     periode: {
       jenis: String(periode.jenis ?? 'harian'),
@@ -98,6 +128,32 @@ export function saringLaporanUntukTampilan(laporan: any): LaporanTampilan {
       pembatalan: Number(ringkasan.pembatalan ?? 0),
       nominalPembatalan: Number(ringkasan.nominalPembatalan ?? 0),
     },
+    statistik: {
+      saluran: {
+        online: Number(saluran.online ?? ringkasan.penjualanOnline ?? 0),
+        offline: Number(saluran.offline ?? ringkasan.penjualanOffline ?? 0),
+      },
+      titik: Array.isArray(statistik?.titik)
+        ? statistik.titik.map((titik: any) => ({
+            label: String(titik?.label ?? ''),
+            online: Number(titik?.online ?? 0),
+            offline: Number(titik?.offline ?? 0),
+          }))
+        : [],
+      topBuku: Array.isArray(statistik?.topBuku)
+        ? statistik.topBuku.slice(0, 5).map((buku: any) => ({
+            judul: String(buku?.judul ?? ''),
+            kode: String(buku?.kode ?? ''),
+            unit: Number(buku?.unit ?? 0),
+          }))
+        : [],
+    },
     riwayat: saringRiwayatTampilan(laporan?.riwayat),
+    riwayatHalaman: {
+      halaman: Math.max(1, Number(halaman.halaman ?? 1)),
+      perHalaman: Math.max(1, Number(halaman.perHalaman ?? 20)),
+      total: Math.max(0, Number(halaman.total ?? 0)),
+      totalHalaman: Math.max(1, Number(halaman.totalHalaman ?? 1)),
+    },
   }
 }

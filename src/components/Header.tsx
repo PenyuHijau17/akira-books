@@ -9,7 +9,7 @@ import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
 import { Menu, User, X, BookOpen, ShoppingCart, ClipboardList, Sun, Moon, Bell } from "lucide-react"
 import { EVENT_NOTIFIKASI_BERUBAH, formatBadgeBelumDibaca } from "@/lib/notifikasi"
-import { EVENT_PROFIL_BERUBAH } from "@/lib/avatar"
+import { EVENT_PROFIL_BERUBAH, EVENT_PROFIL_BUKA } from "@/lib/avatar"
 import {
   bolehTampilMenuNotifikasi,
   lencanaNotifikasiUntukHref,
@@ -206,6 +206,17 @@ export default function Header() {
       window.removeEventListener(EVENT_PROFIL_BERUBAH, segarkanProfil)
     }
   }, [])
+
+  // Buka modal profil saat komponen lain (mis. tautan Akun Saya di Footer)
+  // memintanya. Hanya berlaku bila sesi sudah termuat.
+  useEffect(() => {
+    function tanganiBukaProfil() {
+      if (user) setProfilTerbuka(true)
+    }
+
+    window.addEventListener(EVENT_PROFIL_BUKA, tanganiBukaProfil)
+    return () => window.removeEventListener(EVENT_PROFIL_BUKA, tanganiBukaProfil)
+  }, [user])
 
   // Buka modal auth saat komponen lain meminta (mis. tombol Masuk di keranjang).
   // Pengguna yang sudah login tidak boleh dipaksa membuka modal auth.

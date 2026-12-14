@@ -56,6 +56,7 @@ export async function GET(
         pausedRemainingSeconds: true,
         pausedAt: true,
         cancelReason: true,
+        mergedIntoOrderId: true,
         totalAmount: true,
         createdAt: true,
         updatedAt: true,
@@ -102,20 +103,35 @@ export async function GET(
         })
       : []
 
-    const [perubahanMetode, perpanjangan, riwayatJadwal, anggotaGabungan] = await Promise.all([
-      prisma().paymentMethodChangeRequest.findMany({
-        where: { orderId: pesanan.id },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      prisma().paymentDeadlineExtension.findMany({
-        where: { orderId: pesanan.id },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      riwayatJadwalLengkap(prisma(), pesanan.id),
-      anggotaGrupJadwal(prisma(), pesanan),
-    ])
+    const [perubahanMetode, perpanjangan, riwayatJadwal, anggotaGabungan, pesananDigabung] =
+      await Promise.all([
+        prisma().paymentMethodChangeRequest.findMany({
+          where: { orderId: pesanan.id },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+        prisma().paymentDeadlineExtension.findMany({
+          where: { orderId: pesanan.id },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+        riwayatJadwalLengkap(prisma(), pesanan.id),
+        anggotaGrupJadwal(prisma(), pesanan),
+        prisma().order.findMany({
+          where: { mergedIntoOrderId: pesanan.id },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, orderNumber: true, totalAmount: true, orderStatus: true },
+        }),
+      ])
+
+    // Pesanan yang sudah dilebur tetap dapat dibuka lewat tautan lama; tampilkan
+    // rujukan ke pesanan utama agar customer tidak bingung.
+    const pesananUtama = pesanan.mergedIntoOrderId
+      ? await prisma().order.findUnique({
+          where: { id: pesanan.mergedIntoOrderId },
+          select: { id: true, orderNumber: true, totalAmount: true, orderStatus: true },
+        })
+      : null
 
     return NextResponse.json({
       pesanan: saringFieldModal({
@@ -127,6 +143,8 @@ export async function GET(
         perpanjangan,
         riwayatJadwal,
         anggotaGabungan,
+        pesananDigabung,
+        pesananUtama,
       }),
       usulanJadwalTertunda: riwayatJadwal.find((u) => u.status === 'MENUNGGU_PERSETUJUAN') || null,
       daftarMinggu: daftarTanggalMinggu(),

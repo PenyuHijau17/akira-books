@@ -33,6 +33,10 @@ type BarisBukuTerkunci = {
   stockReserved: number
   status: string
   mergedIntoBookId: string | null
+  discountType: string | null
+  discountValue: number | null
+  discountStartAt: Date | string | null
+  discountEndAt: Date | string | null
 }
 
 function responsGagal(pesan: string, status: number) {
@@ -144,7 +148,8 @@ export async function POST(request: Request) {
           for (const item of itemTerurut) {
             const baris = await tx.$queryRaw<BarisBukuTerkunci[]>`
               SELECT id, code, title, "sellingPrice", "costPrice", "stockTotal",
-                     "stockReserved", status, "mergedIntoBookId"
+                     "stockReserved", status, "mergedIntoBookId",
+                     "discountType", "discountValue", "discountStartAt", "discountEndAt"
               FROM "Book"
               WHERE id = ${item.bookId}
               FOR UPDATE
@@ -201,6 +206,9 @@ export async function POST(request: Request) {
                 snapshotTitle: item.snapshotTitle,
                 snapshotSellingPrice: item.snapshotSellingPrice,
                 snapshotCostPrice: item.snapshotCostPrice,
+                hargaNormal: item.hargaNormal,
+                nominalDiskon: item.nominalDiskon,
+                hargaFinal: item.hargaFinal,
                 subtotal: item.subtotal,
               },
             })

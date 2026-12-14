@@ -41,6 +41,10 @@ describe('Tandai Buku — helper wishlist', () => {
       stockTotal: 4,
       status: 'TERSEDIA',
       kategori: 'Fiksi',
+      discountType: null,
+      discountValue: null,
+      discountStartAt: null,
+      discountEndAt: null,
     })
     expect(Object.keys(dto).some((k) => /(cost|modal|laba|profit|margin)/i.test(k))).toBe(false)
   })

@@ -45,11 +45,6 @@ export const MENU_ADMIN: TautanAdmin[] = [
     deskripsi: 'Ringkasan operasional toko dalam satu halaman.',
   },
   {
-    href: '/admin/penjualan',
-    label: 'Penjualan / Pesanan',
-    deskripsi: 'Pusat seluruh operasional transaksi toko.',
-  },
-  {
     href: '/admin/banner',
     label: 'Banner Promo',
     deskripsi: 'Pengajuan dan pengelolaan banner toko.',

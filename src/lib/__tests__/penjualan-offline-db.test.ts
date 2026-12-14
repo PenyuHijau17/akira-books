@@ -265,4 +265,84 @@ describe('Tahap 11 — penjualan offline atomik & keranjang terdampak (database 
       await db.user.delete({ where: { id: admin.id } })
     }
   }, 60000)
+
+  it('mencatat judul manual tanpa mengurangi stok dan tanpa laba', async () => {
+    const db = prisma()
+    const unik = Date.now().toString(36)
+    const kunci = `uji-manual-${unik}`
+    const sekarang = new Date()
+    const hariWIB = sekarang.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
+
+    const admin = await db.user.create({
+      data: {
+        email: `manual11-${unik}@example.test`,
+        passwordHash: 'x',
+        name: 'Admin Uji Manual',
+        role: 'ADMIN_UTAMA',
+      },
+    })
+
+    try {
+      const baseline = await ringkasanLaporanKeuangan(
+        db,
+        parsePeriodeLaporan('harian', hariWIB, sekarang)
+      )
+
+      const hasil = await db.$transaction(
+        async (tx: any) =>
+          catatPenjualanOffline({
+            client: tx,
+            user: { id: admin.id, role: 'ADMIN_UTAMA' },
+            items: [
+              {
+                bookId: '',
+                manualTitle: 'Buku Catatan Komunitas',
+                quantity: 2,
+                actualSellingPrice: 25000,
+              },
+            ],
+            catatan: 'Judul di luar katalog',
+            idempotencyKey: kunci,
+            sekarang,
+          }),
+        { maxWait: 20000, timeout: 30000, isolationLevel: 'Serializable' }
+      )
+
+      expect(hasil.sudahAda).toBe(false)
+      expect(hasil.items).toHaveLength(1)
+      expect(hasil.items[0]).toMatchObject({
+        bookId: '',
+        snapshotTitle: 'Buku Catatan Komunitas',
+        quantity: 2,
+        actualSellingPrice: 25000,
+        costPrice: 0,
+        subtotal: 50000,
+      })
+
+      const sesudah = await ringkasanLaporanKeuangan(
+        db,
+        parsePeriodeLaporan('harian', hariWIB, sekarang)
+      )
+
+      // Pemasukan riil bertambah, unit bertambah, tetapi laba tidak berubah
+      // karena modal item manual tidak diketahui.
+      expect(sesudah.ringkasan.penjualanOffline).toBe(
+        baseline.ringkasan.penjualanOffline + 50000
+      )
+      expect(sesudah.ringkasan.totalUnit).toBe(baseline.ringkasan.totalUnit + 2)
+      expect(sesudah.laba.historisOffline).toBe(baseline.laba.historisOffline)
+      expect(sesudah.laba.hitungUlangOffline).toBe(baseline.laba.hitungUlangOffline)
+
+      // Tidak ada StockMovement yang dibuat untuk item manual.
+      expect(await db.stockMovement.count({ where: { reason: { contains: hasil.penjualan.id } } })).toBe(0)
+    } finally {
+      await db.notification.deleteMany({ where: { userId: admin.id } })
+      const sales = await db.offlineSale.findMany({ where: { recordedById: admin.id } })
+      for (const s of sales) {
+        await db.offlineSaleItem.deleteMany({ where: { offlineSaleId: s.id } })
+        await db.offlineSale.delete({ where: { id: s.id } })
+      }
+      await db.user.delete({ where: { id: admin.id } })
+    }
+  }, 60000)
 })

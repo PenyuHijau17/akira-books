@@ -29,6 +29,7 @@ import {
   notifikasiJadwal,
   selesaikanPengingatJadwal,
 } from '@/lib/jadwalServer'
+import { gabungkanPesananSatuBukti } from '@/lib/penggabunganPesananServer'
 
 type AktorKeputusan = { id: string; role: 'ADMIN_BIASA' | 'ADMIN_UTAMA' }
 
@@ -54,6 +55,10 @@ export async function jalankanKeputusanPembayaranUtama(
 ): Promise<Record<string, unknown>> {
   const { tx, orderId, order, bukti, state, actor, aksi, alasan, sekarang } = args
   let ringkasan: Record<string, unknown> = {}
+
+  if (order?.mergedIntoOrderId) {
+    throw new Error('Pesanan ini sudah dilebur ke pesanan utama pembayaran gabungan')
+  }
 
   if (aksi === 'PERIKSA_AWAL') {
     const keputusan = args.keputusan
@@ -240,11 +245,33 @@ export async function jalankanKeputusanPembayaranUtama(
     reason: alasan || 'Persetujuan final Admin Utama',
     client: tx,
   })
+
+  // Satu bukti dapat mencakup beberapa pesanan (OD-03). Setelah pembayaran final
+  // disetujui, seluruh item & nominal pesanan pendukung dilebur ke pesanan ini
+  // agar hanya tersisa satu data pesanan yang menyatu di semua daftar.
+  let pesananDilebur: Array<{ id: string; orderNumber: string; totalAmount: number }> = []
+  if (keputusan === 'DISETUJUI' && bukti?.id) {
+    const gabungan = await gabungkanPesananSatuBukti({
+      tx,
+      utama: {
+        id: orderId,
+        orderNumber: order.orderNumber,
+        customerId: order.customerId,
+        totalAmount: Number(order.totalAmount || 0),
+      },
+      buktiId: bukti.id,
+      actor,
+      sekarang,
+    })
+    pesananDilebur = gabungan.dilebur
+  }
+
   return {
     keputusan,
     statusOrder,
     statusBukti: statusBuktiAkhir,
     jumlahPenolakan: hasil.state.paymentRejectedCount,
+    pesananDilebur,
   }
 }
 

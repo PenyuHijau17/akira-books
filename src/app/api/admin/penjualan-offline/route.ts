@@ -11,7 +11,7 @@ import {
   daftarBukuPenjualan,
   saringPenjualanUntukPeran,
 } from '@/lib/penjualanServer'
-import { bolehLihatModalLaba } from '@/lib/penjualanOffline'
+import { bolehLihatModalLaba, pendapatanPenjualanOffline } from '@/lib/penjualanOffline'
 
 function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
@@ -33,6 +33,9 @@ const PILIHAN_SALE = {
   catatan: true,
   recordedById: true,
   idempotencyKey: true,
+  totalSebelumDiskon: true,
+  nominalDiskonTransaksi: true,
+  totalAkhir: true,
 }
 
 const PILIHAN_ITEM = {
@@ -45,6 +48,9 @@ const PILIHAN_ITEM = {
   snapshotTitle: true,
   snapshotCode: true,
   subtotal: true,
+  hargaNormal: true,
+  nominalDiskon: true,
+  hargaFinal: true,
 }
 
 export async function GET(request: Request) {
@@ -89,15 +95,23 @@ export async function GET(request: Request) {
 
     const daftar = (sales as Array<any>).map((s) => {
       const itemSale = (items as Array<any>).filter((i) => i.offlineSaleId === s.id)
-      const pendapatan = itemSale.reduce(
-        (jumlah, i) => jumlah + Number(i.subtotal || i.quantity * i.actualSellingPrice),
-        0
+      const pendapatan = pendapatanPenjualanOffline(
+        s,
+        itemSale.reduce(
+          (jumlah, i) => jumlah + Number(i.subtotal || i.quantity * i.actualSellingPrice),
+          0
+        )
       )
-      const labaHistoris = itemSale.reduce(
-        (jumlah, i) =>
-          jumlah + Number(i.quantity) * (Number(i.actualSellingPrice) - Number(i.costPrice)),
-        0
-      )
+      const itemKatalog = itemSale.filter((i) => String(i.bookId || '') !== '')
+      const labaHistoris =
+        itemKatalog.length > 0
+          ? itemKatalog.reduce(
+              (jumlah, i) =>
+                jumlah +
+                Number(i.quantity) * (Number(i.actualSellingPrice) - Number(i.costPrice)),
+              0
+            ) - Number(s.nominalDiskonTransaksi || 0)
+          : 0
       return {
         ...s,
         soldAt: new Date(s.soldAt).toISOString(),
@@ -142,20 +156,40 @@ export async function POST(request: Request) {
     if (!body) return gagal('Data penjualan tidak valid', 400)
 
     const items = Array.isArray(body.items) ? body.items : []
-    if (items.length === 0) return gagal('Minimal satu buku harus dicatat', 400)
+    if (items.length === 0) return gagal('Minimal satu buku atau judul manual harus dicatat', 400)
     if (items.length > 20) return gagal('Maksimal 20 judul per transaksi', 400)
 
     const catatan = String(body.catatan || '').trim().slice(0, 500) || null
+    const diskonTipe = String(body.diskonTipe || '').trim() || null
+    const diskonNilai = Number(body.diskonNilai || 0)
+    if (diskonTipe && diskonTipe !== 'NOMINAL' && diskonTipe !== 'PERSEN') {
+      return gagal('Jenis diskon transaksi tidak valid', 400)
+    }
+    if (diskonTipe && (!Number.isFinite(diskonNilai) || diskonNilai <= 0)) {
+      return gagal('Nilai diskon transaksi harus lebih dari 0', 400)
+    }
+    if (diskonTipe === 'PERSEN' && diskonNilai > 100) {
+      return gagal('Persen diskon transaksi maksimal 100', 400)
+    }
     const idempotencyKey = String(body.idempotencyKey || '').trim()
     if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
       return gagal('Kunci idempotensi wajib diisi (minimal 8 karakter)', 400)
     }
 
     const itemsBersih = items.map((item: any) => ({
-      bookId: String(item.bookId || ''),
+      bookId: String(item.bookId || '').trim(),
+      manualTitle: String(item.manualTitle || '').trim().slice(0, 200) || null,
       quantity: Number(item.quantity),
       actualSellingPrice: Number(item.actualSellingPrice),
     }))
+
+    const judulManualKurang = itemsBersih.some(
+      (item: { bookId: string; manualTitle: string | null }) =>
+        item.bookId === '' && String(item.manualTitle || '').length < 2
+    )
+    if (judulManualKurang) {
+      return gagal('Judul buku manual wajib diisi minimal 2 karakter', 400)
+    }
 
     const hasil = await prisma().$transaction(
       async (tx: any) => {
@@ -164,6 +198,8 @@ export async function POST(request: Request) {
           user,
           items: itemsBersih,
           catatan,
+          diskonTipe,
+          diskonNilai,
           idempotencyKey,
           sekarang: new Date(),
         })

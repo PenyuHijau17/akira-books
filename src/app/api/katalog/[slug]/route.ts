@@ -24,6 +24,10 @@ const pilihanAman = {
   stockTotal: true,
   status: true,
   categoryId: true,
+  discountType: true,
+  discountValue: true,
+  discountStartAt: true,
+  discountEndAt: true,
 }
 
 export async function GET(
@@ -84,6 +88,10 @@ export async function GET(
       stockTotal: book.stockTotal,
       status: book.status,
       kategori: kategori?.name || '',
+      discountType: book.discountType ?? null,
+      discountValue: book.discountValue ?? null,
+      discountStartAt: book.discountStartAt ?? null,
+      discountEndAt: book.discountEndAt ?? null,
     }
 
     return NextResponse.json({ books: [bukuAman], total: 1 })

@@ -127,5 +127,47 @@ describe('Penyaringan tampilan Laporan Keuangan', () => {
     expect(hasil.periode.zonaWaktu).toBe('Asia/Jakarta')
     expect(hasil.ringkasan.totalUnit).toBe(0)
     expect(hasil.riwayat).toEqual([])
+    expect(hasil.statistik.titik).toEqual([])
+    expect(hasil.statistik.topBuku).toEqual([])
+    expect(hasil.riwayatHalaman).toEqual({
+      halaman: 1,
+      perHalaman: 20,
+      total: 0,
+      totalHalaman: 1,
+    })
+  })
+
+  it('menyertakan titik grafik, Top 5, dan info paginasi riwayat', () => {
+    const hasil = saringLaporanUntukTampilan({
+      ...laporanMentah,
+      statistik: {
+        saluran: { online: 700_000, offline: 350_000 },
+        titik: [
+          { label: '08.00', online: 200_000, offline: 0 },
+          { label: '09.00', online: 500_000, offline: 350_000 },
+        ],
+        topBuku: [
+          { judul: 'Buku A', kode: 'A-1', unit: 4 },
+          { judul: 'Buku B', kode: 'B-1', unit: 3 },
+          { judul: 'Buku C', kode: 'C-1', unit: 2 },
+          { judul: 'Buku D', kode: 'D-1', unit: 2 },
+          { judul: 'Buku E', kode: 'E-1', unit: 1 },
+          { judul: 'Buku F', kode: 'F-1', unit: 1 },
+        ],
+      },
+      riwayatHalaman: { halaman: 2, perHalaman: 20, total: 41, totalHalaman: 3 },
+    })
+
+    expect(hasil.statistik.saluran).toEqual({ online: 700_000, offline: 350_000 })
+    expect(hasil.statistik.titik).toHaveLength(2)
+    expect(hasil.statistik.titik[1]).toEqual({ label: '09.00', online: 500_000, offline: 350_000 })
+    expect(hasil.statistik.topBuku).toHaveLength(5)
+    expect(hasil.statistik.topBuku[0].judul).toBe('Buku A')
+    expect(hasil.riwayatHalaman).toEqual({
+      halaman: 2,
+      perHalaman: 20,
+      total: 41,
+      totalHalaman: 3,
+    })
   })
 })

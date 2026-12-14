@@ -99,6 +99,19 @@ export function berkasAvatarDariUrl(url: string | null | undefined): string | nu
 /** Event browser: dipancarkan setelah profil/foto berubah agar Header ikut segar. */
 export const EVENT_PROFIL_BERUBAH = 'akira:profil-berubah'
 
+/** Event browser: meminta Header membuka modal profil akun dari mana pun. */
+export const EVENT_PROFIL_BUKA = 'akira:profil-buka'
+
+/**
+ * Minta Header membuka modal profil. Aman dipanggil di server (no-op) karena
+ * event browser hanya ada di lingkungan klien.
+ */
+export function bukaModalProfil(): void {
+  if (typeof window === 'undefined') return
+  if (typeof window.dispatchEvent !== 'function') return
+  window.dispatchEvent(new Event(EVENT_PROFIL_BUKA))
+}
+
 export const BATAS_PANJANG_URL_AVATAR = 2048
 
 export type HasilValidasiUrlAvatar = {

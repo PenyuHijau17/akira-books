@@ -29,6 +29,7 @@ import { TombolTandaiBuku } from '@/components/TombolTandaiBuku'
 import { kondisiBukuTampilan } from '@/lib/kondisiBuku'
 import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja'
 import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
+import { hitungDiskonSatuan, labelPersenDiskon } from '@/lib/diskon'
 
 type StatusBadgeVariant = 'success' | 'warning' | 'danger' | 'neutral'
 
@@ -80,6 +81,11 @@ function DetailBukuKonten({
     teks: string
   } | null>(null)
   const [sedangMenambah, setSedangMenambah] = useState(false)
+  // Waktu acuan diskon: deterministik saat prerender, lalu diperbarui di klien.
+  const [waktuDiskon, setWaktuDiskon] = useState<Date>(() => new Date(0))
+  useEffect(() => {
+    setWaktuDiskon(new Date())
+  }, [])
   const {
     pengguna,
     sedangMuat: sedangMuatSesi,
@@ -98,6 +104,18 @@ function DetailBukuKonten({
   // Admin tidak melihat aksi belanja; cukup info stok dan pintas kelola.
   const admin = adminDilarangBelanja(pengguna?.role)
   const bolehAksiBelanja = bolehTampilAksiBelanja(pengguna?.role, sedangMuatSesi)
+
+  // Diskon produk aktif (bila ada) untuk harga coret + harga final.
+  const hargaBuku = hitungDiskonSatuan(
+    Number(book?.sellingPrice || 0),
+    {
+      discountType: book?.discountType,
+      discountValue: book?.discountValue,
+      discountStartAt: book?.discountStartAt,
+      discountEndAt: book?.discountEndAt,
+    },
+    waktuDiskon
+  )
 
   useEffect(() => {
     let aktif = true
@@ -304,9 +322,27 @@ function DetailBukuKonten({
             <CardContent className="space-y-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">Harga Jual</p>
+                {hargaBuku.nominalDiskon > 0 && (
+                  <p className="mt-1 text-sm text-[var(--text-muted)] line-through">
+                    Rp {hargaBuku.hargaNormal.toLocaleString('id-ID')}
+                  </p>
+                )}
                 <p className="mt-1 text-3xl font-bold text-[var(--text-primary)]">
-                  Rp {Number(book.sellingPrice || 0).toLocaleString('id-ID')}
+                  Rp {hargaBuku.hargaFinal.toLocaleString('id-ID')}
                 </p>
+                {hargaBuku.nominalDiskon > 0 && (
+                  <span className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <Badge variant="danger" className="rounded-full px-2 py-0.5 text-[10px]">
+                      {labelPersenDiskon({
+                        hargaNormal: hargaBuku.hargaNormal,
+                        nominalDiskon: hargaBuku.nominalDiskon,
+                      }) ?? 'Diskon'}
+                    </Badge>
+                    <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-[10px]">
+                      Hemat Rp {hargaBuku.nominalDiskon.toLocaleString('id-ID')}
+                    </Badge>
+                  </span>
+                )}
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">Stok Tersedia</p>

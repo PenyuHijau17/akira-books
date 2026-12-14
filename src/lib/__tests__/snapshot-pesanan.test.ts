@@ -42,6 +42,9 @@ describe('Tahap 7 — Snapshot pesanan (BR-011)', () => {
       snapshotTitle: 'Laskar Pelangi',
       snapshotSellingPrice: 95000,
       snapshotCostPrice: 0,
+      hargaNormal: 95000,
+      nominalDiskon: 0,
+      hargaFinal: 95000,
       quantity: 2,
       subtotal: 190000,
     })

@@ -11,6 +11,10 @@ export type BukuUntukKeranjang = {
   stockReserved: number
   status?: string | null
   mergedIntoBookId?: string | null
+  discountType?: string | null
+  discountValue?: number | null
+  discountStartAt?: string | Date | null
+  discountEndAt?: string | Date | null
 }
 
 export type ItemKeranjang = {

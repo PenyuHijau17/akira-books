@@ -49,6 +49,7 @@ export async function GET(request: Request) {
 
     const db = prisma()
     const orders = await db.order.findMany({
+      where: { mergedIntoOrderId: null },
       orderBy: { createdAt: 'desc' },
       take: 100,
       select: PILIHAN_ORDER,

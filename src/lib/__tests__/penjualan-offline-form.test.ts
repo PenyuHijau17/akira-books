@@ -36,6 +36,9 @@ describe('Form penjualan offline — daftar buku yang dapat dipilih', () => {
       code: 'BKU-1',
       title: 'Buku Uji',
       sellingPrice: 70000,
+      hargaNormal: 70000,
+      nominalDiskon: 0,
+      hargaFinal: 70000,
       stokTersedia: 3,
     })
   })

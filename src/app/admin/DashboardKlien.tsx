@@ -88,7 +88,7 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
                 {sedangMemuat ? '…' : ringkasan?.pembayaranMenungguVerifikasi ?? 0}
               </p>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">Menunggu verifikasi / putusan</p>
-              <a href="/admin/pesanan?tab=verifikasi-bayar" className={`mt-3 ${kelasTautan}`}>
+              <a href="/admin/pesanan?tab=perlu-tindakan" className={`mt-3 ${kelasTautan}`}>
                 Buka verifikasi pembayaran
               </a>
             </CardContent>
@@ -105,7 +105,7 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
                 Pesanan pada Minggu terdekat · {formatTanggalMinggu(ringkasan?.tanggalMingguTerdekat ?? null)}
               </p>
-              <a href="/admin/pesanan?tab=konfirmasi-jadwal" className={kelasTautan}>
+              <a href="/admin/pesanan?tab=perlu-tindakan" className={kelasTautan}>
                 Buka jadwal pengambilan
               </a>
             </CardContent>
@@ -121,7 +121,7 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
               </p>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">Permintaan aktif yang belum selesai</p>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-                <a href="/admin/pesanan?tab=pembatalan-refund" className={kelasTautan}>
+                <a href="/admin/pesanan?tab=perlu-tindakan" className={kelasTautan}>
                   Tinjau pembatalan &amp; refund
                 </a>
               </div>

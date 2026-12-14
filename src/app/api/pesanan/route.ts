@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     }
 
     const pesanan = await prisma().order.findMany({
-      where: { customerId: user.id },
+      where: { customerId: user.id, mergedIntoOrderId: null },
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,

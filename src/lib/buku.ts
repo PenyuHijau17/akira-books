@@ -18,6 +18,10 @@ export function dtoBuku(buku: any, peran: RolePengguna | string) {
     stockReserved: buku.stockReserved,
     status: buku.status,
     categoryId: buku.categoryId,
+    discountType: buku.discountType ?? null,
+    discountValue: buku.discountValue ?? null,
+    discountStartAt: buku.discountStartAt ?? null,
+    discountEndAt: buku.discountEndAt ?? null,
   }
   if (boleLihatModalLaba(peran as RolePengguna)) aman.costPrice = buku.costPrice
   return aman

@@ -3,7 +3,9 @@ import {
   TAB_PROSES_PESANAN,
   pembatalanMenungguKeputusan,
   gabungkanDaftarPesanan,
+  hitungJumlahTab,
   jadwalMenungguKonfirmasi,
+  labelAksiKartu,
   labelAksiNotifikasi,
   labelTab,
   pembayaranMenungguVerifikasi,
@@ -16,42 +18,44 @@ import {
 import { kunciPesananNotifikasi } from '@/lib/notifikasiKunci'
 
 describe('Halaman Proses Pesanan terpadu', () => {
-  it('menyediakan lima tab yang diminta dan menerima query yang sah', () => {
+  it('menyediakan tiga tab alur kerja dan menerima query yang sah', () => {
     expect(TAB_PROSES_PESANAN.map((t) => t.label)).toEqual([
-      'Semua',
-      'Perlu Verifikasi Bayar',
-      'Perlu Konfirmasi Jadwal',
-      'Pembatalan',
-      'Siap Diambil / Selesai',
+      'Perlu Tindakan',
+      'Siap Diambil',
+      'Riwayat / Selesai',
     ])
     for (const tab of TAB_PROSES_PESANAN) {
       expect(tabDariQuery(tab.value)).toBe(tab.value)
       expect(labelTab(tab.value)).toBe(tab.label)
     }
-    expect(tabDariQuery(null)).toBe('semua')
-    expect(tabDariQuery('tidak-ada')).toBe('semua')
+    expect(tabDariQuery(null)).toBe('perlu-tindakan')
+    expect(tabDariQuery('tidak-ada')).toBe('perlu-tindakan')
+    // Tautan lama tetap diarahkan ke tab padanan agar tidak rusak.
+    expect(tabDariQuery('semua')).toBe('perlu-tindakan')
+    expect(tabDariQuery('verifikasi-bayar')).toBe('perlu-tindakan')
+    expect(tabDariQuery('konfirmasi-jadwal')).toBe('perlu-tindakan')
+    expect(tabDariQuery('pembatalan-refund')).toBe('perlu-tindakan')
+    expect(tabDariQuery('siap-diambil-selesai')).toBe('siap-diambil')
   })
 
   it('membuat tautan dengan ?order= agar pesanan langsung disorot', () => {
-    expect(tautanProsesPesanan('verifikasi-bayar', 'order-1')).toBe(
-      '/admin/pesanan?tab=verifikasi-bayar&order=order-1'
+    expect(tautanProsesPesanan('perlu-tindakan', 'order-1')).toBe(
+      '/admin/pesanan?tab=perlu-tindakan&order=order-1'
     )
-    expect(tautanProsesPesanan('pembatalan-refund')).toBe(
-      '/admin/pesanan?tab=pembatalan-refund'
-    )
+    expect(tautanProsesPesanan('siap-diambil')).toBe('/admin/pesanan?tab=siap-diambil')
   })
 
-  it('memetakan jenis notifikasi lama ke tab yang benar', () => {
-    expect(tabDariJenisNotifikasi('BUKTI_DIUNGGAH')).toBe('verifikasi-bayar')
-    expect(tabDariJenisNotifikasi('PENGINGAT_JADWAL')).toBe('konfirmasi-jadwal')
-    expect(tabDariJenisNotifikasi('PEMBATALAN')).toBe('pembatalan-refund')
-    expect(tabDariJenisNotifikasi('REFUND_KEPUTUSAN')).toBe('pembatalan-refund')
-    expect(tabDariJenisNotifikasi('PESANAN_DIBUAT')).toBe('semua')
-    expect(labelAksiNotifikasi('pembatalan-refund', 'PEMBATALAN')).toBe('Tinjau Pembatalan')
-    expect(labelAksiNotifikasi('pembatalan-refund', 'REFUND_KEPUTUSAN')).toBe('Tinjau Pembatalan')
+  it('memetakan jenis notifikasi lama ke antrean Perlu Tindakan', () => {
+    expect(tabDariJenisNotifikasi('BUKTI_DIUNGGAH')).toBe('perlu-tindakan')
+    expect(tabDariJenisNotifikasi('PENGINGAT_JADWAL')).toBe('perlu-tindakan')
+    expect(tabDariJenisNotifikasi('PEMBATALAN')).toBe('perlu-tindakan')
+    expect(tabDariJenisNotifikasi('REFUND_KEPUTUSAN')).toBe('perlu-tindakan')
+    expect(tabDariJenisNotifikasi('PESANAN_DIBUAT')).toBe('perlu-tindakan')
+    expect(labelAksiNotifikasi('perlu-tindakan', 'PEMBATALAN')).toBe('Tinjau Pembatalan')
+    expect(labelAksiNotifikasi('perlu-tindakan', 'REFUND_KEPUTUSAN')).toBe('Tinjau Pembatalan')
   })
 
-  it('menggabungkan tiga antrean menjadi satu pesanan tanpa duplikat', () => {
+  it('menggabungkan antrean menjadi satu pesanan tanpa duplikat', () => {
     const dasar = {
       id: 'order-1',
       orderNumber: 'AKB-20261129-000001',
@@ -78,7 +82,7 @@ describe('Halaman Proses Pesanan terpadu', () => {
       perluBayar: false,
       perluJadwal: false,
       perluPembatalan: false,
-      siapAtauSelesai: true,
+      siapDiambil: true,
       refundStatus: 'PERLU_DIPROSES',
     })
     // Status final dari sumber mana pun mengalahkan antrean pembayaran basi,
@@ -86,8 +90,42 @@ describe('Halaman Proses Pesanan terpadu', () => {
     expect(penandaStatusPesanan(hasil[0])).toEqual([
       { label: 'Siap Diambil', variant: 'success' },
     ])
-    expect(saringDaftarPesanan(hasil, 'siap-diambil-selesai')).toHaveLength(1)
-    expect(saringDaftarPesanan(gabungkanDaftarPesanan({ jadwal: [dasar] }), 'verifikasi-bayar')).toHaveLength(0)
+    expect(saringDaftarPesanan(hasil, 'siap-diambil')).toHaveLength(1)
+    expect(
+      saringDaftarPesanan(gabungkanDaftarPesanan({ jadwal: [dasar] }), 'perlu-tindakan')
+    ).toHaveLength(0)
+  })
+
+  it('menempatkan setiap pesanan tepat di satu tab dan menghitung badge', () => {
+    const dasar = {
+      id: 'order-3',
+      orderNumber: 'AKB-20261129-000003',
+      orderStatus: 'MENUNGGU_DIAMBIL',
+      paymentProofStatus: 'TERVERIFIKASI',
+      paymentReviewStatus: 'DISETUJUI',
+      paidAt: '2026-11-29T02:00:00.000Z',
+      totalAmount: 100000,
+      pickupStatus: 'DISETUJUI',
+      pickupSundayDate: '2026-12-06',
+      cancelReason: null,
+      cancelledAt: null,
+    }
+    const daftar = gabungkanDaftarPesanan({
+      semua: [
+        { ...dasar, id: 'order-1', paymentProofStatus: 'MENUNGGU_VERIFIKASI', paymentReviewStatus: 'BELUM_DIPERIKSA', paidAt: null },
+        dasar,
+        { ...dasar, id: 'order-4', orderStatus: 'SELESAI' },
+        { ...dasar, id: 'order-5', orderStatus: 'DIBATALKAN', cancelledAt: '2026-11-29T03:00:00.000Z' },
+      ],
+    })
+
+    const jumlah = hitungJumlahTab(daftar)
+    expect(jumlah).toEqual({ 'perlu-tindakan': 1, 'siap-diambil': 1, 'riwayat-selesai': 2 })
+    expect(saringDaftarPesanan(daftar, 'perlu-tindakan')).toHaveLength(1)
+    expect(saringDaftarPesanan(daftar, 'siap-diambil')).toHaveLength(1)
+    expect(saringDaftarPesanan(daftar, 'riwayat-selesai')).toHaveLength(2)
+    // Label aksi kartu mengikuti kebutuhan tindakan sebenarnya.
+    expect(labelAksiKartu(daftar.find((o) => o.id === 'order-1')!)).toBe('Verifikasi Bayar')
   })
 
   it('menghapus badge Perlu bayar begitu pembayaran lunas', () => {

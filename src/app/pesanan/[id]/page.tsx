@@ -36,6 +36,10 @@ import {
   statusRefundBerlaku,
 } from '@/lib/detailPesanan'
 import {
+  BATAS_PESANAN_PER_BUKTI,
+  batasiPesananLainGabungan,
+} from '@/lib/penggabunganPesanan'
+import {
   labelStatusBukti,
   labelStatusJadwal,
   labelStatusPesanan,
@@ -68,6 +72,7 @@ type PesananLain = {
   id: string
   orderNumber: string
   totalAmount: number
+  createdAt?: string
   orderStatus?: string
   pickupStatus?: string
   pickupGroupId?: string | null
@@ -127,6 +132,7 @@ type Pesanan = {
   pausedAt: string | null
   pausedRemainingSeconds: number | null
   cancelReason: string | null
+  mergedIntoOrderId: string | null
   totalAmount: number
   createdAt: string
   orderItems: ItemPesanan[]
@@ -134,6 +140,18 @@ type Pesanan = {
   perubahanMetode: Array<{ id: string; toMethod: string; status: string; createdAt: string }>
   riwayatJadwal: UsulanJadwal[]
   anggotaGabungan: AnggotaGabungan[]
+  pesananDigabung?: Array<{
+    id: string
+    orderNumber: string
+    totalAmount: number
+    orderStatus: string
+  }>
+  pesananUtama?: {
+    id: string
+    orderNumber: string
+    totalAmount: number
+    orderStatus: string
+  } | null
 }
 
 type QrisAktif = { id: string; imageUrl: string; keterangan: string | null; pesan: string }
@@ -322,6 +340,7 @@ function IsiDetailPesanan({
   const [perluLogin, setPerluLogin] = useState(false)
   const [bukaAksi, setBukaAksi] = useState(false)
   const [bukaModalBukti, setBukaModalBukti] = useState(false)
+  const [pratinjauBukti, setPratinjauBukti] = useState<Bukti | null>(null)
   const [modalError, setModalError] = useState<string | null>(null)
   const [batalkanUsulan, setBatalkanUsulan] = useState(false)
   const [keputusanUsulan, setKeputusanUsulan] = useState<'SETUJU' | 'TOLAK' | null>(null)
@@ -370,13 +389,22 @@ function IsiDetailPesanan({
       if (resDaftar.ok) {
         const daftar = await resDaftar.json()
         const semua: PesananLain[] = daftar.pesanan || []
+        // Satu bukti transfer maksimal untuk 3 pesanan: pesanan ini + 2 lainnya
+        // yang paling baru masih menunggu pembayaran.
+        const terbatas = batasiPesananLainGabungan({
+          utamaId: detail.id,
+          daftar: semua.filter(
+            (p: PesananLain) =>
+              p.id !== detail.id && p.orderStatus === 'MENUNGGU_PEMBAYARAN'
+          ),
+        })
         setPesananLain(
-          semua
-            .filter(
-              (p: PesananLain) =>
-                p.id !== detail.id && p.orderStatus === 'MENUNGGU_PEMBAYARAN'
-            )
-            .map((p: PesananLain) => ({ id: p.id, orderNumber: p.orderNumber, totalAmount: p.totalAmount }))
+          terbatas.map((p: PesananLain) => ({
+            id: p.id,
+            orderNumber: p.orderNumber,
+            totalAmount: p.totalAmount,
+            createdAt: p.createdAt,
+          }))
         )
       }
     } catch (error: any) {
@@ -413,6 +441,9 @@ function IsiDetailPesanan({
     !!pesanan &&
     !['SELESAI', 'DIBATALKAN'].includes(pesanan.orderStatus) &&
     !pembayaranFinal
+
+  const bisaAjukanPerubahan: boolean =
+    !!pesanan && !['SELESAI', 'DIBATALKAN'].includes(pesanan.orderStatus)
 
   const jadwalTerkunci = jadwalMenungguKonfirmasi({
     pickupStatus: pesanan?.pickupStatus,
@@ -600,11 +631,21 @@ function IsiDetailPesanan({
   }
 
   function gantiPilihan(id: string, dicentang: boolean) {
-    setDaftarTerpilih((sebelumnya) =>
-      dicentang
-        ? [...new Set([...sebelumnya, id])]
-        : sebelumnya.filter((nilai) => nilai !== id)
-    )
+    if (dicentang) {
+      if (
+        !daftarTerpilih.includes(id) &&
+        daftarTerpilih.length >= BATAS_PESANAN_PER_BUKTI
+      ) {
+        setModalError(
+          `Satu bukti pembayaran maksimal untuk ${BATAS_PESANAN_PER_BUKTI} pesanan.`
+        )
+        return
+      }
+      setModalError(null)
+      setDaftarTerpilih((sebelumnya) => [...new Set([...sebelumnya, id])])
+      return
+    }
+    setDaftarTerpilih((sebelumnya) => sebelumnya.filter((nilai) => nilai !== id))
   }
 
   async function batalkanPesanan() {
@@ -717,14 +758,38 @@ function IsiDetailPesanan({
         </Section>
       ) : !pesanan ? null : (
         <>
-          {pesanan.cancelReason && (
+          {pesanan.mergedIntoOrderId ? (
             <Section>
               <AlertBanner
-                type="warning"
-                title="Pesanan dibatalkan"
-                description={pesanan.cancelReason}
+                type="info"
+                title="Pesanan ini sudah digabungkan"
+                description={
+                  pesanan.cancelReason ||
+                  'Pesanan ini dilebur ke pesanan utama karena satu bukti pembayaran gabungan.'
+                }
               />
+              {pesanan.pesananUtama && (
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    router.push(`/pesanan/${pesanan.pesananUtama?.id}`)
+                  }
+                  className="mt-2"
+                >
+                  Buka Pesanan Utama {pesanan.pesananUtama.orderNumber}
+                </Button>
+              )}
             </Section>
+          ) : (
+            pesanan.cancelReason && (
+              <Section>
+                <AlertBanner
+                  type="warning"
+                  title="Pesanan dibatalkan"
+                  description={pesanan.cancelReason}
+                />
+              </Section>
+            )
           )}
 
           <Section>
@@ -732,19 +797,33 @@ function IsiDetailPesanan({
               {/* Kolom kiri: seluruh informasi pesanan */}
               <div className="md:col-span-7">
                 <div className="grid content-start gap-4">
-                {/* 1. Ringkasan kode & status pesanan */}
+                {/* 1. Ringkasan gabungan: status, metode, jadwal aktif, dan tenggat */}
                 <Card style={gayaKartu}>
                   <CardHeader style={gayaKepalaKartu}>
                     <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                      <h2 className="m-0 font-serif text-base text-[var(--text-primary)]">
+                      <h2 className="m-0 break-words font-serif text-base text-[var(--text-primary)]">
                         {pesanan.orderNumber}
                       </h2>
-                      <Badge
-                        variant={varianStatusPesanan(pesanan.orderStatus)}
-                        className="px-3 py-1 text-sm font-semibold"
-                      >
-                        {labelStatusPesanan(pesanan.orderStatus)}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          variant={varianStatusPesanan(pesanan.orderStatus)}
+                          className="px-3 py-1 text-sm font-semibold"
+                        >
+                          {labelStatusPesanan(pesanan.orderStatus)}
+                        </Badge>
+                        {bisaAjukanPerubahan && (
+                          <Button
+                            onClick={() => {
+                              setPesanError(null)
+                              setPesanSukses(null)
+                              setBukaAksi(true)
+                            }}
+                            className="px-3 py-1.5 text-xs"
+                          >
+                            Ajukan Perubahan
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </CardHeader>
                   <CardContent className="grid content-start">
@@ -775,29 +854,45 @@ function IsiDetailPesanan({
                       {formatPengambilanRingkas(pesanan.pickupSundayDate, tanggalMingguPendek)}
                     </BarisInfo>
                     <BarisInfo label="Tenggat pembayaran">
-                      {tanggalLengkap(pesanan.paymentDeadline)} WIB
-                    </BarisInfo>
-                    <BarisInfo label="Sisa waktu">
-                      <Badge
-                        variant={sisaDetikDihitung <= 0 ? 'danger' : 'warning'}
-                        className="px-3 py-1 text-sm font-bold tabular-nums"
-                      >
-                        {formatSisa(sisaDetikDihitung)}
-                      </Badge>
-                      {pesanan.pausedAt && typeof pesanan.pausedRemainingSeconds === 'number' ? (
-                        <span className="ml-2 align-middle text-xs font-normal text-[var(--text-secondary)]">
-                          (dijeda)
-                        </span>
-                      ) : null}
+                      <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                        <span>{tanggalLengkap(pesanan.paymentDeadline)} WIB</span>
+                        <Badge
+                          variant={sisaDetikDihitung <= 0 ? 'danger' : 'warning'}
+                          className="px-2 py-0.5 text-xs font-bold tabular-nums"
+                        >
+                          {formatSisa(sisaDetikDihitung)}
+                        </Badge>
+                        {pesanan.pausedAt &&
+                          typeof pesanan.pausedRemainingSeconds === 'number' && (
+                            <span className="text-xs font-normal text-[var(--text-secondary)]">
+                              (dijeda)
+                            </span>
+                          )}
+                      </span>
                     </BarisInfo>
                     {pesanan.paidAt && (
                       <BarisInfo label="Lunas pada">
                         {tanggalLengkap(pesanan.paidAt)} WIB
                       </BarisInfo>
                     )}
+                    {(pesanan.pesananDigabung?.length || 0) > 0 && (
+                      <BarisInfo label="Digabungkan dari">
+                        {pesanan.pesananDigabung
+                          ?.map((p) => p.orderNumber)
+                          .join(', ')}
+                      </BarisInfo>
+                    )}
                     <BarisInfo label="Dibuat">
                       {tanggalLengkap(pesanan.createdAt)} WIB
                     </BarisInfo>
+
+                    {pembayaranFinal &&
+                      !['SELESAI', 'DIBATALKAN'].includes(pesanan.orderStatus) && (
+                        <NoticeBox variant="muted" className="mt-2 text-xs">
+                          Pembayaran sudah disetujui final. Pembatalan mandiri tidak tersedia;
+                          hubungi admin untuk pembatalan dan pengajuan refund.
+                        </NoticeBox>
+                      )}
   
                     {pesanan.paymentRejectReason && (
                       <NoticeBox variant="warning" className="mt-2">
@@ -812,39 +907,18 @@ function IsiDetailPesanan({
                   </CardContent>
                 </Card>
   
-                {/* 2. Jadwal pengambilan */}
-                <Card style={gayaKartu}>
-                  <CardHeader style={gayaKepalaKartu}>
-                    <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                      <h2 className="m-0 font-serif text-base text-[var(--text-primary)]">
-                        Jadwal Pengambilan Minggu
-                      </h2>
-                      <Badge variant={varianStatusJadwal(pesanan.pickupStatus)}>
-                        {labelStatusJadwal(pesanan.pickupStatus)}
-                      </Badge>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="grid content-start gap-2">
-                    <BarisInfo label="Tanggal aktif">
-                      {formatPengambilanRingkas(
-                        pesanan.pickupSundayDate,
-                        tanggalMingguPendek
-                      )}
-                    </BarisInfo>
-                    {pesanan.pickupGroupId && (
-                      <BarisInfo label="Jadwal gabungan">
-                        {pesanan.anggotaGabungan
-                          .filter((a) => a.id !== pesanan.id)
-                          .map((a) => a.orderNumber)
-                          .join(', ') || 'pesanan lainnya'}
-                      </BarisInfo>
-                    )}
-  
+                {/* 2. Catatan jadwal: hanya tampil bila ada pengajuan atau kejadian penting */}
+                {(pesanan.completedAt ||
+                  pesanan.noShowAt ||
+                  usulanTertunda ||
+                  jadwalTerkunci) && (
+                  <div className="grid gap-2">
                     {pesanan.completedAt && (
                       <AlertBanner
                         type="success"
                         title="Pesanan selesai"
                         description={`Buku diserahkan pada ${tanggalLengkap(pesanan.completedAt)} WIB.`}
+                        className="mb-0"
                       />
                     )}
                     {pesanan.noShowAt && (
@@ -852,15 +926,16 @@ function IsiDetailPesanan({
                         type="warning"
                         title="Tidak hadir pada jadwal"
                         description={
-                          (pesanan.noShowReason || 'Customer tidak hadir sebelum pukul 09.00 WIB.') +
+                          (pesanan.noShowReason ||
+                            'Customer tidak hadir sebelum pukul 09.00 WIB.') +
                           (pesanan.noShowHoldDeadline
                             ? ` Buku ditahan sampai ${tanggalLengkap(pesanan.noShowHoldDeadline)} WIB.`
                             : '') +
                           ' Tidak ada pembatalan otomatis. Hubungi admin atau ajukan jadwal baru.'
                         }
+                        className="mb-0"
                       />
                     )}
-  
                     {usulanTertunda?.jenis === 'USULAN_ADMIN' && (
                       <AlertBanner
                         type="info"
@@ -870,41 +945,18 @@ function IsiDetailPesanan({
                           `Alasan: ${usulanTertunda.alasan || '-'}. ` +
                           'Jadwal lama tetap berlaku sampai Anda menyetujui.'
                         }
+                        className="mb-0"
                       />
                     )}
-  
-                    {jadwalTerkunci && (
-                      <AlertBanner
-                        type="info"
-                        title="Pengajuan jadwal menunggu konfirmasi"
-                        description={
-                          usulanTertunda?.jenis === 'PENGAJUAN_CUSTOMER'
-                            ? `Tanggal ${tanggalMingguPendek(usulanTertunda.tanggalBaru)} masih menunggu keputusan admin. Jadwal aktif tetap berlaku.`
-                            : 'Jadwal yang diajukan masih menunggu keputusan admin. Jadwal aktif tetap berlaku.'
-                        }
-                      />
+                    {jadwalTerkunci && usulanTertunda?.jenis !== 'USULAN_ADMIN' && (
+                      <NoticeBox variant="info" className="text-xs">
+                        {usulanTertunda?.jenis === 'PENGAJUAN_CUSTOMER'
+                          ? `Pengajuan tanggal ${tanggalMingguPendek(usulanTertunda.tanggalBaru)} masih menunggu keputusan admin. Jadwal aktif tetap berlaku.`
+                          : 'Pengajuan jadwal masih menunggu keputusan admin. Jadwal aktif tetap berlaku.'}
+                      </NoticeBox>
                     )}
-  
-                    {pesanan.riwayatJadwal.length > 0 && (
-                      <div className="grid gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
-                        <strong className="text-sm text-[var(--text-primary)]">
-                          Riwayat Pengajuan Jadwal
-                        </strong>
-                        {pesanan.riwayatJadwal.map((usulan) => (
-                          <div
-                            key={usulan.id}
-                            className="break-words text-xs leading-relaxed text-[var(--text-secondary)]"
-                          >
-                            {tanggalLengkap(usulan.createdAt)} WIB ·{' '}
-                            {usulan.jenis === 'USULAN_ADMIN' ? 'Usulan admin' : 'Pengajuan sendiri'}:{' '}
-                            {tanggalMingguPendek(usulan.tanggalBaru)} · {usulan.status}
-                            {usulan.alasan ? ` · ${usulan.alasan}` : ''}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                  </div>
+                )}
   
                 {/* 3. Daftar buku yang dipesan */}
                 <Card style={gayaKartu}>
@@ -950,8 +1002,8 @@ function IsiDetailPesanan({
               {/* Kolom kanan: pembayaran, riwayat bukti & aksi, sticky pada desktop */}
               <div className="md:col-span-5 lg:sticky lg:top-24 lg:self-start">
               <div className="grid content-start gap-4">
-                {/* Pembayaran QRIS + unggah bukti */}
-                {menungguPembayaran && (
+                {/* Pembayaran QRIS + riwayat bukti dalam satu bagian */}
+                {(menungguPembayaran || pesanan.riwayatBukti.length > 0) && (
                   <Card style={gayaKartu}>
                     <CardHeader style={gayaKepalaKartuKolom}>
                       <h2 className="m-0 font-serif text-base text-[var(--text-primary)]">
@@ -962,19 +1014,20 @@ function IsiDetailPesanan({
                       <p className="m-0 text-xs text-[var(--text-secondary)]">
                         {pesanan.paymentMethod === 'QRIS'
                           ? sudahAdaBukti
-                            ? 'Bukti pembayaran telah dikirim. Klik tombol di bawah untuk melihat pratinjau atau unggah ulang.'
-                            : 'Pindai kode QRIS toko, lalu unggah bukti transfer.'
+                            ? 'Bukti pembayaran sudah dikirim. Klik gambar kecil untuk pratinjau penuh atau unggah ulang bila diminta admin.'
+                            : 'Pindai kode QRIS toko, lalu unggah bukti transfer. Satu bukti maksimal untuk 3 pesanan.'
                           : 'Unggah bukti pembayaran bila diminta admin.'}
                       </p>
                     </CardHeader>
                     <CardContent className="grid content-start gap-2.5">
-                      {pesanan.paymentMethod === 'QRIS' &&
+                      {menungguPembayaran &&
+                        pesanan.paymentMethod === 'QRIS' &&
                         (qris ? (
                           <>
                             <img
                               src={qris.imageUrl}
                               alt="Kode QRIS toko"
-                              className="mx-auto h-auto w-full max-w-[260px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] object-contain p-1"
+                              className="mx-auto h-auto w-full max-w-[240px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] object-contain p-1"
                             />
                             {!sudahAdaBukti && (
                               <NoticeBox variant="info">{qris.pesan}</NoticeBox>
@@ -985,19 +1038,22 @@ function IsiDetailPesanan({
                             QRIS toko belum tersedia. Hubungi Admin Utama.
                           </NoticeBox>
                         ))}
-  
-                      {metodeTerkunci ? (
+
+                      {menungguPembayaran && metodeTerkunci && (
                         <NoticeBox variant="info">
                           Unggah bukti dijeda sementara sampai pengajuan ubah metode
                           diputuskan admin. Hitung mundur pembayaran juga dijeda.
                         </NoticeBox>
-                      ) : !sudahAdaBukti ? (
+                      )}
+
+                      {menungguPembayaran && !metodeTerkunci && !sudahAdaBukti && (
                         <>
                           {pesananLain.length > 0 && (
                             <div className="grid gap-1.5">
                               <NoticeBox variant="info">
-                                Jika satu transfer QRIS membayar beberapa pesanan, centang semua
-                                pesanan yang terkait:
+                                Jika satu transfer QRIS membayar beberapa pesanan, centang
+                                pesanan lain yang terkait (maksimal {BATAS_PESANAN_PER_BUKTI}{' '}
+                                pesanan termasuk pesanan ini):
                               </NoticeBox>
                               {pesananLain.map((item) => (
                                 <label
@@ -1032,25 +1088,69 @@ function IsiDetailPesanan({
                             helperText={`Total pesanan terpilih: ${rupiah(totalTerpilih)}`}
                           />
                         </>
-                      ) : null}
+                      )}
+
+                      {pesanan.riwayatBukti.length > 0 && (
+                        <div className="grid gap-2 border-t border-[var(--border-subtle)] pt-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <strong className="text-sm text-[var(--text-primary)]">
+                              Riwayat Bukti
+                            </strong>
+                            <span className="text-xs text-[var(--text-muted)]">
+                              {pesanan.riwayatBukti.length} bukti · klik untuk pratinjau
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {pesanan.riwayatBukti.map((bukti) => (
+                              <button
+                                key={bukti.id}
+                                type="button"
+                                onClick={() => setPratinjauBukti(bukti)}
+                                className="grid cursor-pointer justify-items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-1.5 transition hover:border-[var(--accent-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
+                                aria-label={`Lihat pratinjau bukti ${tanggalLengkap(bukti.uploadedAt)}`}
+                              >
+                                <img
+                                  src={bukti.imageUrl}
+                                  alt="Bukti transfer"
+                                  className="h-14 w-14 rounded-md bg-[var(--bg-surface)] object-cover"
+                                />
+                                <Badge
+                                  variant={varianStatusBukti(bukti.status)}
+                                  className="text-[9px]"
+                                >
+                                  {labelStatusBukti(bukti.status)}
+                                </Badge>
+                              </button>
+                            ))}
+                          </div>
+                          {buktiTerbaru?.rejectionReason && (
+                            <p className="m-0 text-xs text-[var(--status-danger-text)]">
+                              Alasan penolakan terakhir: {buktiTerbaru.rejectionReason}
+                            </p>
+                          )}
+                          {buktiTerbaru?.proofRequestReason && (
+                            <p className="m-0 text-xs text-[var(--status-danger-text)]">
+                              Permintaan bukti baru: {buktiTerbaru.proofRequestReason}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </CardContent>
-                    {sudahAdaBukti ? (
+                    {menungguPembayaran && !metodeTerkunci && (
                       <CardFooter style={gayaKakiKartu}>
-                        <Button
-                          onClick={() => {
-                            setPesanError(null)
-                            setPesanSukses(null)
-                            setBerkasBukti(null)
-                            setBukaModalBukti(true)
-                          }}
-                          className="w-full"
-                        >
-                          Bukti Pembayaran Terkirim
-                        </Button>
-                      </CardFooter>
-                    ) : (
-                      !metodeTerkunci && (
-                        <CardFooter style={gayaKakiKartu}>
+                        {sudahAdaBukti ? (
+                          <Button
+                            onClick={() => {
+                              setPesanError(null)
+                              setPesanSukses(null)
+                              setBerkasBukti(null)
+                              setBukaModalBukti(true)
+                            }}
+                            className="w-full"
+                          >
+                            Unggah Ulang Bukti
+                          </Button>
+                        ) : (
                           <Button
                             onClick={unggahBukti}
                             isLoading={sedangMemproses}
@@ -1059,139 +1159,85 @@ function IsiDetailPesanan({
                           >
                             Kirim Bukti Pembayaran
                           </Button>
-                        </CardFooter>
-                      )
-                    )}
-                  </Card>
-                )}
-  
-                {/* Riwayat bukti pembayaran: diposisikan tepat di bawah kartu Pembayaran QRIS */}
-                {pesanan.riwayatBukti.length > 0 && (
-                  <Card style={gayaKartu}>
-                    <CardHeader style={gayaKepalaKartuKolom}>
-                      <h2 className="m-0 font-serif text-base text-[var(--text-primary)]">
-                        Riwayat Bukti Pembayaran
-                      </h2>
-                      <p className="m-0 text-xs text-[var(--text-secondary)]">
-                        {pesanan.riwayatBukti.length} bukti pernah diunggah untuk pesanan ini.
-                      </p>
-                    </CardHeader>
-                    <CardContent className="grid content-start gap-2.5">
-                      {pesanan.riwayatBukti.map((bukti) => (
-                        <div
-                          key={bukti.id}
-                          className="flex flex-wrap gap-3 border-b border-[var(--border-subtle)] pb-2.5 last:border-b-0 last:pb-0"
-                        >
-                          <img
-                            src={bukti.imageUrl}
-                            alt="Bukti transfer"
-                            className="h-[90px] w-[90px] shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] object-contain"
-                          />
-                          <div className="min-w-0 flex-1 break-words text-xs leading-relaxed text-[var(--text-secondary)]">
-                            <div>
-                              {tanggalLengkap(bukti.uploadedAt)} WIB · {rupiah(bukti.amount)}
-                            </div>
-                            <div>Status: {labelStatusBukti(bukti.status)}</div>
-                            {bukti.rejectionReason && (
-                              <div className="text-[var(--status-danger-text)]">
-                                Alasan: {bukti.rejectionReason}
-                              </div>
-                            )}
-                            {bukti.proofRequestReason && (
-                              <div className="text-[var(--status-danger-text)]">
-                                Bukti baru: {bukti.proofRequestReason}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </CardContent>
-                  </Card>
-                )}
-  
-                {/* Satu kotak aksi: Ajukan Perubahan + navigasi */}
-                <Card style={gayaKartu}>
-                  <CardHeader style={gayaKepalaKartuKolom}>
-                    <h2 className="m-0 font-serif text-base text-[var(--text-primary)]">
-                      Aksi Pesanan
-                    </h2>
-                    <p className="m-0 text-xs text-[var(--text-secondary)]">
-                      Ajukan perubahan jadwal, pembayaran, atau pembatalan dalam satu tempat.
-                    </p>
-                  </CardHeader>
-                  <CardContent className="grid content-start gap-2.5">
-                    {pesanan.orderStatus === 'DIBATALKAN' ? (
-                      <AlertBanner
-                        type="warning"
-                        title="Pesanan dibatalkan"
-                        description={
-                          (pesanan.cancelReason || 'Pembatalan dicatat.') +
-                          ' Pembatalan bersifat final. Jika pembayaran sudah lunas, refund dikelola terpisah oleh Admin Utama.'
-                        }
-                      />
-                    ) : pesanan.orderStatus === 'SELESAI' ? (
-                      <AlertBanner
-                        type="info"
-                        title="Pesanan selesai"
-                        description="Pesanan yang sudah selesai tidak dapat diubah atau dibatalkan."
-                      />
-                    ) : (
-                      <>
-                        {pembayaranFinal && (
-                          <AlertBanner
-                            type="warning"
-                            title="Pembayaran sudah disetujui final"
-                            description="Customer tidak dapat membatalkan sendiri. Silakan hubungi admin untuk pembatalan dan pengajuan refund."
-                          />
                         )}
-                        <Button
-                          onClick={() => {
-                            setPesanError(null)
-                            setPesanSukses(null)
-                            setBukaAksi(true)
-                          }}
-                          className="w-full"
-                        >
-                          Ajukan Perubahan
-                        </Button>
-                        <p className="m-0 text-xs leading-relaxed text-[var(--text-secondary)]">
-                          Ubah jadwal pengambilan, ajukan metode pembayaran, atau
-                          batalkan pesanan melalui satu formulir.
-                        </p>
-                      </>
+                      </CardFooter>
                     )}
-                  </CardContent>
-                  <CardFooter style={gayaKakiKartu}>
-                    <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap">
-                      <Button
-                        variant="secondary"
-                        onClick={() => router.push('/pesanan')}
-                        className="w-full sm:w-auto"
-                      >
-                        Kembali ke Daftar Pesanan
-                      </Button>
-                      <Button
-                        onClick={() => router.push('/katalog')}
-                        className="w-full sm:w-auto"
-                      >
-                        Belanja Lagi
-                      </Button>
-                    </div>
-                  </CardFooter>
-                </Card>
+                  </Card>
+                )}
               </div>
               </div>
             </div>
+
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <Button
+                variant="secondary"
+                onClick={() => router.push('/pesanan')}
+                className="w-full sm:w-auto"
+              >
+                Kembali ke Daftar Pesanan
+              </Button>
+              <Button onClick={() => router.push('/katalog')} className="w-full sm:w-auto">
+                Belanja Lagi
+              </Button>
+            </div>
           </Section>
 
-          {/* Modal pratinjau & ubah bukti pembayaran terkirim */}
+          {/* Modal pratinjau penuh satu bukti pembayaran */}
+          <Modal
+            open={Boolean(pratinjauBukti)}
+            onOpenChange={(buka) => {
+              if (!buka) setPratinjauBukti(null)
+            }}
+            title="Pratinjau Bukti Pembayaran"
+            size="lg"
+          >
+            {pratinjauBukti && (
+              <div className="grid gap-3">
+                <div className="flex justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3">
+                  <img
+                    src={pratinjauBukti.imageUrl}
+                    alt="Bukti pembayaran yang telah diunggah"
+                    className="max-h-[70vh] w-auto max-w-full rounded-md object-contain"
+                  />
+                </div>
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
+                  <BarisInfo label="Waktu unggah">
+                    {tanggalLengkap(pratinjauBukti.uploadedAt)} WIB
+                  </BarisInfo>
+                  <BarisInfo label="Nominal">{rupiah(pratinjauBukti.amount)}</BarisInfo>
+                  <BarisInfo label="Status verifikasi">
+                    <Badge variant={varianStatusBukti(pratinjauBukti.status)}>
+                      {labelStatusBukti(pratinjauBukti.status)}
+                    </Badge>
+                  </BarisInfo>
+                </div>
+                {pratinjauBukti.rejectionReason && (
+                  <NoticeBox variant="warning">
+                    Alasan penolakan: {pratinjauBukti.rejectionReason}
+                  </NoticeBox>
+                )}
+                {pratinjauBukti.proofRequestReason && (
+                  <NoticeBox variant="warning">
+                    Permintaan bukti baru: {pratinjauBukti.proofRequestReason}
+                  </NoticeBox>
+                )}
+                <div className="flex justify-end">
+                  <Button variant="secondary" onClick={() => setPratinjauBukti(null)}>
+                    Tutup
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Modal>
+
+          {/* Modal unggah ulang bukti pembayaran */}
           <Modal
             open={bukaModalBukti}
             onOpenChange={setBukaModalBukti}
-            title="Bukti Pembayaran Terkirim"
-            size="lg"
+            title="Unggah Ulang Bukti Pembayaran"
+            size="sm"
           >
-            <div className="grid gap-4">
+            <div className="grid gap-3">
               {modalError && (
                 <AlertBanner
                   type="error"
@@ -1201,99 +1247,62 @@ function IsiDetailPesanan({
                   className="mb-0"
                 />
               )}
-
-              {buktiTerbaru && (
-                <section className="grid gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-4">
-                  <JudulBagian>Pratinjau Bukti Pembayaran</JudulBagian>
-                  <div className="flex justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-                    <img
-                      src={buktiTerbaru.imageUrl}
-                      alt="Bukti pembayaran yang telah diunggah"
-                      className="max-h-72 w-auto max-w-full rounded-md object-contain"
-                    />
-                  </div>
-                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2">
-                    <BarisInfo label="Waktu unggah">
-                      {tanggalLengkap(buktiTerbaru.uploadedAt)} WIB
-                    </BarisInfo>
-                    <BarisInfo label="Nominal">{rupiah(buktiTerbaru.amount)}</BarisInfo>
-                    <BarisInfo label="Status verifikasi">
-                      <Badge variant={varianStatusBukti(buktiTerbaru.status)}>
-                        {labelStatusBukti(buktiTerbaru.status)}
-                      </Badge>
-                    </BarisInfo>
-                  </div>
-                  {buktiTerbaru.rejectionReason && (
-                    <NoticeBox variant="warning">
-                      Alasan penolakan: {buktiTerbaru.rejectionReason}
-                    </NoticeBox>
+              {metodeTerkunci ? (
+                <NoticeBox variant="info">
+                  Unggah bukti dijeda sementara sampai pengajuan ubah metode diputuskan
+                  admin. Hitung mundur pembayaran juga dijeda.
+                </NoticeBox>
+              ) : (
+                <>
+                  {pesananLain.length > 0 && (
+                    <div className="grid gap-1.5">
+                      <NoticeBox variant="info">
+                        Jika satu transfer QRIS membayar beberapa pesanan, centang pesanan
+                        lain yang terkait (maksimal {BATAS_PESANAN_PER_BUKTI} pesanan
+                        termasuk pesanan ini):
+                      </NoticeBox>
+                      {pesananLain.map((item) => (
+                        <label
+                          key={item.id}
+                          className="flex items-start gap-2 text-sm text-[var(--text-primary)]"
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={daftarTerpilih.includes(item.id)}
+                            onChange={(e) => gantiPilihan(item.id, e.target.checked)}
+                          />
+                          <span className="min-w-0 break-words">
+                            {item.orderNumber} — {rupiah(item.totalAmount)}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
                   )}
-                  {buktiTerbaru.proofRequestReason && (
-                    <NoticeBox variant="warning">
-                      Permintaan bukti baru: {buktiTerbaru.proofRequestReason}
-                    </NoticeBox>
-                  )}
-                </section>
+                  <Input
+                    label="Gambar bukti transfer (JPG/PNG/WebP, maksimal 5 MB)"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => setBerkasBukti(e.target.files?.[0] ?? null)}
+                  />
+                  <Input
+                    label="Nominal transfer (Rupiah)"
+                    type="number"
+                    min={1}
+                    value={totalTransfer}
+                    onChange={(e) => setTotalTransfer(e.target.value)}
+                    helperText={`Total pesanan terpilih: ${rupiah(totalTerpilih)}`}
+                  />
+                  <Button
+                    onClick={unggahBukti}
+                    isLoading={sedangMemproses}
+                    disabled={!berkasBukti}
+                    className="w-full"
+                  >
+                    Kirim Bukti Pembayaran
+                  </Button>
+                </>
               )}
-
-              <section className="grid gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 p-4">
-                <JudulBagian>Ubah / Unggah Ulang Bukti Pembayaran</JudulBagian>
-                {metodeTerkunci ? (
-                  <NoticeBox variant="info">
-                    Unggah bukti dijeda sementara sampai pengajuan ubah metode diputuskan
-                    admin. Hitung mundur pembayaran juga dijeda.
-                  </NoticeBox>
-                ) : (
-                  <>
-                    {pesananLain.length > 0 && (
-                      <div className="grid gap-1.5">
-                        <NoticeBox variant="info">
-                          Jika satu transfer QRIS membayar beberapa pesanan, centang semua
-                          pesanan yang terkait:
-                        </NoticeBox>
-                        {pesananLain.map((item) => (
-                          <label
-                            key={item.id}
-                            className="flex items-start gap-2 text-sm text-[var(--text-primary)]"
-                          >
-                            <input
-                              type="checkbox"
-                              className="mt-1"
-                              checked={daftarTerpilih.includes(item.id)}
-                              onChange={(e) => gantiPilihan(item.id, e.target.checked)}
-                            />
-                            <span className="min-w-0 break-words">
-                              {item.orderNumber} — {rupiah(item.totalAmount)}
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                    <Input
-                      label="Gambar bukti transfer (JPG/PNG/WebP, maksimal 5 MB)"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => setBerkasBukti(e.target.files?.[0] ?? null)}
-                    />
-                    <Input
-                      label="Nominal transfer (Rupiah)"
-                      type="number"
-                      min={1}
-                      value={totalTransfer}
-                      onChange={(e) => setTotalTransfer(e.target.value)}
-                      helperText={`Total pesanan terpilih: ${rupiah(totalTerpilih)}`}
-                    />
-                    <Button
-                      onClick={unggahBukti}
-                      isLoading={sedangMemproses}
-                      disabled={!berkasBukti}
-                      className="w-full"
-                    >
-                      Kirim Bukti Pembayaran
-                    </Button>
-                  </>
-                )}
-              </section>
             </div>
           </Modal>
 

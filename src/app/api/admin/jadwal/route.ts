@@ -42,6 +42,7 @@ export async function GET(request: Request) {
 
     const orders = await prisma().order.findMany({
       where: {
+        mergedIntoOrderId: null,
         pickupStatus: { in: ['MENUNGGU_KONFIRMASI', 'PERUBAHAN_MENUNGGU_PERSETUJUAN', 'TIDAK_HADIR'] },
         orderStatus: { notIn: ['SELESAI', 'DIBATALKAN'] },
       },
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
 
     const siapSelesai = await prisma().order.findMany({
       where: {
+        mergedIntoOrderId: null,
         orderStatus: { in: ['MENUNGGU_DIAMBIL', 'SUDAH_DIBAYAR'] },
         paymentProofStatus: 'TERVERIFIKASI',
         stockSold: false,

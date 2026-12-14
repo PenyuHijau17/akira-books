@@ -17,6 +17,10 @@ export const pilihanBukuTandaan = {
   stockTotal: true,
   status: true,
   categoryId: true,
+  discountType: true,
+  discountValue: true,
+  discountStartAt: true,
+  discountEndAt: true,
 }
 
 export type BukuTandaan = {
@@ -33,6 +37,10 @@ export type BukuTandaan = {
   stockTotal: number
   status: string
   kategori: string
+  discountType?: string | null
+  discountValue?: number | null
+  discountStartAt?: string | Date | null
+  discountEndAt?: string | Date | null
 }
 
 /**
@@ -55,6 +63,10 @@ export function dtoBukuTandaan(book: any, namaKategori = ''): BukuTandaan {
     stockTotal: book.stockTotal,
     status: book.status,
     kategori: namaKategori || '',
+    discountType: book.discountType ?? null,
+    discountValue: book.discountValue ?? null,
+    discountStartAt: book.discountStartAt ?? null,
+    discountEndAt: book.discountEndAt ?? null,
   }
 }
 

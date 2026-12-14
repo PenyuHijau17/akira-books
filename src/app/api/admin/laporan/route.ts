@@ -31,7 +31,11 @@ export async function GET(request: Request) {
       return gagal(error?.message || 'Periode laporan tidak valid', 400)
     }
 
-    const laporan = await ringkasanLaporanKeuangan(prisma(), periode)
+    const halamanMentah = Number(searchParams.get('halaman') || 1)
+    const halaman =
+      Number.isFinite(halamanMentah) && halamanMentah >= 1 ? Math.trunc(halamanMentah) : 1
+
+    const laporan = await ringkasanLaporanKeuangan(prisma(), periode, { halaman })
     return NextResponse.json({
       ...laporan,
       hakAkses: { bisaLihatKeuangan: true },

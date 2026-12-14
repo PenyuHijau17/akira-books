@@ -192,4 +192,94 @@ describe('Tahap 11 — periode laporan WIB (BR-009/NFR-06)', () => {
     expect(() => parsePeriodeLaporan('bulanan', '2026-13', sekarang)).toThrow()
     expect(() => parsePeriodeLaporan('mingguan', '2026', sekarang)).toThrow()
   })
+
+  it('periode mingguan mengikuti Senin–Minggu WIB dari tanggal acuan', () => {
+    // 26 Nov 2026 adalah Kamis → Senin 23 Nov 2026 s.d. Minggu 29 Nov 2026 WIB.
+    const periode = parsePeriodeLaporan('mingguan', '2026-11-26', sekarang)
+    expect(periode.jenis).toBe('mingguan')
+    expect(periode.mulai.toISOString()).toBe('2026-11-22T17:00:00.000Z')
+    expect(periode.sampai.toISOString()).toBe('2026-11-29T17:00:00.000Z')
+    expect(periode.label).toContain('23')
+    expect(periode.label).toContain('29')
+
+    // Tanggal yang sudah Senin tetap dihitung mulai hari itu.
+    const senin = parsePeriodeLaporan('mingguan', '2026-11-23', sekarang)
+    expect(senin.mulai.toISOString()).toBe('2026-11-22T17:00:00.000Z')
+
+    // Minggu tetap masuk minggu yang sama (bukan minggu berikutnya).
+    const minggu = parsePeriodeLaporan('mingguan', '2026-11-29', sekarang)
+    expect(minggu.mulai.toISOString()).toBe('2026-11-22T17:00:00.000Z')
+  })
+})
+
+describe('Tahap 14 — item manual non-katalog pada penjualan offline', () => {
+  it('menerima judul manual tanpa bookId dan tidak menyentuh stok', () => {
+    const hasil = rencanaPenjualanOffline(
+      [
+        { bookId: 'buku-1', quantity: 1, actualSellingPrice: 75000 },
+        { bookId: '', manualTitle: 'Buku Catatan Komunitas', quantity: 2, actualSellingPrice: 20000 },
+      ],
+      { 'buku-1': buku }
+    )
+
+    expect(hasil.valid).toBe(true)
+    expect(hasil.rencana).toHaveLength(2)
+
+    const manual = hasil.rencana.find((r) => r.manual)
+    expect(manual).toMatchObject({
+      bookId: '',
+      manual: true,
+      title: 'Buku Catatan Komunitas',
+      quantity: 2,
+      actualSellingPrice: 20000,
+      costPrice: 0,
+      stokSebelum: 0,
+      stokSesudah: 0,
+    })
+  })
+
+  it('menolak judul manual kosong atau terlalu pendek', () => {
+    expect(
+      rencanaPenjualanOffline([{ bookId: '', manualTitle: '', quantity: 1, actualSellingPrice: 20000 }], {})
+        .valid
+    ).toBe(false)
+    expect(
+      rencanaPenjualanOffline([{ bookId: '', manualTitle: 'A', quantity: 1, actualSellingPrice: 20000 }], {})
+        .valid
+    ).toBe(false)
+  })
+
+  it('tetap memvalidasi kuantitas dan harga item manual', () => {
+    expect(
+      rencanaPenjualanOffline(
+        [{ bookId: '', manualTitle: 'Buku Manual', quantity: 0, actualSellingPrice: 20000 }],
+        {}
+      ).valid
+    ).toBe(false)
+    expect(
+      rencanaPenjualanOffline(
+        [{ bookId: '', manualTitle: 'Buku Manual', quantity: 1, actualSellingPrice: 0 }],
+        {}
+      ).valid
+    ).toBe(false)
+  })
+
+  it('hanya berisi item manual tetap dianggap transaksi valid', () => {
+    const hasil = rencanaPenjualanOffline(
+      [{ bookId: '', manualTitle: 'Buku Manual', quantity: 1, actualSellingPrice: 15000 }],
+      {}
+    )
+    expect(hasil.valid).toBe(true)
+    expect(hasil.rencana[0].manual).toBe(true)
+  })
+
+  it('memakai harga final item manual sebagai harga normal (tanpa diskon produk)', () => {
+    const hasil = rencanaPenjualanOffline(
+      [{ bookId: '', manualTitle: 'Buku Manual', quantity: 3, actualSellingPrice: 15000 }],
+      {}
+    )
+    expect(hasil.rencana[0].hargaNormal).toBe(15000)
+    expect(hasil.rencana[0].nominalDiskon).toBe(0)
+    expect(hasil.rencana[0].hargaFinal).toBe(15000)
+  })
 })

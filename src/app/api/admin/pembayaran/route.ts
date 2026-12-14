@@ -20,6 +20,7 @@ export async function GET(request: Request) {
 
     const orders = await prisma().order.findMany({
       where: {
+        mergedIntoOrderId: null,
         OR: [
           { paymentProofStatus: { in: ['MENUNGGU_VERIFIKASI', 'PERLU_BUKTI_BARU'] } },
           {

@@ -104,6 +104,13 @@ model Book {
   stockReserved      Int         // Stok ditahan order aktif (BR-010)
   status             String      // "TERSEDIA" | "SEDANG_DIPESAN" | "TERJUAL" | "NONAKTIF"
 
+  // Diskon produk (Tahap 14): potongan harga jual per judul.
+  // discountType: "NOMINAL" (rupiah) | "PERSEN" (%) | null (tanpa diskon).
+  discountType       String?     // "NOMINAL" | "PERSEN"
+  discountValue      Int?        // Nominal rupiah atau persen 1..100
+  discountStartAt    DateTime?   // Opsional: awal masa berlaku
+  discountEndAt      DateTime?   // Opsional: akhir masa berlaku
+
   // OD-02: Kolom penggabungan buku duplikat
   mergedIntoBookId   String?     // Referensi ke buku utama jika ini adalah duplikat
 
@@ -252,6 +259,11 @@ model Order {
   koreksiSelesaiAt   DateTime?   // Waktu koreksi pesanan Selesai oleh Admin Utama
   koreksiSelesaiById String?     // Admin Utama yang mengoreksi Selesai
 
+  // ===== Tahap 14: penggabungan bukti pembayaran multi-order =====
+  // Pesanan yang dilebur ke pesanan utama setelah satu bukti QRIS gabungan
+  // disetujui Admin Utama. Item & nominal dipindahkan ke pesanan utama.
+  mergedIntoOrderId  String?
+
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @default(now()) @updatedAt
 
@@ -260,6 +272,7 @@ model Order {
 
   @@index([customerId])
   @@index([orderStatus])
+  @@index([mergedIntoOrderId])
 }
 
 // OrderItem: snapshot harga & kuantitas per buku di dalam order (BR-011)
@@ -272,6 +285,10 @@ model OrderItem {
   snapshotTitle String      // Judul pada saat order dibuat (tidak berubah)
   snapshotSellingPrice Int      // Harga jual pada saat order (BR-011 - snapshot tidak berubah)
   snapshotCostPrice Int       // Cost price snapshot (Rahasia: Admin Utama, BR-004)
+  // Snapshot keuangan diskon produk (Tahap 14) — semua nilai per unit.
+  hargaNormal   Int         @default(0) // Harga jual sebelum diskon
+  nominalDiskon Int         @default(0) // Potongan diskon per unit
+  hargaFinal    Int         @default(0) // Harga jual setelah diskon
   subtotal      Int         @default(0) // quantity x snapshotSellingPrice
 
   // FK ke Order
@@ -471,6 +488,13 @@ model OfflineSale {
   catatan       String?     // Catatan opsional dari admin
   idempotencyKey String?    @unique // Anti-duplikat pencatatan (BR-008)
 
+  // Diskon transaksi kasir (Tahap 14): potongan dari total setelah diskon produk.
+  diskonTipe     String?    // "NOMINAL" | "PERSEN"
+  diskonNilai    Int        @default(0)
+  nominalDiskonTransaksi Int @default(0) // Nilai potongan transaksi (rupiah)
+  totalSebelumDiskon Int    @default(0)  // Jumlah subtotal item setelah diskon produk
+  totalAkhir     Int        @default(0)  // Uang riil yang dibayar setelah semua diskon
+
   // FK ke User
   userUserId    String
 
@@ -483,8 +507,12 @@ model OfflineSaleItem {
   offlineSaleId String
   bookId        String
   quantity      Int
-  actualSellingPrice Int     // Harga jual aktual (boleh beda dari katalog)
+  actualSellingPrice Int     // Harga jual aktual (boleh beda dari katalog) = hargaFinal
   costPrice     Int          // Snapshot modal per unit saat transaksi (BR-021/BR-022)
+  // Snapshot keuangan diskon produk (Tahap 14) — semua nilai per unit.
+  hargaNormal   Int         @default(0)
+  nominalDiskon Int         @default(0)
+  hargaFinal    Int         @default(0)
   snapshotTitle String      @default("")
   snapshotCode  String      @default("")
   subtotal      Int         @default(0) // quantity x actualSellingPrice

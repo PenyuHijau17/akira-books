@@ -14,7 +14,7 @@ export default async function HalamanPembatalanAdmin({
   const { order } = await searchParams
   redirect(
     order
-      ? `/admin/pesanan?tab=pembatalan-refund&order=${encodeURIComponent(order)}`
-      : '/admin/pesanan?tab=pembatalan-refund'
+      ? `/admin/pesanan?tab=perlu-tindakan&order=${encodeURIComponent(order)}`
+      : '/admin/pesanan?tab=perlu-tindakan'
   )
 }

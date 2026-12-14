@@ -3,6 +3,7 @@
 // Referensi: FR-ORD-002, BR-008 (idempotensi), BR-011 (snapshot), BR-013 (toko libur), BR-018 (Minggu).
 
 import type { BukuUntukKeranjang, ItemKeranjang } from '@/lib/keranjang'
+import { hitungDiskonSatuan } from '@/lib/diskon'
 
 export const TENGGAT_PEMBAYARAN_JAM = 24
 
@@ -200,6 +201,9 @@ export type SnapshotItemPesanan = {
   snapshotTitle: string
   snapshotSellingPrice: number
   snapshotCostPrice: number
+  hargaNormal: number
+  nominalDiskon: number
+  hargaFinal: number
   quantity: number
   subtotal: number
 }
@@ -215,7 +219,8 @@ export type HasilSnapshotPesanan = {
  */
 export function hitungSnapshotPesanan(
   items: ItemKeranjang[],
-  bukuMap: Record<string, BukuUntukKeranjang | null | undefined>
+  bukuMap: Record<string, BukuUntukKeranjang | null | undefined>,
+  sekarang: Date = new Date()
 ): HasilSnapshotPesanan {
   const snapshotItems: SnapshotItemPesanan[] = []
 
@@ -223,17 +228,30 @@ export function hitungSnapshotPesanan(
     const buku = bukuMap[item.bookId]
     if (!buku) continue
 
-    const harga = buku.sellingPrice ?? 0
+    const hargaNormal = buku.sellingPrice ?? 0
     const modal = (buku as BukuUntukKeranjang & { costPrice?: number }).costPrice ?? 0
+    const diskon = hitungDiskonSatuan(
+      hargaNormal,
+      {
+        discountType: (buku as BukuUntukKeranjang).discountType,
+        discountValue: (buku as BukuUntukKeranjang).discountValue,
+        discountStartAt: (buku as BukuUntukKeranjang).discountStartAt,
+        discountEndAt: (buku as BukuUntukKeranjang).discountEndAt,
+      },
+      sekarang
+    )
 
     snapshotItems.push({
       bookId: buku.id,
       snapshotCode: buku.code ?? '',
       snapshotTitle: buku.title ?? '',
-      snapshotSellingPrice: harga,
+      snapshotSellingPrice: diskon.hargaNormal,
       snapshotCostPrice: modal,
+      hargaNormal: diskon.hargaNormal,
+      nominalDiskon: diskon.nominalDiskon,
+      hargaFinal: diskon.hargaFinal,
       quantity: item.quantity,
-      subtotal: harga * item.quantity,
+      subtotal: diskon.hargaFinal * item.quantity,
     })
   }
 

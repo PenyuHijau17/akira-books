@@ -23,11 +23,12 @@ import {
 import {
   formatRupiahPenjualan as rupiah,
   hargaAwalPenjualan,
-  labelBukuFormPenjualan,
   saringBukuFormPenjualan,
   teksHargaKatalog,
   type BukuFormPenjualan,
 } from '@/lib/penjualanOffline'
+import { hitungDiskonTransaksi, labelPersenDiskon } from '@/lib/diskon'
+import { PilihBukuCombobox } from '@/components/PilihBukuCombobox'
 
 type ItemPenjualan = {
   id: string
@@ -36,6 +37,9 @@ type ItemPenjualan = {
   actualSellingPrice: number
   snapshotTitle: string
   subtotal: number
+  hargaNormal?: number | null
+  nominalDiskon?: number | null
+  hargaFinal?: number | null
 }
 
 type Penjualan = {
@@ -88,9 +92,13 @@ export default function HalamanPenjualanOffline() {
   const [koreksiMenunggu, setKoreksiMenunggu] = useState<Koreksi[]>([])
   const [bisaLihatKeuangan, setBisaLihatKeuangan] = useState(false)
   const [bookId, setBookId] = useState('')
+  const [modeManual, setModeManual] = useState(false)
+  const [judulManual, setJudulManual] = useState('')
   const [kuantitas, setKuantitas] = useState('1')
   const [hargaJual, setHargaJual] = useState('')
   const [catatan, setCatatan] = useState('')
+  const [diskonTipe, setDiskonTipe] = useState('')
+  const [diskonNilai, setDiskonNilai] = useState('0')
   const [idempotencyKey, setIdempotencyKey] = useState('')
   const [terpilih, setTerpilih] = useState<string | null>(null)
   const [detail, setDetail] = useState<Detail | null>(null)
@@ -105,6 +113,15 @@ export default function HalamanPenjualanOffline() {
   const [sedangMemproses, setSedangMemproses] = useState(false)
 
   const bukuTerpilih = daftarBuku.find((b) => b.id === bookId) ?? null
+
+  // Pratinjau diskon transaksi: subtotal setelah diskon produk, lalu potongan kasir.
+  const hargaSatuanPratinjau = Number(hargaJual || hargaAwalPenjualan(bukuTerpilih) || 0)
+  const subtotalPratinjau = hargaSatuanPratinjau * Math.max(1, Number(kuantitas || 1))
+  const pratinjauDiskon = hitungDiskonTransaksi(
+    subtotalPratinjau,
+    diskonTipe || null,
+    Number(diskonNilai || 0)
+  )
 
   const muatDaftar = useCallback(async () => {
     setSedangMemuat(true)
@@ -171,7 +188,19 @@ export default function HalamanPenjualanOffline() {
 
   async function catatPenjualan() {
     const buku = daftarBuku.find((b) => b.id === bookId)
-    if (!buku) {
+    if (modeManual) {
+      if (judulManual.trim().length < 2) {
+        setPesan({
+          jenis: 'error',
+          teks: 'Judul buku manual wajib diisi minimal 2 karakter',
+        })
+        return
+      }
+      if (!Number(hargaJual || 0)) {
+        setPesan({ jenis: 'error', teks: 'Harga jual aktual per unit wajib diisi' })
+        return
+      }
+    } else if (!buku) {
       setPesan({ jenis: 'error', teks: 'Pilih judul buku terlebih dahulu' })
       return
     }
@@ -184,12 +213,21 @@ export default function HalamanPenjualanOffline() {
         body: JSON.stringify({
           idempotencyKey: idempotencyKey || kunciBaru(),
           catatan,
+          diskonTipe: diskonTipe || null,
+          diskonNilai: diskonTipe ? Number(diskonNilai || 0) : 0,
           items: [
-            {
-              bookId,
-              quantity: Number(kuantitas),
-              actualSellingPrice: Number(hargaJual || hargaAwalPenjualan(buku)),
-            },
+            modeManual
+              ? {
+                  bookId: '',
+                  manualTitle: judulManual.trim(),
+                  quantity: Number(kuantitas),
+                  actualSellingPrice: Number(hargaJual || 0),
+                }
+              : {
+                  bookId,
+                  quantity: Number(kuantitas),
+                  actualSellingPrice: Number(hargaJual || hargaAwalPenjualan(buku!)),
+                },
           ],
         }),
       })
@@ -197,9 +235,12 @@ export default function HalamanPenjualanOffline() {
       if (!res.ok) throw new Error(isi?.error || 'Penjualan gagal dicatat')
       setPesan({ jenis: 'success', teks: isi.pesan || 'Penjualan offline berhasil dicatat.' })
       setBookId('')
+      setJudulManual('')
       setKuantitas('1')
       setHargaJual('')
       setCatatan('')
+      setDiskonTipe('')
+      setDiskonNilai('0')
       setIdempotencyKey(kunciBaru())
       await muatDaftar()
       if (isi?.penjualan?.id) await muatDetail(isi.penjualan.id)
@@ -288,33 +329,74 @@ export default function HalamanPenjualanOffline() {
               </h2>
             </CardHeader>
             <CardContent style={{ display: 'grid', gap: '0.65rem' }}>
-              <Input
-                as="select"
-                label="Judul buku"
-                value={bookId}
-                onChange={(e) => {
-                  setBookId(e.target.value)
-                  setHargaJual(
-                    hargaAwalPenjualan(daftarBuku.find((b) => b.id === e.target.value))
-                  )
-                }}
-                options={[
-                  {
-                    value: '',
-                    label: daftarBuku.length
-                      ? 'Pilih judul buku'
-                      : 'Tidak ada buku dengan stok tersedia',
-                  },
-                  ...daftarBuku.map((b) => ({
-                    value: b.id,
-                    label: labelBukuFormPenjualan(b),
-                  })),
-                ]}
-              />
-              {bukuTerpilih && (
-                <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
-                  {teksHargaKatalog(bukuTerpilih)}
-                </NoticeBox>
+              {/* Mode pemilihan: buku katalog (combobox cari) atau judul manual non-katalog. */}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModeManual(false)
+                    setJudulManual('')
+                  }}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    !modeManual
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Buku Katalog
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModeManual(true)
+                    setBookId('')
+                    setHargaJual('')
+                  }}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    modeManual
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Judul Manual (non-katalog)
+                </button>
+              </div>
+
+              {modeManual ? (
+                <>
+                  <Input
+                    type="text"
+                    label="Judul buku manual"
+                    placeholder="Mis. Buku catatan komunitas"
+                    helperText="Tidak mengurangi stok katalog; hanya dicatat sebagai pemasukan."
+                    value={judulManual}
+                    onChange={(e) => setJudulManual(e.target.value)}
+                  />
+                  <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                    Judul di luar katalog tidak memiliki modal, sehingga tidak dihitung dalam laba.
+                  </NoticeBox>
+                </>
+              ) : (
+                <>
+                  <PilihBukuCombobox
+                    daftarBuku={daftarBuku}
+                    value={bookId}
+                    onChange={(id) => {
+                      setBookId(id)
+                      setHargaJual(hargaAwalPenjualan(daftarBuku.find((b) => b.id === id)))
+                    }}
+                    helperText={
+                      daftarBuku.length
+                        ? 'Ketik judul atau kode untuk menyaring daftar.'
+                        : 'Tidak ada buku dengan stok tersedia. Gunakan mode judul manual.'
+                    }
+                  />
+                  {bukuTerpilih && (
+                    <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                      {teksHargaKatalog(bukuTerpilih)}
+                    </NoticeBox>
+                  )}
+                </>
               )}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
                 <Input
@@ -339,6 +421,39 @@ export default function HalamanPenjualanOffline() {
                 value={catatan}
                 onChange={(e) => setCatatan(e.target.value)}
               />
+
+              {/* Diskon transaksi (Tahap 14): potongan kasir dari total setelah diskon produk. */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                <Input
+                  as="select"
+                  label="Diskon Transaksi"
+                  value={diskonTipe}
+                  onChange={(e) => setDiskonTipe(e.target.value)}
+                  options={[
+                    { value: '', label: 'Tanpa diskon' },
+                    { value: 'NOMINAL', label: 'Nominal (Rp)' },
+                    { value: 'PERSEN', label: 'Persen (%)' },
+                  ]}
+                />
+                <Input
+                  type="number"
+                  min={0}
+                  label={diskonTipe === 'PERSEN' ? 'Nilai Diskon (%)' : 'Nilai Diskon (Rp)'}
+                  value={diskonNilai}
+                  onChange={(e) => setDiskonNilai(e.target.value)}
+                  disabled={!diskonTipe}
+                />
+              </div>
+              <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                Subtotal: {rupiah(subtotalPratinjau)}
+                {pratinjauDiskon.nominalDiskon > 0 && (
+                  <>
+                    {' · '}Diskon: -{rupiah(pratinjauDiskon.nominalDiskon)}
+                  </>
+                )}
+                <br />
+                <strong>Total dibayar: {rupiah(pratinjauDiskon.totalAkhir)}</strong>
+              </NoticeBox>
             </CardContent>
             <CardFooter style={{ marginTop: '0.75rem', paddingTop: '0.7rem' }}>
               <Button onClick={catatPenjualan} isLoading={sedangMemproses}>
@@ -406,6 +521,14 @@ export default function HalamanPenjualanOffline() {
               {detail.items.map((item) => (
                 <div key={item.id} style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                   {item.snapshotTitle} · {item.quantity} eksemplar ·{' '}
+                  {Number(item.nominalDiskon || 0) > 0 && (
+                    <Badge variant="danger" className="mr-1 rounded-full px-1.5 py-0 text-[9px]">
+                      {labelPersenDiskon({
+                        hargaNormal: item.hargaNormal || item.actualSellingPrice,
+                        nominalDiskon: item.nominalDiskon || 0,
+                      }) ?? 'Diskon'}
+                    </Badge>
+                  )}
                   {rupiah(item.actualSellingPrice)} per unit → {rupiah(item.subtotal)}
                 </div>
               ))}

@@ -2,13 +2,15 @@
 // Logika murni halaman pemrosesan pesanan terpadu (/admin/pesanan).
 // Dipakai oleh UI, tautan notifikasi, dan unit test. GR-03: tidak memuat
 // field modal/laba; semua data yang masuk sudah disaring di API server.
+//
+// Rombakan Tahap 14: alur kerja admin dipadatkan menjadi TIGA tab tanpa
+// duplikasi. Setiap pesanan berada tepat di satu tab:
+//   1. perlu-tindakan  — butuh verifikasi bayar / konfirmasi jadwal / keputusan
+//      pembatalan, atau masih menunggu langkah pelanggan.
+//   2. siap-diambil    — sudah dibayar & jadwal disetujui, siap diserahkan.
+//   3. riwayat-selesai — sudah diambil (SELESAI) atau dibatalkan.
 
-export type TabProsesPesanan =
-  | 'semua'
-  | 'verifikasi-bayar'
-  | 'konfirmasi-jadwal'
-  | 'pembatalan-refund'
-  | 'siap-diambil-selesai'
+export type TabProsesPesanan = 'perlu-tindakan' | 'siap-diambil' | 'riwayat-selesai'
 
 export type TabPesananTampil = {
   value: TabProsesPesanan
@@ -18,40 +20,41 @@ export type TabPesananTampil = {
 
 export const TAB_PROSES_PESANAN: TabPesananTampil[] = [
   {
-    value: 'semua',
-    label: 'Semua',
-    deskripsi: 'Seluruh pesanan yang perlu diproses.',
+    value: 'perlu-tindakan',
+    label: 'Perlu Tindakan',
+    deskripsi: 'Verifikasi bayar, konfirmasi jadwal, atau keputusan pembatalan.',
   },
   {
-    value: 'verifikasi-bayar',
-    label: 'Perlu Verifikasi Bayar',
-    deskripsi: 'Bukti pembayaran menunggu pemeriksaan atau putusan.',
+    value: 'siap-diambil',
+    label: 'Siap Diambil',
+    deskripsi: 'Sudah dibayar & siap diserahkan di booth CFD.',
   },
   {
-    value: 'konfirmasi-jadwal',
-    label: 'Perlu Konfirmasi Jadwal',
-    deskripsi: 'Jadwal Minggu menunggu keputusan atau perubahan.',
-  },
-  {
-    value: 'pembatalan-refund',
-    label: 'Pembatalan',
-    deskripsi: 'Tinjauan pengajuan pembatalan yang belum diputuskan.',
-  },
-  {
-    value: 'siap-diambil-selesai',
-    label: 'Siap Diambil / Selesai',
-    deskripsi: 'Pesanan siap diserahkan atau sudah selesai.',
+    value: 'riwayat-selesai',
+    label: 'Riwayat / Selesai',
+    deskripsi: 'Pesanan sudah diambil atau dibatalkan.',
   },
 ]
 
 const DAFTAR_TAB = new Set<string>(TAB_PROSES_PESANAN.map((item) => item.value))
 
+/** Nilai tab lama tetap diterima agar tautan lama/notifikasi tidak rusak. */
+const TAB_LEGACY: Record<string, TabProsesPesanan> = {
+  semua: 'perlu-tindakan',
+  'verifikasi-bayar': 'perlu-tindakan',
+  'konfirmasi-jadwal': 'perlu-tindakan',
+  'pembatalan-refund': 'perlu-tindakan',
+  'siap-diambil-selesai': 'siap-diambil',
+}
+
 export function tabDariQuery(nilai: string | null | undefined): TabProsesPesanan {
-  return DAFTAR_TAB.has(String(nilai || '')) ? (String(nilai) as TabProsesPesanan) : 'semua'
+  const bersih = String(nilai || '')
+  if (DAFTAR_TAB.has(bersih)) return bersih as TabProsesPesanan
+  return TAB_LEGACY[bersih] ?? 'perlu-tindakan'
 }
 
 export function labelTab(tab: TabProsesPesanan): string {
-  return TAB_PROSES_PESANAN.find((item) => item.value === tab)?.label || 'Semua'
+  return TAB_PROSES_PESANAN.find((item) => item.value === tab)?.label || 'Perlu Tindakan'
 }
 
 export function tautanProsesPesanan(tab: TabProsesPesanan, orderId?: string | null): string {
@@ -61,31 +64,42 @@ export function tautanProsesPesanan(tab: TabProsesPesanan, orderId?: string | nu
 
 /** Aksi utama pada kartu notifikasi sesuai tab tujuan. */
 export function labelAksiNotifikasi(tab: TabProsesPesanan, jenis?: string | null): string {
+  const nilai = String(jenis || '').toUpperCase()
   switch (tab) {
-    case 'verifikasi-bayar':
-      return 'Proses Pembayaran'
-    case 'konfirmasi-jadwal':
-      return 'Proses Jadwal'
-    case 'pembatalan-refund':
-      // Pengembalian dana kini diurus langsung oleh pembeli melalui Admin Utama.
-      return 'Tinjau Pembatalan'
-    case 'siap-diambil-selesai':
+    case 'perlu-tindakan':
+      if (nilai.startsWith('PEMBATALAN') || nilai.startsWith('REFUND')) {
+        return 'Tinjau Pembatalan'
+      }
+      if (nilai.startsWith('JADWAL') || nilai.startsWith('PENGINGAT_JADWAL')) {
+        return 'Proses Jadwal'
+      }
+      if (nilai.startsWith('BUKTI') || nilai.startsWith('PEMBAYARAN')) {
+        return 'Proses Pembayaran'
+      }
+      return 'Proses Pesanan'
+    case 'siap-diambil':
+      return 'Lihat Pesanan Siap Diambil'
+    case 'riwayat-selesai':
       return 'Lihat Pesanan Selesai'
     default:
       return 'Buka Proses Pesanan'
   }
 }
 
-/** Jenis notifikasi lama dipetakan ke tab yang benar di halaman terpadu. */
+/**
+ * Jenis notifikasi dipetakan ke tab tujuan. Tindakan bayar, jadwal, dan
+ * pembatalan semuanya berkumpul di antrean "Perlu Tindakan".
+ */
 export function tabDariJenisNotifikasi(
   jenis: string | null | undefined,
   kategori: string | null | undefined = null
 ): TabProsesPesanan {
   const nilai = String(jenis || '').toUpperCase()
-  if (nilai.startsWith('PEMBATALAN')) return 'pembatalan-refund'
-  if (nilai.startsWith('REFUND')) return 'pembatalan-refund'
+  if (nilai.startsWith('PEMBATALAN') || nilai.startsWith('REFUND')) {
+    return 'perlu-tindakan'
+  }
   if (nilai.startsWith('JADWAL') || nilai.startsWith('PENGINGAT_JADWAL')) {
-    return 'konfirmasi-jadwal'
+    return 'perlu-tindakan'
   }
   if (
     nilai.startsWith('BUKTI') ||
@@ -98,9 +112,9 @@ export function tabDariJenisNotifikasi(
     nilai.startsWith('PENGINGAT_PUTUSAN') ||
     String(kategori || '').toUpperCase() === 'PEMBAYARAN'
   ) {
-    return 'verifikasi-bayar'
+    return 'perlu-tindakan'
   }
-  return 'semua'
+  return 'perlu-tindakan'
 }
 
 export type ItemPesananTerpadu = {
@@ -117,13 +131,17 @@ export type ItemPesananTerpadu = {
   refundStatus: string | null
   cancelReason: string | null
   cancelledAt: string | null
+  pembeliNama: string | null
+  ringkasanBuku: string | null
+  jumlahItem: number
   perluBayar: boolean
   perluJadwal: boolean
   perluPembatalan: boolean
-  siapAtauSelesai: boolean
+  siapDiambil: boolean
 }
 
 export type SumberDaftarTerpadu = {
+  semua?: unknown[]
   pembayaran?: unknown[]
   jadwal?: unknown[]
   pembatalan?: unknown[]
@@ -138,7 +156,6 @@ function angka(nilai: unknown): number {
   return Number.isFinite(hasil) ? hasil : 0
 }
 
-const STATUS_JADWAL_SIAP = new Set(['DISETUJUI', 'TIDAK_HADIR', 'PERLU_TANGGAL_BARU'])
 const STATUS_ORDER_TUTUP = new Set(['SELESAI', 'DIBATALKAN'])
 const STATUS_REVIEW_MENUNGGU = new Set([
   'MENUNGGU_PUTUSAN_UTAMA',
@@ -170,7 +187,7 @@ export function pembayaranMenungguVerifikasi(item: {
   )
 }
 
-/** Sesuai permintaan: penanda jadwal hanya untuk MENUNGGU_KONFIRMASI. */
+/** Penanda jadwal hanya untuk MENUNGGU_KONFIRMASI. */
 export function jadwalMenungguKonfirmasi(item: {
   orderStatus?: string | null
   pickupStatus?: string | null
@@ -182,9 +199,8 @@ export function jadwalMenungguKonfirmasi(item: {
 }
 
 /**
- * Pembatalan di sistem ini bersifat final. "Perlu pembatalan" hanya muncul bila
- * alasan pembatalan sudah tercatat tetapi status/waktu finalisasi belum ada.
- * Refund tidak lagi dihitung di sini: pembeli mengurusnya langsung ke Admin Utama.
+ * Pembatalan bersifat final. "Perlu pembatalan" hanya muncul bila alasan
+ * pembatalan sudah tercatat tetapi status/waktu finalisasi belum ada.
  */
 export function pembatalanMenungguKeputusan(item: {
   orderStatus?: string | null
@@ -195,19 +211,57 @@ export function pembatalanMenungguKeputusan(item: {
   return teks(item.orderStatus) !== 'DIBATALKAN' || !teks(item.cancelledAt)
 }
 
+/** Pesanan sudah dibayar (uang riil diterima) dan belum ditutup. */
+export function pesananSudahDibayar(item: {
+  orderStatus?: string | null
+  paymentProofStatus?: string | null
+  paymentReviewStatus?: string | null
+  paidAt?: string | null
+}): boolean {
+  const statusOrder = teks(item.orderStatus)
+  if (STATUS_ORDER_TUTUP.has(statusOrder)) return false
+  return (
+    Boolean(teks(item.paidAt)) ||
+    teks(item.paymentProofStatus) === 'TERVERIFIKASI' ||
+    teks(item.paymentReviewStatus) === 'DISETUJUI' ||
+    statusOrder === 'SUDAH_DIBAYAR' ||
+    statusOrder === 'MENUNGGU_DIAMBIL'
+  )
+}
+
+/** Sudah dibayar & jadwal pengambilan disetujui → siap diserahkan. */
+export function pesananSiapDiambil(item: {
+  orderStatus?: string | null
+  paymentProofStatus?: string | null
+  paymentReviewStatus?: string | null
+  paidAt?: string | null
+  pickupStatus?: string | null
+}): boolean {
+  if (!pesananSudahDibayar(item)) return false
+  return teks(item.orderStatus) === 'MENUNGGU_DIAMBIL' || teks(item.pickupStatus) === 'DISETUJUI'
+}
+
 /** Status ringkas saat tidak ada tindakan yang tertunda. */
 export function statusRingkasPesanan(item: ItemPesananTerpadu): string | null {
   const statusOrder = teks(item.orderStatus)
   if (statusOrder === 'SELESAI') return 'Selesai'
   if (statusOrder === 'DIBATALKAN') return 'Dibatalkan'
-  if (
-    teks(item.pickupStatus) === 'DISETUJUI' &&
-    ['MENUNGGU_DIAMBIL', 'SUDAH_DIBAYAR'].includes(statusOrder)
-  ) {
-    return 'Siap Diambil'
-  }
+  if (item.siapDiambil) return 'Siap Diambil'
   if (teks(item.paymentProofStatus) === 'TERVERIFIKASI') return 'Sudah Dibayar'
   return null
+}
+
+/** Kategori alur tunggal — setiap pesanan berada tepat di satu tab. */
+export type KategoriAlur = TabProsesPesanan
+
+export function kategoriAlurPesanan(item: ItemPesananTerpadu): KategoriAlur {
+  const statusOrder = teks(item.orderStatus)
+  if (STATUS_ORDER_TUTUP.has(statusOrder)) return 'riwayat-selesai'
+  if (item.perluBayar || item.perluJadwal || item.perluPembatalan) return 'perlu-tindakan'
+  if (item.siapDiambil) return 'siap-diambil'
+  // Sisa pesanan aktif (mis. menunggu pelanggan memilih jadwal) tetap
+  // ditampilkan agar tidak ada pesanan yang "hilang" dari antrean admin.
+  return 'perlu-tindakan'
 }
 
 export type VarianPenandaStatus = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
@@ -226,9 +280,22 @@ export function penandaStatusPesanan(item: ItemPesananTerpadu): PenandaStatusPes
   return hasil
 }
 
+/** Label aksi utama pada kartu antrean. */
+export function labelAksiKartu(item: ItemPesananTerpadu): string {
+  if (item.perluPembatalan) return 'Pengajuan Batal'
+  if (item.perluBayar) return 'Verifikasi Bayar'
+  if (item.perluJadwal) return 'Konfirmasi Jadwal'
+  const statusOrder = teks(item.orderStatus)
+  if (STATUS_ORDER_TUTUP.has(statusOrder)) {
+    return statusOrder === 'SELESAI' ? 'Selesai' : 'Dibatalkan'
+  }
+  if (item.siapDiambil) return 'Siap Diambil'
+  return 'Menunggu Pelanggan'
+}
+
 /**
- * Gabungkan tiga antrean menjadi satu daftar. Penanda dihitung ulang dari status
- * akhir hasil penggabungan — bukan dari asal antrean — agar badge tidak
+ * Gabungkan tiga antrean menjadi satu daftar. Penanda dihitung ulang dari
+ * status akhir hasil penggabungan — bukan dari asal antrean — agar badge tidak
  * bertahan setelah pembayaran/jadwal disetujui.
  */
 export function gabungkanDaftarPesanan(sumber: SumberDaftarTerpadu): ItemPesananTerpadu[] {
@@ -254,10 +321,13 @@ export function gabungkanDaftarPesanan(sumber: SumberDaftarTerpadu): ItemPesanan
       refundStatus: teks(item.refundStatus) || null,
       cancelReason: teks(item.cancelReason) || null,
       cancelledAt: teks(item.cancelledAt) || null,
+      pembeliNama: teks(item.pembeliNama) || null,
+      ringkasanBuku: teks(item.ringkasanBuku) || null,
+      jumlahItem: angka(item.jumlahItem),
       perluBayar: false,
       perluJadwal: false,
       perluPembatalan: false,
-      siapAtauSelesai: false,
+      siapDiambil: false,
     }
 
     hasil.set(
@@ -277,11 +347,15 @@ export function gabungkanDaftarPesanan(sumber: SumberDaftarTerpadu): ItemPesanan
             cancelReason: dasar.cancelReason || ada.cancelReason,
             cancelledAt: dasar.cancelledAt || ada.cancelledAt,
             totalAmount: ada.totalAmount || dasar.totalAmount,
+            pembeliNama: ada.pembeliNama || dasar.pembeliNama,
+            ringkasanBuku: ada.ringkasanBuku || dasar.ringkasanBuku,
+            jumlahItem: ada.jumlahItem || dasar.jumlahItem,
           }
         : dasar
     )
   }
 
+  for (const item of sumber.semua || []) masukkan(item)
   for (const item of sumber.pembayaran || []) masukkan(item)
   for (const item of sumber.jadwal || []) masukkan(item)
   for (const item of sumber.pembatalan || []) masukkan(item)
@@ -292,9 +366,7 @@ export function gabungkanDaftarPesanan(sumber: SumberDaftarTerpadu): ItemPesanan
       perluBayar: pembayaranMenungguVerifikasi(item),
       perluJadwal: jadwalMenungguKonfirmasi(item),
       perluPembatalan: pembatalanMenungguKeputusan(item),
-      siapAtauSelesai:
-        item.orderStatus === 'SELESAI' ||
-        (item.pickupStatus !== null && STATUS_JADWAL_SIAP.has(item.pickupStatus)),
+      siapDiambil: pesananSiapDiambil(item),
     }))
     .sort((a, b) => a.orderNumber.localeCompare(b.orderNumber))
 }
@@ -303,16 +375,18 @@ export function saringDaftarPesanan(
   daftar: ItemPesananTerpadu[],
   tab: TabProsesPesanan
 ): ItemPesananTerpadu[] {
-  switch (tab) {
-    case 'verifikasi-bayar':
-      return daftar.filter((item) => item.perluBayar)
-    case 'konfirmasi-jadwal':
-      return daftar.filter((item) => item.perluJadwal)
-    case 'pembatalan-refund':
-      return daftar.filter((item) => item.perluPembatalan)
-    case 'siap-diambil-selesai':
-      return daftar.filter((item) => item.siapAtauSelesai)
-    default:
-      return daftar
+  return daftar.filter((item) => kategoriAlurPesanan(item) === tab)
+}
+
+/** Jumlah pesanan per tab untuk badge angka. */
+export function hitungJumlahTab(
+  daftar: ItemPesananTerpadu[]
+): Record<TabProsesPesanan, number> {
+  const jumlah: Record<TabProsesPesanan, number> = {
+    'perlu-tindakan': 0,
+    'siap-diambil': 0,
+    'riwayat-selesai': 0,
   }
+  for (const item of daftar) jumlah[kategoriAlurPesanan(item)] += 1
+  return jumlah
 }

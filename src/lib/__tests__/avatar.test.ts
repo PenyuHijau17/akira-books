@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   BATAS_PANJANG_URL_AVATAR,
   BATAS_UKURAN_AVATAR,
+  EVENT_PROFIL_BUKA,
   berkasAvatarDariUrl,
+  bukaModalProfil,
   deteksiEkstensiAvatar,
   inisialNama,
   namaFileAvatar,
@@ -96,5 +98,15 @@ describe('Foto profil — link URL gambar', () => {
       validasiUrlGambarAvatar(`https://contoh.test/${'a'.repeat(BATAS_PANJANG_URL_AVATAR)}`)
         .valid
     ).toBe(false)
+  })
+})
+
+describe('Modal profil — pembukaan dari tautan luar', () => {
+  it('memakai nama event yang stabil', () => {
+    expect(EVENT_PROFIL_BUKA).toBe('akira:profil-buka')
+  })
+
+  it('tidak melempar galat di lingkungan tanpa window (SSR/test)', () => {
+    expect(() => bukaModalProfil()).not.toThrow()
   })
 })

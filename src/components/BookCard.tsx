@@ -17,6 +17,7 @@ import { Badge, Toast } from '@/components/ui'
 import { Bookmark } from 'lucide-react'
 import type { BukuModalData } from '@/components/admin/BookFormModal'
 import { formatRupiah } from '@/lib/timezone'
+import { hitungDiskonSatuan, labelPersenDiskon } from '@/lib/diskon'
 import {
   GRADIEN_TANPA_SAMPUL,
   WARNA_KARTU_NETRAL,
@@ -45,6 +46,10 @@ export type BukuKartu = {
   sellingPrice: number
   stockTotal: number
   status: string
+  discountType?: string | null
+  discountValue?: number | null
+  discountStartAt?: string | Date | null
+  discountEndAt?: string | Date | null
 }
 
 type Props = {
@@ -143,6 +148,14 @@ export function BookCard({
   const [sedangAksi, setSedangAksi] = useState(false)
   const [warnaSampul, setWarnaSampul] = useState<WarnaRgb | null>(null)
   const [pesanPropTertutup, setPesanPropTertutup] = useState(false)
+  // Waktu acuan diskon dibuat deterministik saat pratinjau/prerender, lalu
+  // diperbarui sekali di klien agar Next.js Cache Components tidak menganggap
+  // nilai ini tidak stabil.
+  const [waktuDiskon, setWaktuDiskon] = useState<Date>(() => new Date(0))
+
+  useEffect(() => {
+    setWaktuDiskon(new Date())
+  }, [])
 
   useEffect(() => {
     setDataBuku(buku)
@@ -176,6 +189,29 @@ export function BookCard({
   const pesanSukses = Boolean(pesanTampil && pesanTampil.startsWith('Berhasil'))
   // Penghapusan permanen hanya tersedia untuk Admin Utama (sama dengan API).
   const bolehHapus = admin && peran === 'ADMIN_UTAMA'
+
+  // Diskon produk aktif (bila ada) untuk harga coret + harga final.
+  const hargaTampil = useMemo(
+    () =>
+      hitungDiskonSatuan(
+        Number(dataBuku.sellingPrice || 0),
+        {
+          discountType: dataBuku.discountType,
+          discountValue: dataBuku.discountValue,
+          discountStartAt: dataBuku.discountStartAt,
+          discountEndAt: dataBuku.discountEndAt,
+        },
+        waktuDiskon
+      ),
+    [
+      dataBuku.sellingPrice,
+      dataBuku.discountType,
+      dataBuku.discountValue,
+      dataBuku.discountStartAt,
+      dataBuku.discountEndAt,
+      waktuDiskon,
+    ]
+  )
 
   /** Baca warna dominan begitu sampul selesai dimuat (fallback: warna netral). */
   function saatSampulDimuat(event: SyntheticEvent<HTMLImageElement>) {
@@ -259,6 +295,14 @@ export function BookCard({
         : {}),
       ...(typeof tersimpan.stockTotal === 'number' ? { stockTotal: tersimpan.stockTotal } : {}),
       ...(typeof tersimpan.status === 'string' ? { status: tersimpan.status } : {}),
+      ...(tersimpan.discountType !== undefined ? { discountType: tersimpan.discountType } : {}),
+      ...(tersimpan.discountValue !== undefined ? { discountValue: tersimpan.discountValue } : {}),
+      ...(tersimpan.discountStartAt !== undefined
+        ? { discountStartAt: tersimpan.discountStartAt }
+        : {}),
+      ...(tersimpan.discountEndAt !== undefined
+        ? { discountEndAt: tersimpan.discountEndAt }
+        : {}),
     }))
     setPesanSunting('Berhasil memperbarui data buku.')
   }
@@ -343,10 +387,23 @@ export function BookCard({
             </p>
           )}
 
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-sm font-semibold text-stone-200">
-              {formatRupiah(Number(dataBuku.sellingPrice || 0))}
+          <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
+            {hargaTampil.nominalDiskon > 0 && (
+              <span className="text-xs text-stone-400 line-through">
+                {formatRupiah(hargaTampil.hargaNormal)}
+              </span>
+            )}
+            <span className="text-sm font-semibold text-stone-100">
+              {formatRupiah(hargaTampil.hargaFinal)}
             </span>
+            {hargaTampil.nominalDiskon > 0 && (
+              <Badge variant="danger" className="rounded-full px-2 py-0.5 text-[10px]">
+                {labelPersenDiskon({
+                  hargaNormal: hargaTampil.hargaNormal,
+                  nominalDiskon: hargaTampil.nominalDiskon,
+                }) ?? 'Diskon'}
+              </Badge>
+            )}
           </div>
         </div>
 

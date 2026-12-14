@@ -26,7 +26,7 @@ function varianBadge(label: string): 'danger' | 'warning' | 'info' | 'neutral' {
   return 'neutral'
 }
 
-export function RiwayatNotifikasiPelanggan() {
+export function RiwayatNotifikasiPelanggan({ ringkas = false }: { ringkas?: boolean }) {
   const [data, setData] = useState<HasilInbox | null>(null)
   const [memuat, setMemuat] = useState(true)
   const [memproses, setMemproses] = useState(false)
@@ -81,20 +81,22 @@ export function RiwayatNotifikasiPelanggan() {
   return (
     <div id="notifikasi" className="grid scroll-mt-24 gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="m-0 font-serif text-lg text-[var(--text-primary)]">
-            Notifikasi Pesanan
-          </h2>
-          <p className="m-0 mt-0.5 text-xs text-[var(--text-secondary)]">
-            Kabar pembayaran, jadwal pengambilan, pembatalan, dan info toko untuk akun Anda.
-          </p>
-        </div>
+        {!ringkas && (
+          <div className="min-w-0">
+            <h2 className="m-0 font-serif text-lg text-[var(--text-primary)]">
+              Notifikasi Pesanan
+            </h2>
+            <p className="m-0 mt-0.5 text-xs text-[var(--text-secondary)]">
+              Kabar pembayaran, jadwal pengambilan, pembatalan, dan info toko untuk akun Anda.
+            </p>
+          </div>
+        )}
         {data && data.belumDibaca > 0 && (
           <Button
             variant="secondary"
             onClick={() => tandai([], true)}
             disabled={memproses}
-            className="px-3 py-1.5 text-xs"
+            className={ringkas ? 'ml-auto px-3 py-1.5 text-xs' : 'px-3 py-1.5 text-xs'}
           >
             Tandai Semua Dibaca
           </Button>

@@ -172,6 +172,15 @@ Setiap memulai sesi atau mengerjakan tahap/fitur baru, AI Agent **WAJIB** menjal
 
 ### Active
 - Tahap 14 menunggu peninjauan pemilik proyek sebelum `git commit` / `git push` (GR-07)
+- Penyempurnaan Tahap 14 (belum di-commit) — siap ditinjau:
+  - `/admin/pesanan` dirombak menjadi 3 tab alur kerja berbadge angka (Perlu Tindakan / Siap Diambil / Riwayat-Selesai) tanpa duplikasi; kartu antrean menampilkan kode, pembeli, total, ringkasan buku, jadwal, dan label aksi
+  - Detail pesanan kini modal pop-up dengan empat info inti, panel keputusan aktif saja, collapsible untuk pembatalan/tindakan lanjutan/riwayat, serta footer sticky "Simpan Keputusan & Tutup"
+  - Diskon Produk di form Kelola Buku (nominal/persen, masa berlaku, pratinjau) dan Diskon Transaksi di Penjualan Offline; snapshot `hargaNormal/nominalDiskon/hargaFinal` pada item online & offline
+  - Laporan dan laba memakai uang riil setelah diskon; migrasi `20261211100000_tahap_14_diskon_produk_transaksi` diterapkan (19 migrasi)
+  - Badge diskon selalu berbentuk persen ("Diskon X%") di Katalog, Detail Buku, Keranjang, dan Penjualan Offline via `persenDiskonTampilan`/`labelPersenDiskon` di `src/lib/diskon.ts` (PERSEN memakai nilai asli, NOMINAL dihitung `round(nominal/hargaNormal×100)`, dibatasi 1%–99%)
+  - Penjualan Offline memakai combobox pencarian judul/kode (`src/components/PilihBukuCombobox.tsx`, tampil sisa stok + harga) dan mode **Judul Manual (non-katalog)**; item manual memakai `bookId: ''` + `manualTitle`, tidak mengurangi stok katalog, `costPrice` 0, dan dikecualikan dari perhitungan laba
+  - Laporan Keuangan menambah periode **Mingguan** (Senin–Minggu WIB dari tanggal acuan), panel **Tren Pemasukan Online vs Offline** (per jam/hari/bulan sesuai periode), **Top 5 Buku Terlaris**, serta Riwayat Transaksi dipaginasi 20 per halaman; kartu ringkasan, titik grafik, Top 5, dan total riwayat dihitung lewat agregasi SQL (`date_trunc` + offset 7 jam WIB) dan pengurutan riwayat dilakukan di database
+  - Verifikasi: `tsc --noEmit` 0 error, `npm test` 84 file / 627 test PASS, `npm run build` sukses (70 halaman), restart `app` & `db` sukses, smoke API/UI terverifikasi (periode mingguan 7 titik, Top 5, paginasi, penjualan manual tanpa stok/laba, 403 laporan untuk Admin Biasa)
 
 ### Blocked
 - (none)

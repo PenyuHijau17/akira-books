@@ -44,8 +44,7 @@ const PILIHAN_RINGKAS = {
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ orderId: string }> }
-) {
-  try {
+) {  try {
     const user = await getSessionUser(request)
     if (!user) return gagal('Silakan masuk terlebih dahulu', 401)
     if (user.role !== 'ADMIN_BIASA' && user.role !== 'ADMIN_UTAMA') {
@@ -132,13 +131,170 @@ export async function POST(
       { maxWait: 20000, timeout: 30000, isolationLevel: 'Serializable' }
     )
 
+    const dilebur = Array.isArray((hasil as any)?.ringkasan?.pembayaran?.pesananDilebur)
+      ? ((hasil as any).ringkasan.pembayaran.pesananDilebur as Array<{ orderNumber: string }>)
+      : []
+
     return NextResponse.json({
       success: true,
-      pesan: 'Semua keputusan berhasil disimpan.',
+      pesan: dilebur.length
+        ? `Semua keputusan berhasil disimpan. Pesanan ${dilebur
+            .map((p) => p.orderNumber)
+            .join(', ')} dilebur ke pesanan ini karena satu bukti gabungan.`
+        : 'Semua keputusan berhasil disimpan.',
       ...saringFieldModal(hasil),
     })
   } catch (error: any) {
     console.error('API POST /api/admin/pesanan/[orderId] error:', error)
     return gagal(error?.message || 'Gagal menyimpan keputusan', 409)
+  }
+}
+
+/**
+ * Ringkasan pesanan untuk modal detail /admin/pesanan.
+ * Empat info inti: kode & pembeli, daftar buku, total & bukti bayar, jadwal aktif,
+ * ditambah riwayat status. GR-03: tanpa modal/laba.
+ */
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ orderId: string }> }
+) {
+  try {
+    const user = await getSessionUser(request)
+    if (!user) return gagal('Silakan masuk terlebih dahulu', 401)
+    if (user.role !== 'ADMIN_BIASA' && user.role !== 'ADMIN_UTAMA') {
+      return gagal('Akses ditolak', 403)
+    }
+
+    const { orderId } = await params
+    const db = prisma()
+    const order = await db.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        orderNumber: true,
+        orderStatus: true,
+        paymentProofStatus: true,
+        paymentReviewStatus: true,
+        paymentMethod: true,
+        totalAmount: true,
+        pickupStatus: true,
+        pickupSundayDate: true,
+        paidAt: true,
+        cancelReason: true,
+        cancelledAt: true,
+        refundStatus: true,
+        createdAt: true,
+        paymentDeadline: true,
+        customerId: true,
+        customerUserId: true,
+      },
+    })
+    if (!order) return gagal('Pesanan tidak ditemukan', 404)
+
+    const [pembeli, items, alokasi, riwayat, usulanJadwal] = await Promise.all([
+      db.user.findUnique({
+        where: { id: order.customerUserId || order.customerId },
+        select: { name: true, email: true, whatsapp: true },
+      }),
+      db.orderItem.findMany({
+        where: { orderId },
+        orderBy: { snapshotTitle: 'asc' },
+        select: {
+          id: true,
+          snapshotCode: true,
+          snapshotTitle: true,
+          quantity: true,
+          hargaNormal: true,
+          nominalDiskon: true,
+          hargaFinal: true,
+          snapshotSellingPrice: true,
+          subtotal: true,
+        },
+      }),
+      db.orderPaymentAllocation.findMany({
+        where: { orderId },
+        select: { paymentEvidenceId: true, allocatedAmount: true },
+      }),
+      db.orderStatusHistory.findMany({
+        where: { orderId },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+        select: {
+          id: true,
+          domain: true,
+          oldStatus: true,
+          newStatus: true,
+          reason: true,
+          actorRole: true,
+          createdAt: true,
+        },
+      }),
+      db.jadwalPerubahan.findMany({
+        where: { orderId, status: 'MENUNGGU_PERSETUJUAN' },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          jenis: true,
+          tanggalLama: true,
+          tanggalBaru: true,
+          alasan: true,
+          status: true,
+          createdAt: true,
+        },
+      }),
+    ])
+
+    const idBukti = [...new Set(alokasi.map((a: any) => a.paymentEvidenceId))]
+    const daftarBukti = idBukti.length
+      ? await db.paymentEvidence.findMany({
+          where: { id: { in: idBukti } },
+          orderBy: { uploadedAt: 'desc' },
+          select: {
+            id: true,
+            imageUrl: true,
+            amount: true,
+            status: true,
+            isLatest: true,
+            uploadedAt: true,
+          },
+        })
+      : []
+    const buktiTerkini = daftarBukti[0] ?? null
+
+    return NextResponse.json({
+      pesanan: {
+        ...order,
+        createdAt: new Date(order.createdAt).toISOString(),
+        paymentDeadline: order.paymentDeadline
+          ? new Date(order.paymentDeadline).toISOString()
+          : null,
+        paidAt: order.paidAt ? new Date(order.paidAt).toISOString() : null,
+        cancelledAt: order.cancelledAt ? new Date(order.cancelledAt).toISOString() : null,
+        pickupSundayDate: order.pickupSundayDate
+          ? new Date(order.pickupSundayDate).toISOString()
+          : null,
+      },
+      pembeli: pembeli
+        ? { nama: pembeli.name || '', email: pembeli.email || '', whatsapp: pembeli.whatsapp || '' }
+        : null,
+      items,
+      buktiTerkini,
+      jumlahBukti: daftarBukti.length,
+      alokasi,
+      usulanJadwal: usulanJadwal.map((u: any) => ({
+        ...u,
+        tanggalLama: new Date(u.tanggalLama).toISOString(),
+        tanggalBaru: new Date(u.tanggalBaru).toISOString(),
+        createdAt: new Date(u.createdAt).toISOString(),
+      })),
+      riwayat: riwayat.map((r: any) => ({
+        ...r,
+        createdAt: new Date(r.createdAt).toISOString(),
+      })),
+    })
+  } catch (error: any) {
+    console.error('API GET /api/admin/pesanan/[orderId] error:', error)
+    return gagal(error?.message || 'Gagal memuat ringkasan pesanan', 500)
   }
 }

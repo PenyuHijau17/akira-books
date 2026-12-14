@@ -10,6 +10,7 @@ import { catatAudit } from '@/lib/pembayaranServer'
 import { dtoBuku } from '@/lib/buku'
 import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { samakanNamaBuku } from '@/lib/normalisasiNama'
+import { susunDataDiskon } from '@/lib/diskon'
 
 function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
@@ -89,6 +90,18 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       data.costPrice = Number(body.costPrice)
     }
     if (Number(data.stockTotal) < 0) return gagal('Stok tidak boleh negatif', 400)
+
+    if (!hanyaNonaktifkan) {
+      const diskon = susunDataDiskon({
+        hargaNormal: Number(data.sellingPrice),
+        tipe: body?.discountType !== undefined ? body.discountType : bukuLama.discountType,
+        nilai: body?.discountValue !== undefined ? body.discountValue : bukuLama.discountValue,
+        mulai: body?.discountStartAt !== undefined ? body.discountStartAt : bukuLama.discountStartAt,
+        akhir: body?.discountEndAt !== undefined ? body.discountEndAt : bukuLama.discountEndAt,
+      })
+      if (!diskon.valid) return gagal(diskon.alasan || 'Diskon produk tidak valid', 400)
+      Object.assign(data, diskon.data)
+    }
 
     const bukuBaru = await prisma().book.update({ where: { id }, data })
 

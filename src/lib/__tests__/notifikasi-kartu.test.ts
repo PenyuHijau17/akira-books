@@ -120,7 +120,7 @@ describe('Kartu notifikasi — ringkas dan mudah dipindai', () => {
     expect(kartu).toHaveLength(1)
     expect(kartu[0].judul).toBe('Verifikasi Pembayaran')
     expect(kartu[0].ids).toEqual(['bukti-1', 'jadwal-0'])
-    expect(kartu[0].tautan).toBe(`/admin/pesanan?tab=verifikasi-bayar&order=${idPesanan}`)
+    expect(kartu[0].tautan).toBe(`/admin/pesanan?tab=perlu-tindakan&order=${idPesanan}`)
     expect(kartu[0].labelTautan).toBe('Proses Pembayaran')
   })
 
@@ -242,24 +242,24 @@ describe('Kartu notifikasi — judul jenis dan aksi utama', () => {
   it('memetakan aksi admin sesuai jenis notifikasi', () => {
     const dasar = { peran: 'ADMIN_BIASA' as const, tautanPesanan: null }
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'BUKTI_DIUNGGAH', kategori: 'PEMBAYARAN' })).toEqual({
-      tautan: '/admin/pesanan?tab=verifikasi-bayar',
+      tautan: '/admin/pesanan?tab=perlu-tindakan',
       labelTautan: 'Proses Pembayaran',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'JADWAL_BARU', kategori: 'JADWAL' })).toEqual({
-      tautan: '/admin/pesanan?tab=konfirmasi-jadwal',
+      tautan: '/admin/pesanan?tab=perlu-tindakan',
       labelTautan: 'Proses Jadwal',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'PEMBATALAN', kategori: 'PESANAN' })).toEqual({
-      tautan: '/admin/pesanan?tab=pembatalan-refund',
+      tautan: '/admin/pesanan?tab=perlu-tindakan',
       labelTautan: 'Tinjau Pembatalan',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'REFUND_KEPUTUSAN', kategori: 'PEMBAYARAN' })).toEqual({
-      tautan: '/admin/pesanan?tab=pembatalan-refund',
+      tautan: '/admin/pesanan?tab=perlu-tindakan',
       labelTautan: 'Tinjau Pembatalan',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'PESANAN_DIBUAT', kategori: 'PESANAN' })).toEqual({
-      tautan: '/admin/pesanan?tab=semua',
-      labelTautan: 'Buka Proses Pesanan',
+      tautan: '/admin/pesanan?tab=perlu-tindakan',
+      labelTautan: 'Proses Pesanan',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'KOREKSI_OFFLINE', kategori: 'PENJUALAN' })).toEqual({
       tautan: '/admin/penjualan-offline',

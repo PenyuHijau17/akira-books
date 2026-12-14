@@ -10,6 +10,7 @@ import { catatAudit } from '@/lib/pembayaranServer'
 import { dtoBuku } from '@/lib/buku'
 import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { kodeBukuBerikutnya } from '@/lib/kodeBuku'
+import { susunDataDiskon } from '@/lib/diskon'
 import { daftarNamaUnik } from '@/lib/namaBuku'
 import { samakanNamaBuku } from '@/lib/normalisasiNama'
 import { PATCH as patchBukuId } from './[id]/route'
@@ -91,6 +92,16 @@ export async function POST(request: Request) {
     }
     if (Number(stockTotal || 0) < 0) return gagal('Stok tidak boleh negatif', 400)
 
+    // Diskon produk: validasi harga & masa berlaku sebelum menyimpan.
+    const diskon = susunDataDiskon({
+      hargaNormal: Number(sellingPrice),
+      tipe: body?.discountType,
+      nilai: body?.discountValue,
+      mulai: body?.discountStartAt,
+      akhir: body?.discountEndAt,
+    })
+    if (!diskon.valid) return gagal(diskon.alasan || 'Diskon produk tidak valid', 400)
+
     // Pencegahan typo lapis 1 & 2: rapikan spasi lalu samakan ejaan dengan
     // nama Penulis/Penerbit yang sudah ada (abaikan huruf besar/kecil).
     const namaRapi = await samakanNamaBuku(author, publisher)
@@ -119,6 +130,7 @@ export async function POST(request: Request) {
             stockReserved: 0,
             status: statusBukuOtomatis('TERSEDIA', stockTotal),
             categoryId: String(categoryId || ''),
+            ...diskon.data,
           },
         })
         break

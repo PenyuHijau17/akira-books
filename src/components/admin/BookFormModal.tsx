@@ -13,6 +13,13 @@
 import { useEffect, useState, type FocusEvent, type FormEvent } from "react"
 import { AlertBanner, Button, Input, Modal, Select, Textarea } from "@/components/ui"
 import { saranKoreksi } from "@/lib/namaBuku"
+import { formatRupiah } from "@/lib/timezone"
+import {
+  hitungNominalDiskon,
+  labelDiskon,
+  normalisasiTipeDiskon,
+  validasiDiskonProduk,
+} from "@/lib/diskon"
 
 export type ModeFormBuku = "tambah" | "edit"
 
@@ -30,6 +37,10 @@ export type BukuModalData = {
   stockTotal?: number
   status?: string
   categoryId?: string | null
+  discountType?: string | null
+  discountValue?: number | null
+  discountStartAt?: string | Date | null
+  discountEndAt?: string | Date | null
 }
 
 type Kategori = { id: string; name: string }
@@ -60,6 +71,10 @@ type FormState = {
   costPrice: string
   stockTotal: string
   categoryId: string
+  discountType: string
+  discountValue: string
+  discountStartAt: string
+  discountEndAt: string
 }
 
 function formKosong(): FormState {
@@ -74,6 +89,10 @@ function formKosong(): FormState {
     costPrice: "0",
     stockTotal: "0",
     categoryId: "",
+    discountType: "",
+    discountValue: "0",
+    discountStartAt: "",
+    discountEndAt: "",
   }
 }
 
@@ -90,7 +109,22 @@ function dariBuku(buku?: BukuModalData | null): FormState {
     costPrice: String(buku.costPrice ?? 0),
     stockTotal: String(buku.stockTotal ?? 0),
     categoryId: String(buku.categoryId ?? ""),
+    discountType: String(buku.discountType ?? ""),
+    discountValue: String(buku.discountValue ?? 0),
+    discountStartAt: keTanggalInput(buku.discountStartAt),
+    discountEndAt: keTanggalInput(buku.discountEndAt),
   }
+}
+
+/** Ubah Date/ISO menjadi nilai input tanggal (YYYY-MM-DD) waktu lokal. */
+function keTanggalInput(nilai: string | Date | null | undefined): string {
+  if (!nilai) return ""
+  const tanggal = nilai instanceof Date ? nilai : new Date(nilai)
+  if (Number.isNaN(tanggal.getTime())) return ""
+  const tahun = tanggal.getFullYear()
+  const bulan = String(tanggal.getMonth() + 1).padStart(2, "0")
+  const hari = String(tanggal.getDate()).padStart(2, "0")
+  return `${tahun}-${bulan}-${hari}`
 }
 
 /** Pilih seluruh nilai saat fokus agar angka 0 tidak perlu dihapus manual. */
@@ -277,6 +311,21 @@ export function BookFormModal({
       return
     }
 
+    const hargaJual = Number(form.sellingPrice || 0)
+    if (form.discountType) {
+      const cekDiskon = validasiDiskonProduk({
+        hargaNormal: hargaJual,
+        tipe: form.discountType,
+        nilai: Number(form.discountValue || 0),
+        mulai: form.discountStartAt || null,
+        akhir: form.discountEndAt || null,
+      })
+      if (!cekDiskon.valid) {
+        setPesan({ teks: cekDiskon.alasan || "Diskon produk tidak valid.", sukses: false })
+        return
+      }
+    }
+
     setMemproses(true)
     setPesan(null)
     try {
@@ -287,9 +336,13 @@ export function BookFormModal({
         publishYear: Number(form.publishYear || 0) || 2024,
         imageUrl: form.imageUrl.trim(),
         description: form.description,
-        sellingPrice: Number(form.sellingPrice || 0),
+        sellingPrice: hargaJual,
         stockTotal: Number(form.stockTotal || 0),
         categoryId: form.categoryId,
+        discountType: form.discountType || null,
+        discountValue: form.discountType ? Number(form.discountValue || 0) : 0,
+        discountStartAt: form.discountStartAt || null,
+        discountEndAt: form.discountEndAt || null,
       }
       // GR-03: hanya Admin Utama yang boleh membaca/mengirim harga modal.
       if (adalahAdminUtama) payload.costPrice = Number(form.costPrice || 0)
@@ -314,6 +367,14 @@ export function BookFormModal({
 
   const saranPenulis = saranKoreksi(penulisBaru, daftarPenulis)
   const saranPenerbit = saranKoreksi(penerbitBaru, daftarPenerbit)
+
+  const hargaJualAngka = Math.max(0, Math.trunc(Number(form.sellingPrice || 0)))
+  const tipeDiskonAktif = normalisasiTipeDiskon(form.discountType)
+  const nominalPratinjau = tipeDiskonAktif
+    ? hitungNominalDiskon(hargaJualAngka, tipeDiskonAktif, Number(form.discountValue || 0))
+    : 0
+  const hargaFinalPratinjau = Math.max(0, hargaJualAngka - nominalPratinjau)
+  const labelPratinjau = labelDiskon(form.discountType, Number(form.discountValue || 0))
 
   const judul = mode === "edit" ? "Edit Buku" : "Tambah Buku Baru"
 
@@ -581,6 +642,82 @@ export function BookFormModal({
             onChange={(e) => ubah("description", e.target.value)}
             placeholder="Ringkasan isi, kondisi buku, edisi, dll."
           />
+        </div>
+
+        {/* Diskon Produk (Tahap 14): potongan harga jual per judul. */}
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+            Diskon Produk (opsional)
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            Potongan diterapkan pada harga jual. Harga coret &amp; harga final tampil di katalog.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Select
+              label="Jenis Diskon"
+              options={[
+                { value: "", label: "Tanpa diskon" },
+                { value: "NOMINAL", label: "Nominal (Rp)" },
+                { value: "PERSEN", label: "Persen (%)" },
+              ]}
+              value={form.discountType}
+              onChange={(e) => ubah("discountType", e.target.value)}
+            />
+            <Input
+              label={
+                form.discountType === "PERSEN"
+                  ? "Nilai Diskon (%)"
+                  : "Nilai Diskon (Rp)"
+              }
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={form.discountType === "PERSEN" ? 100 : undefined}
+              value={form.discountValue}
+              onChange={(e) => ubah("discountValue", e.target.value)}
+              onFocus={pilihSemua}
+              disabled={!form.discountType}
+            />
+            <Input
+              label="Berlaku Mulai (opsional)"
+              type="date"
+              value={form.discountStartAt}
+              onChange={(e) => ubah("discountStartAt", e.target.value)}
+              disabled={!form.discountType}
+            />
+            <Input
+              label="Berlaku Sampai (opsional)"
+              type="date"
+              value={form.discountEndAt}
+              onChange={(e) => ubah("discountEndAt", e.target.value)}
+              disabled={!form.discountType}
+            />
+          </div>
+          {form.discountType && (
+            <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+              <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                Pratinjau Harga
+              </p>
+              <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                <span className="text-sm text-[var(--text-muted)] line-through">
+                  {formatRupiah(hargaJualAngka)}
+                </span>
+                <span className="text-lg font-bold text-[var(--text-primary)]">
+                  {formatRupiah(hargaFinalPratinjau)}
+                </span>
+                {labelPratinjau && (
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                    {labelPratinjau}
+                  </span>
+                )}
+              </div>
+              {nominalPratinjau <= 0 && (
+                <p className="mt-1 text-xs text-[var(--status-danger-text)]">
+                  Nilai diskon belum valid untuk harga jual ini.
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-4">

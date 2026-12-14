@@ -5,7 +5,6 @@
 import prisma from '@/lib/prisma'
 import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { buatNotifikasi, catatAudit } from '@/lib/pembayaranServer'
-import { nominalPembayaran } from '@/lib/pembatalanServer'
 import {
   hitungPenyesuaianKeranjang,
   pesanPenyesuaianKeranjang,
@@ -13,12 +12,14 @@ import {
 import { saringFieldModal } from '@/lib/pesanan'
 import {
   bolehLihatModalLaba,
+  pendapatanPenjualanOffline,
   rencanaPenjualanOffline,
-  ringkasanLaba,
   type BukuPenjualan,
   type ItemPenjualanMasuk,
   type PeriodeLaporan,
 } from '@/lib/penjualanOffline'
+import { buatBucketStatistik } from '@/lib/laporanStatistik'
+import { hitungDiskonSatuan, hitungDiskonTransaksi } from '@/lib/diskon'
 
 type Klien = any
 
@@ -36,32 +37,34 @@ export async function daftarBukuPenjualan(client?: Klien) {
       stockTotal: true,
       stockReserved: true,
       status: true,
+      discountType: true,
+      discountValue: true,
+      discountStartAt: true,
+      discountEndAt: true,
     },
   })
   return buku
-    .map((b: any) => ({
-      id: b.id,
-      code: b.code,
-      title: b.title,
-      sellingPrice: b.sellingPrice,
-      status: b.status,
-      stokTersedia: Math.max(0, Number(b.stockTotal) - Number(b.stockReserved)),
-    }))
+    .map((b: any) => {
+      const diskon = hitungDiskonSatuan(Number(b.sellingPrice || 0), {
+        discountType: b.discountType,
+        discountValue: b.discountValue,
+        discountStartAt: b.discountStartAt,
+        discountEndAt: b.discountEndAt,
+      })
+      return {
+        id: b.id,
+        code: b.code,
+        title: b.title,
+        sellingPrice: b.sellingPrice,
+        hargaNormal: diskon.hargaNormal,
+        nominalDiskon: diskon.nominalDiskon,
+        hargaFinal: diskon.hargaFinal,
+        status: b.status,
+        stokTersedia: Math.max(0, Number(b.stockTotal) - Number(b.stockReserved)),
+      }
+    })
     // Buku habis tidak ditawarkan di form penjualan offline.
     .filter((b: any) => Number(b.stokTersedia) > 0 && Number(b.sellingPrice) > 0)
-}
-
-async function ambilCostTerkini(client: Klien, bookIds: string[]) {
-  if (bookIds.length === 0) return {} as Record<string, number>
-  const buku = await client.book.findMany({
-    where: { id: { in: bookIds } },
-    select: { id: true, costPrice: true },
-  })
-  const hasil: Record<string, number> = {}
-  for (const b of buku as Array<{ id: string; costPrice: number }>) {
-    hasil[b.id] = Number(b.costPrice || 0)
-  }
-  return hasil
 }
 
 /**
@@ -140,6 +143,8 @@ export async function catatPenjualanOffline(args: {
   user: { id: string; role: string }
   items: ItemPenjualanMasuk[]
   catatan?: string | null
+  diskonTipe?: string | null
+  diskonNilai?: number | null
   idempotencyKey?: string | null
   sekarang?: Date
 }): Promise<{
@@ -148,7 +153,16 @@ export async function catatPenjualanOffline(args: {
   items: any[]
   penyesuaian: Array<{ cartId: string; itemId: string; bookId: string; jenis: string }>
 }> {
-  const { client, user, items, catatan = null, idempotencyKey = null, sekarang = new Date() } = args
+  const {
+    client,
+    user,
+    items,
+    catatan = null,
+    diskonTipe = null,
+    diskonNilai = 0,
+    idempotencyKey = null,
+    sekarang = new Date(),
+  } = args
 
   if (idempotencyKey) {
     const lama = await client.offlineSale.findUnique({ where: { idempotencyKey } })
@@ -160,8 +174,15 @@ export async function catatPenjualanOffline(args: {
     }
   }
 
-  const bookIds = [...new Set<string>(items.map((i) => String(i.bookId)))].sort()
-  if (bookIds.length === 0) throw new Error('Minimal satu buku harus dicatat')
+  const bookIds = [
+    ...new Set<string>(
+      items.map((i) => String(i.bookId || '').trim()).filter((id) => id !== '')
+    ),
+  ].sort()
+  const adaManual = items.some((i) => String(i.bookId || '').trim() === '')
+  if (bookIds.length === 0 && !adaManual) {
+    throw new Error('Minimal satu buku atau judul manual harus dicatat')
+  }
 
   for (const bookId of bookIds) {
     const terkunci = await client.$queryRaw<Array<{ id: string }>>`
@@ -170,7 +191,9 @@ export async function catatPenjualanOffline(args: {
     if (terkunci.length === 0) throw new Error(`Buku tidak ditemukan: ${bookId}`)
   }
 
-  const daftarBuku = await client.book.findMany({ where: { id: { in: bookIds } } })
+  const daftarBuku = bookIds.length
+    ? await client.book.findMany({ where: { id: { in: bookIds } } })
+    : []
   const petaBuku: Record<string, BukuPenjualan> = {}
   for (const b of daftarBuku as Array<any>) {
     petaBuku[b.id] = {
@@ -183,11 +206,21 @@ export async function catatPenjualanOffline(args: {
       stockReserved: Number(b.stockReserved),
       status: b.status,
       mergedIntoBookId: b.mergedIntoBookId,
+      discountType: b.discountType,
+      discountValue: b.discountValue,
+      discountStartAt: b.discountStartAt,
+      discountEndAt: b.discountEndAt,
     }
   }
 
   const rencana = rencanaPenjualanOffline(items, petaBuku)
   if (!rencana.valid) throw new Error(rencana.alasan || 'Penjualan offline ditolak')
+
+  const totalSebelumDiskon = rencana.rencana.reduce(
+    (jumlah, r) => jumlah + r.quantity * r.hargaFinal,
+    0
+  )
+  const diskonTransaksi = hitungDiskonTransaksi(totalSebelumDiskon, diskonTipe, diskonNilai)
 
   const penjualan = await client.offlineSale.create({
     data: {
@@ -197,6 +230,11 @@ export async function catatPenjualanOffline(args: {
       status: 'SELESAI',
       catatan,
       idempotencyKey: idempotencyKey || null,
+      diskonTipe: diskonTransaksi.tipe,
+      diskonNilai: diskonTransaksi.nilai,
+      nominalDiskonTransaksi: diskonTransaksi.nominalDiskon,
+      totalSebelumDiskon,
+      totalAkhir: diskonTransaksi.totalAkhir,
     },
   })
 
@@ -206,6 +244,30 @@ export async function catatPenjualanOffline(args: {
   const stokBerjalan: Record<string, number> = {}
 
   for (const r of rencana.rencana) {
+    // Input manual di luar katalog: catat sebagai penjualan, tanpa menyentuh stok
+    // katalog dan tanpa modal (tidak masuk perhitungan laba).
+    if (r.manual) {
+      const item = await client.offlineSaleItem.create({
+        data: {
+          offlineSaleId: penjualan.id,
+          offlineSaleOfflineSaleId: penjualan.id,
+          bookId: '',
+          bookBookId: '',
+          quantity: r.quantity,
+          actualSellingPrice: r.hargaFinal,
+          hargaNormal: r.hargaNormal,
+          nominalDiskon: r.nominalDiskon,
+          hargaFinal: r.hargaFinal,
+          costPrice: 0,
+          snapshotCode: '',
+          snapshotTitle: r.title,
+          subtotal: r.quantity * r.hargaFinal,
+        },
+      })
+      tersimpan.push(item)
+      continue
+    }
+
     // Hitung stok akhir sendiri agar status tetap benar bila satu judul muncul
     // lebih dari sekali dalam transaksi yang sama.
     const stokSebelum = stokBerjalan[r.bookId] ?? Number(petaBuku[r.bookId].stockTotal)
@@ -226,11 +288,14 @@ export async function catatPenjualanOffline(args: {
         bookId: r.bookId,
         bookBookId: r.bookId,
         quantity: r.quantity,
-        actualSellingPrice: r.actualSellingPrice,
+        actualSellingPrice: r.hargaFinal,
+        hargaNormal: r.hargaNormal,
+        nominalDiskon: r.nominalDiskon,
+        hargaFinal: r.hargaFinal,
         costPrice: r.costPrice,
         snapshotCode: r.code,
         snapshotTitle: r.title,
-        subtotal: r.quantity * r.actualSellingPrice,
+        subtotal: r.quantity * r.hargaFinal,
       },
     })
     tersimpan.push(item)
@@ -256,173 +321,280 @@ export async function catatPenjualanOffline(args: {
   return { sudahAda: false, penjualan, items: tersimpan, penyesuaian }
 }
 
-/** Donor data laporan: pembatalan, refund, dan riwayat transaksi periode berjalan. */
-export async function ringkasanLaporanKeuangan(client: Klien, periode: PeriodeLaporan) {
-  const rentang = { gte: periode.mulai, lt: periode.sampai }
+/**
+ * Laporan keuangan periode aktif.
+ * - Kartu ringkasan, titik grafik, dan Top 5 dihitung lewat agregasi SQL.
+ * - Riwayat transaksi dipaginasi 20 per halaman agar periode Bulanan/Tahunan
+ *   tidak membebani server.
+ */
+export async function ringkasanLaporanKeuangan(
+  client: Klien,
+  periode: PeriodeLaporan,
+  opsi: { halaman?: number } = {}
+) {
+  const perHalaman = 20
+  const halamanDiminta = Math.max(1, Math.trunc(Number(opsi.halaman) || 1))
+  const mulai = periode.mulai
+  const sampai = periode.sampai
 
-  const [ordersDibayar, ordersSelesai, penjualanOffline, pembatalan, refundSelesai, refundMenunggu] =
+  const bucketSql =
+    periode.jenis === 'harian'
+      ? { unit: 'hour', format: 'YYYY-MM-DD HH24' }
+      : periode.jenis === 'tahunan'
+        ? { unit: 'month', format: 'YYYY-MM' }
+        : { unit: 'day', format: 'YYYY-MM-DD' }
+
+  // Pendapatan riil penjualan offline: totalAkhir otoritatif bila transaksi
+  // ditulis oleh fitur diskon; baris lama memakai jumlah subtotal item.
+  const sqlOfflineNominal = `CASE
+      WHEN s."totalSebelumDiskon" > 0 OR s."nominalDiskonTransaksi" > 0 OR s."totalAkhir" > 0
+        THEN s."totalAkhir"
+      ELSE COALESCE((SELECT SUM(COALESCE(NULLIF(si.subtotal, 0), si.quantity * si."actualSellingPrice"))
+                     FROM "OfflineSaleItem" si WHERE si."offlineSaleId" = s.id), 0)
+    END`
+
+  const sqlAgregat = `
+    SELECT
+      (SELECT COALESCE(SUM(
+          CASE WHEN o."refundNominal" > 0 THEN o."refundNominal"
+               ELSE COALESCE(NULLIF(al.alokasi, 0), NULLIF(o."allocatedAmount", 0), o."totalAmount")
+          END), 0)
+       FROM "Order" o
+       LEFT JOIN LATERAL (
+         SELECT SUM(p."allocatedAmount") AS alokasi
+         FROM "OrderPaymentAllocation" p WHERE p."orderId" = o.id
+       ) al ON TRUE
+       WHERE o."paidAt" >= $1 AND o."paidAt" < $2 AND o."paymentProofStatus" = 'TERVERIFIKASI'
+      )::int AS "pembayaranTerverifikasi",
+      (SELECT COALESCE(SUM(o."totalAmount"), 0) FROM "Order" o
+       WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      )::int AS "penjualanOnline",
+      (SELECT COALESCE(SUM(${sqlOfflineNominal}), 0) FROM "OfflineSale" s
+       WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+      )::int AS "penjualanOffline",
+      (SELECT COALESCE(SUM(oi.quantity), 0) FROM "OrderItem" oi
+       JOIN "Order" o ON o.id = oi."orderId"
+       WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      )::int AS "unitOnline",
+      (SELECT COALESCE(SUM(si.quantity), 0) FROM "OfflineSaleItem" si
+       JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
+       WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+      )::int AS "unitOffline",
+      (SELECT COUNT(*) FROM "Order" o
+       WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      )::int AS "jumlahOrderSelesai",
+      (SELECT COUNT(*) FROM "OfflineSale" s
+       WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+      )::int AS "jumlahPenjualanOffline",
+      (SELECT COUNT(*) FROM "Order" o
+       WHERE o."cancelledAt" >= $1 AND o."cancelledAt" < $2
+      )::int AS "pembatalan",
+      (SELECT COALESCE(SUM(COALESCE(o."refundNominal", o."totalAmount")), 0) FROM "Order" o
+       WHERE o."cancelledAt" >= $1 AND o."cancelledAt" < $2
+      )::int AS "nominalPembatalan",
+      (SELECT COUNT(*) FROM "RefundRecord" r
+       WHERE r.status = 'SELESAI' AND r."approvedAt" >= $1 AND r."approvedAt" < $2
+      )::int AS "refundSelesai",
+      (SELECT COALESCE(SUM(r."refundAmount"), 0) FROM "RefundRecord" r
+       WHERE r.status = 'SELESAI' AND r."approvedAt" >= $1 AND r."approvedAt" < $2
+      )::int AS "nominalRefundSelesai",
+      (SELECT COUNT(*) FROM "RefundRecord" r WHERE r.status = 'MENUNGGU_PERSETUJUAN'
+      )::int AS "refundMenunggu",
+      (SELECT COALESCE(SUM(r."refundAmount"), 0) FROM "RefundRecord" r
+       WHERE r.status = 'MENUNGGU_PERSETUJUAN'
+      )::int AS "nominalRefundMenunggu"
+  `
+
+  const sqlLabaOnline = `
+    SELECT
+      COALESCE(SUM(oi.quantity * (oi."snapshotSellingPrice" - oi."snapshotCostPrice")), 0)::int AS "historis",
+      COALESCE(SUM(oi.quantity * (oi."snapshotSellingPrice" - COALESCE(b."costPrice", oi."snapshotCostPrice"))), 0)::int AS "hitungUlang",
+      COALESCE(SUM(oi.quantity), 0)::int AS "unit"
+    FROM "OrderItem" oi
+    JOIN "Order" o ON o.id = oi."orderId"
+    LEFT JOIN "Book" b ON b.id = oi."bookId"
+    WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+  `
+
+  // Item manual (bookId kosong) tidak dihitung laba karena modalnya tidak diketahui.
+  // Diskon transaksi hanya mengurangi laba pada penjualan yang memuat item katalog.
+  const sqlDiskonOffline = `COALESCE((
+      SELECT SUM(s."nominalDiskonTransaksi") FROM "OfflineSale" s
+      WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+        AND EXISTS (SELECT 1 FROM "OfflineSaleItem" si2
+                    WHERE si2."offlineSaleId" = s.id AND si2."bookId" <> '')
+    ), 0)`
+  const sqlLabaOffline = `
+    SELECT
+      (COALESCE(SUM(si.quantity * (si."actualSellingPrice" - si."costPrice")), 0)
+        - ${sqlDiskonOffline})::int AS "historis",
+      (COALESCE(SUM(si.quantity * (si."actualSellingPrice" - COALESCE(b."costPrice", si."costPrice"))), 0)
+        - ${sqlDiskonOffline})::int AS "hitungUlang",
+      COALESCE(SUM(si.quantity), 0)::int AS "unit"
+    FROM "OfflineSaleItem" si
+    JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
+    LEFT JOIN "Book" b ON b.id = si."bookId"
+    WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+      AND si."bookId" <> ''
+  `
+
+  const sqlStatistikOnline = `
+    SELECT
+      to_char(date_trunc('${bucketSql.unit}', o."completedAt" + interval '7 hours'), '${bucketSql.format}') AS kunci,
+      COALESCE(SUM(o."totalAmount"), 0)::int AS nilai
+    FROM "Order" o
+    WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+    GROUP BY 1
+  `
+
+  const sqlStatistikOffline = `
+    SELECT
+      to_char(date_trunc('${bucketSql.unit}', s."soldAt" + interval '7 hours'), '${bucketSql.format}') AS kunci,
+      COALESCE(SUM(${sqlOfflineNominal}), 0)::int AS nilai
+    FROM "OfflineSale" s
+    WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+    GROUP BY 1
+  `
+
+  const sqlTopBuku = `
+    WITH item AS (
+      SELECT NULLIF(oi."bookId", '') AS book_id, oi."snapshotTitle" AS judul,
+             oi."snapshotCode" AS kode, oi.quantity AS qty
+      FROM "OrderItem" oi
+      JOIN "Order" o ON o.id = oi."orderId"
+      WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      UNION ALL
+      SELECT NULLIF(si."bookId", ''), si."snapshotTitle", si."snapshotCode", si.quantity
+      FROM "OfflineSaleItem" si
+      JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
+      WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+    )
+    SELECT COALESCE(book_id, 'manual:' || judul) AS kunci,
+           MAX(judul) AS judul,
+           MAX(COALESCE(kode, '')) AS kode,
+           SUM(qty)::int AS unit
+    FROM item
+    WHERE judul IS NOT NULL AND judul <> ''
+    GROUP BY 1
+    ORDER BY unit DESC, judul ASC
+    LIMIT 5
+  `
+
+  const cteRiwayat = `
+    WITH entri AS (
+      SELECT 'PEMBAYARAN_TERVERIFIKASI'::text AS jenis,
+             o."orderNumber" AS referensi,
+             o."paidAt" AS waktu,
+             CASE WHEN o."refundNominal" > 0 THEN o."refundNominal"
+                  ELSE COALESCE(NULLIF(al.alokasi, 0), NULLIF(o."allocatedAmount", 0), o."totalAmount")
+             END AS nominal,
+             'Pembayaran diterima (buku belum tentu diserahkan)'::text AS keterangan
+      FROM "Order" o
+      LEFT JOIN LATERAL (
+        SELECT SUM(p."allocatedAmount") AS alokasi
+        FROM "OrderPaymentAllocation" p WHERE p."orderId" = o.id
+      ) al ON TRUE
+      WHERE o."paidAt" >= $1 AND o."paidAt" < $2 AND o."paymentProofStatus" = 'TERVERIFIKASI'
+      UNION ALL
+      SELECT 'PENJUALAN_ONLINE', o."orderNumber", o."completedAt", o."totalAmount",
+             'Pesanan selesai diserahkan'
+      FROM "Order" o
+      WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      UNION ALL
+      SELECT 'PENJUALAN_OFFLINE', s.id, s."soldAt", ${sqlOfflineNominal},
+             COALESCE(s.catatan, 'Penjualan langsung di booth')
+      FROM "OfflineSale" s
+      WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+      UNION ALL
+      SELECT 'PEMBATALAN', o."orderNumber", o."cancelledAt",
+             COALESCE(o."refundNominal", o."totalAmount"),
+             COALESCE(o."cancelReason", 'Pesanan dibatalkan')
+      FROM "Order" o
+      WHERE o."cancelledAt" >= $1 AND o."cancelledAt" < $2
+    )
+  `
+
+  const [agregatRows, labaOnlineRows, labaOfflineRows, statOnlineRows, statOfflineRows, topBukuRows, totalRows] =
     await Promise.all([
-      client.order.findMany({
-        where: { paidAt: rentang, paymentProofStatus: 'TERVERIFIKASI' },
-        select: {
-          id: true,
-          orderNumber: true,
-          paidAt: true,
-          totalAmount: true,
-          allocatedAmount: true,
-          refundNominal: true,
-        },
-      }),
-      client.order.findMany({
-        where: { orderStatus: 'SELESAI', completedAt: rentang },
-        select: { id: true, orderNumber: true, completedAt: true, totalAmount: true },
-      }),
-      client.offlineSale.findMany({
-        where: { status: 'SELESAI', soldAt: rentang },
-        select: { id: true, soldAt: true, recordedById: true, catatan: true },
-      }),
-      client.order.findMany({
-        where: { cancelledAt: rentang },
-        select: {
-          orderNumber: true,
-          cancelledAt: true,
-          cancelReason: true,
-          refundNominal: true,
-          totalAmount: true,
-        },
-      }),
-      client.refundRecord.findMany({
-        where: { status: 'SELESAI', approvedAt: rentang },
-        select: { refundAmount: true, approvedAt: true, orderId: true },
-      }),
-      client.refundRecord.aggregate({
-        where: { status: 'MENUNGGU_PERSETUJUAN' },
-        _sum: { refundAmount: true },
-        _count: { _all: true },
-      }),
+      client.$queryRawUnsafe(sqlAgregat, mulai, sampai),
+      client.$queryRawUnsafe(sqlLabaOnline, mulai, sampai),
+      client.$queryRawUnsafe(sqlLabaOffline, mulai, sampai),
+      client.$queryRawUnsafe(sqlStatistikOnline, mulai, sampai),
+      client.$queryRawUnsafe(sqlStatistikOffline, mulai, sampai),
+      client.$queryRawUnsafe(sqlTopBuku, mulai, sampai),
+      client.$queryRawUnsafe(`${cteRiwayat} SELECT COUNT(*)::int AS total FROM entri`, mulai, sampai),
     ])
 
-  const nominalPerOrder = new Map<string, number>()
-  let pembayaranTerverifikasi = 0
-  for (const order of ordersDibayar as Array<any>) {
-    const nominal = await nominalPembayaran(client, order)
-    nominalPerOrder.set(order.id, nominal)
-    pembayaranTerverifikasi += nominal
+  const agregat = (agregatRows as Array<any>)[0] ?? {}
+  const labaOnline = (labaOnlineRows as Array<any>)[0] ?? {}
+  const labaOffline = (labaOfflineRows as Array<any>)[0] ?? {}
+
+  const ringkasan = {
+    pembayaranTerverifikasi: Number(agregat.pembayaranTerverifikasi || 0),
+    penjualanOnline: Number(agregat.penjualanOnline || 0),
+    penjualanOffline: Number(agregat.penjualanOffline || 0),
+    totalPenjualanSelesai:
+      Number(agregat.penjualanOnline || 0) + Number(agregat.penjualanOffline || 0),
+    unitOnline: Number(agregat.unitOnline || 0),
+    unitOffline: Number(agregat.unitOffline || 0),
+    totalUnit: Number(agregat.unitOnline || 0) + Number(agregat.unitOffline || 0),
+    jumlahOrderSelesai: Number(agregat.jumlahOrderSelesai || 0),
+    jumlahPenjualanOffline: Number(agregat.jumlahPenjualanOffline || 0),
+    pembatalan: Number(agregat.pembatalan || 0),
+    nominalPembatalan: Number(agregat.nominalPembatalan || 0),
+    refundSelesai: Number(agregat.refundSelesai || 0),
+    nominalRefundSelesai: Number(agregat.nominalRefundSelesai || 0),
+    refundMenunggu: Number(agregat.refundMenunggu || 0),
+    nominalRefundMenunggu: Number(agregat.nominalRefundMenunggu || 0),
   }
 
-  const orderSelesaiIds = (ordersSelesai as Array<any>).map((o) => o.id)
-  const [orderItems, saleItems] = await Promise.all([
-    orderSelesaiIds.length
-      ? client.orderItem.findMany({
-          where: { orderId: { in: orderSelesaiIds } },
-          select: {
-            bookId: true,
-            quantity: true,
-            snapshotSellingPrice: true,
-            snapshotCostPrice: true,
-          },
-        })
-      : Promise.resolve([]),
-    penjualanOffline.length
-      ? client.offlineSaleItem.findMany({
-          where: { offlineSaleId: { in: (penjualanOffline as Array<any>).map((s) => s.id) } },
-          select: {
-            offlineSaleId: true,
-            bookId: true,
-            quantity: true,
-            actualSellingPrice: true,
-            costPrice: true,
-          },
-        })
-      : Promise.resolve([]),
-  ])
+  const onlineHistoris = Number(labaOnline.historis || 0)
+  const onlineHitungUlang = Number(labaOnline.hitungUlang || 0)
+  const offlineHistoris = Number(labaOffline.historis || 0)
+  const offlineHitungUlang = Number(labaOffline.hitungUlang || 0)
 
-  const costTerkini = await ambilCostTerkini(
-    client,
-    [...new Set<string>([
-      ...(orderItems as Array<any>).map((i) => i.bookId),
-      ...(saleItems as Array<any>).map((i) => i.bookId),
-    ])]
+  // Titik grafik: gabungkan hasil GROUP BY SQL ke daftar bucket periode aktif.
+  const petaOnline = new Map<string, number>(
+    (statOnlineRows as Array<any>).map((baris) => [String(baris.kunci), Number(baris.nilai || 0)])
   )
+  const petaOffline = new Map<string, number>(
+    (statOfflineRows as Array<any>).map((baris) => [String(baris.kunci), Number(baris.nilai || 0)])
+  )
+  const titik = buatBucketStatistik(periode).map((bucket) => ({
+    label: bucket.label,
+    online: petaOnline.get(bucket.kunci) || 0,
+    offline: petaOffline.get(bucket.kunci) || 0,
+  }))
 
-  const labaOnline = ringkasanLaba(
-    (orderItems as Array<any>).map((i) => ({
-      bookId: i.bookId,
-      quantity: Number(i.quantity),
-      actualSellingPrice: Number(i.snapshotSellingPrice),
-      costPrice: Number(i.snapshotCostPrice),
-    })),
-    costTerkini
-  )
-  const labaOffline = ringkasanLaba(
-    (saleItems as Array<any>).map((i) => ({
-      bookId: i.bookId,
-      quantity: Number(i.quantity),
-      actualSellingPrice: Number(i.actualSellingPrice),
-      costPrice: Number(i.costPrice),
-    })),
-    costTerkini
+  const topBuku = (topBukuRows as Array<any>).map((baris) => ({
+    judul: String(baris.judul ?? ''),
+    kode: String(baris.kode ?? ''),
+    unit: Number(baris.unit || 0),
+  }))
+
+  const totalRiwayat = Number((totalRows as Array<any>)[0]?.total || 0)
+  const totalHalaman = Math.max(1, Math.ceil(totalRiwayat / perHalaman))
+  const halaman = Math.min(halamanDiminta, totalHalaman)
+  const offset = (halaman - 1) * perHalaman
+  const riwayatRows: Array<any> = await client.$queryRawUnsafe(
+    `${cteRiwayat}
+     SELECT jenis, referensi, waktu, nominal::int AS nominal, keterangan
+     FROM entri
+     ORDER BY waktu DESC, referensi ASC
+     LIMIT ${perHalaman} OFFSET ${offset}`,
+    mulai,
+    sampai
   )
 
-  const penjualanOnline = (ordersSelesai as Array<any>).reduce(
-    (jumlah, o) => jumlah + Number(o.totalAmount || 0),
-    0
-  )
-  const totalRefundSelesai = (refundSelesai as Array<any>).reduce(
-    (jumlah, r) => jumlah + Number(r.refundAmount || 0),
-    0
-  )
-  const totalPembatalan = (pembatalan as Array<any>).reduce(
-    (jumlah, o) => jumlah + Number(o.refundNominal || o.totalAmount || 0),
-    0
-  )
-
-  const riwayat = [
-    ...(ordersDibayar as Array<any>).map((o) => ({
-      jenis: 'PEMBAYARAN_TERVERIFIKASI',
-      referensi: o.orderNumber,
-      waktu: o.paidAt,
-      nominal: nominalPerOrder.get(o.id) || 0,
-      keterangan: 'Pembayaran diterima (buku belum tentu diserahkan)',
-    })),
-    ...(ordersSelesai as Array<any>).map((o) => ({
-      jenis: 'PENJUALAN_ONLINE',
-      referensi: o.orderNumber,
-      waktu: o.completedAt,
-      nominal: Number(o.totalAmount || 0),
-      keterangan: 'Pesanan selesai diserahkan',
-    })),
-    ...(penjualanOffline as Array<any>).map((s) => ({
-      jenis: 'PENJUALAN_OFFLINE',
-      referensi: s.id,
-      waktu: s.soldAt,
-      nominal: (saleItems as Array<any>)
-        .filter((i) => i.offlineSaleId === s.id)
-        .reduce((jumlah, i) => jumlah + Number(i.quantity) * Number(i.actualSellingPrice), 0),
-      keterangan: s.catatan || 'Penjualan langsung di booth',
-    })),
-    ...(pembatalan as Array<any>).map((o) => ({
-      jenis: 'PEMBATALAN',
-      referensi: o.orderNumber,
-      waktu: o.cancelledAt,
-      nominal: Number(o.refundNominal || o.totalAmount || 0),
-      keterangan: o.cancelReason || 'Pesanan dibatalkan',
-    })),
-    ...(refundSelesai as Array<any>).map((r) => ({
-      jenis: 'REFUND_SELESAI',
-      referensi: r.orderId || '-',
-      waktu: r.approvedAt,
-      nominal: Number(r.refundAmount || 0),
-      keterangan: 'Dana dikembalikan',
-    })),
-  ]
+  const riwayat = riwayatRows
     .filter((entri) => entri.waktu)
-    .sort(
-      (a, b) =>
-        new Date(b.waktu as Date).getTime() - new Date(a.waktu as Date).getTime()
-    )
-    .slice(0, 50)
-    .map((entri) => ({ ...entri, waktu: new Date(entri.waktu as Date).toISOString() }))
+    .map((entri) => ({
+      jenis: String(entri.jenis),
+      referensi: String(entri.referensi ?? '-'),
+      waktu: new Date(entri.waktu).toISOString(),
+      nominal: Number(entri.nominal || 0),
+      keterangan: String(entri.keterangan ?? ''),
+    }))
 
   return {
     periode: {
@@ -432,36 +604,34 @@ export async function ringkasanLaporanKeuangan(client: Klien, periode: PeriodeLa
       sampai: periode.sampai.toISOString(),
       zonaWaktu: 'Asia/Jakarta',
     },
-    ringkasan: {
-      pembayaranTerverifikasi,
-      penjualanOnline,
-      penjualanOffline: labaOffline.pendapatan,
-      totalPenjualanSelesai: penjualanOnline + labaOffline.pendapatan,
-      unitOnline: labaOnline.unit,
-      unitOffline: labaOffline.unit,
-      totalUnit: labaOnline.unit + labaOffline.unit,
-      jumlahOrderSelesai: ordersSelesai.length,
-      jumlahPenjualanOffline: penjualanOffline.length,
-      pembatalan: pembatalan.length,
-      nominalPembatalan: totalPembatalan,
-      refundSelesai: refundSelesai.length,
-      nominalRefundSelesai: totalRefundSelesai,
-      refundMenunggu: refundMenunggu._count._all,
-      nominalRefundMenunggu: Number(refundMenunggu._sum.refundAmount || 0),
-    },
+    ringkasan,
     laba: {
-      historisOnline: labaOnline.labaHistoris,
-      historisOffline: labaOffline.labaHistoris,
-      historisTotal: labaOnline.labaHistoris + labaOffline.labaHistoris,
-      hitungUlangOnline: labaOnline.labaHitungUlang,
-      hitungUlangOffline: labaOffline.labaHitungUlang,
-      hitungUlangTotal: labaOnline.labaHitungUlang + labaOffline.labaHitungUlang,
+      historisOnline: onlineHistoris,
+      historisOffline: offlineHistoris,
+      historisTotal: onlineHistoris + offlineHistoris,
+      hitungUlangOnline: onlineHitungUlang,
+      hitungUlangOffline: offlineHitungUlang,
+      hitungUlangTotal: onlineHitungUlang + offlineHitungUlang,
       selisih:
-        labaOnline.labaHitungUlang +
-        labaOffline.labaHitungUlang -
-        (labaOnline.labaHistoris + labaOffline.labaHistoris),
+        onlineHitungUlang +
+        offlineHitungUlang -
+        (onlineHistoris + offlineHistoris),
+    },
+    statistik: {
+      saluran: {
+        online: ringkasan.penjualanOnline,
+        offline: ringkasan.penjualanOffline,
+      },
+      titik,
+      topBuku,
     },
     riwayat,
+    riwayatHalaman: {
+      halaman,
+      perHalaman,
+      total: totalRiwayat,
+      totalHalaman,
+    },
   }
 }
 

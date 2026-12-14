@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Trash2 } from 'lucide-react'
 import {
   AlertBanner,
   Badge,
@@ -21,9 +22,11 @@ import {
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
 import CheckoutKlien from '@/app/checkout/CheckoutKlien'
 import { hitungJumlahKeranjang } from '@/lib/keranjang'
+import { labelPersenDiskon } from '@/lib/diskon'
 import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
 import { bukaModalAuth } from '@/lib/authKlien'
 import { KELAS_KONTAINER } from '@/lib/tataLetak'
+import { rgba, warnaDominanDariPiksel, type WarnaRgb } from '@/lib/warnabuku'
 
 type BukuRingkas = {
   id: string
@@ -41,6 +44,9 @@ type ItemKeranjang = {
   quantity: number
   stokTersedia: number
   subtotal: number
+  hargaNormal?: number
+  nominalDiskon?: number
+  hargaFinal?: number
   book: BukuRingkas | null
 }
 
@@ -72,6 +78,198 @@ const rupiah = (nilai: number) =>
     currency: 'IDR',
     maximumFractionDigits: 0,
   }).format(nilai || 0)
+
+// Ukuran sampel kecil: cukup membaca warna dominan sampul tanpa membebani HP.
+const UKURAN_SAMPEL_WARNA = 24
+
+/** Baca warna dominan sampul; gambar lintas asal yang "ternoda" memakai cadangan. */
+function ekstrakWarnaDominan(gambar: HTMLImageElement): WarnaRgb | null {
+  try {
+    const kanvas = document.createElement('canvas')
+    kanvas.width = UKURAN_SAMPEL_WARNA
+    kanvas.height = UKURAN_SAMPEL_WARNA
+    const konteks = kanvas.getContext('2d', { willReadFrequently: true })
+    if (!konteks) return null
+    konteks.drawImage(gambar, 0, 0, UKURAN_SAMPEL_WARNA, UKURAN_SAMPEL_WARNA)
+    const data = konteks.getImageData(0, 0, UKURAN_SAMPEL_WARNA, UKURAN_SAMPEL_WARNA).data
+    return warnaDominanDariPiksel(data)
+  } catch {
+    return null
+  }
+}
+
+type PropsKartuItem = {
+  item: ItemKeranjang
+  sedangProses: boolean
+  onUbahKuantitas: (itemId: string, kuantitas: number) => void
+  onHapus: (itemId: string) => void
+}
+
+/**
+ * Kartu item keranjang bergaya BookCard: sampul di kiri dengan aksen gradien
+ * warna dominan yang halus, judul/penulis/kode/badge stok rapi, serta kontrol
+ * jumlah, subtotal, dan hapus yang kompak di sisi kanan/bawah kartu.
+ */
+function KartuItemKeranjang({
+  item,
+  sedangProses,
+  onUbahKuantitas,
+  onHapus,
+}: PropsKartuItem) {
+  const [warna, setWarna] = useState<WarnaRgb | null>(null)
+  const gambar = typeof item.book?.imageUrl === 'string' ? item.book.imageUrl.trim() : ''
+  const judul = item.book?.title || 'Buku tidak tersedia'
+
+  // Warna sampul lama tidak boleh dipakai untuk gambar baru.
+  useEffect(() => {
+    setWarna(null)
+  }, [gambar])
+
+  const latar = warna
+    ? `linear-gradient(135deg, ${rgba(warna, 0.22)} 0%, ${rgba(warna, 0.08)} 48%, transparent 88%)`
+    : 'linear-gradient(135deg, rgba(120, 113, 108, 0.12) 0%, transparent 80%)'
+
+  return (
+    <article className="relative overflow-hidden rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0"
+        style={{ background: latar }}
+      />
+
+      <div className="relative z-10 flex gap-3 p-3 sm:gap-4 sm:p-4">
+        {/* Sampul di kiri */}
+        <div className="shrink-0">
+          {gambar ? (
+            <img
+              src={gambar}
+              alt={`Sampul ${judul}`}
+              loading="lazy"
+              onLoad={(event) => setWarna(ekstrakWarnaDominan(event.currentTarget))}
+              className="h-[88px] w-[64px] rounded-md border border-[var(--border-subtle)] object-cover shadow-sm sm:h-[104px] sm:w-[76px]"
+            />
+          ) : (
+            <div className="grid h-[88px] w-[64px] place-items-center rounded-md border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1 text-center text-[10px] leading-tight text-[var(--text-muted)] sm:h-[104px] sm:w-[76px]">
+              Tanpa sampul
+            </div>
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          {/* Judul, penulis, kode, dan status stok */}
+          <div className="min-w-0">
+            <h3
+              className="line-clamp-2 break-words text-sm font-bold leading-snug text-[var(--text-primary)]"
+              title={judul}
+            >
+              {judul}
+            </h3>
+            <p className="m-0 mt-0.5 line-clamp-1 text-xs text-[var(--text-secondary)]">
+              {item.book?.author || '-'}
+              {' · '}
+              <span className="font-mono text-[11px]">{item.book?.code || '-'}</span>
+            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <Badge
+                variant={item.stokTersedia > 0 ? 'success' : 'danger'}
+                className="rounded-full px-2 py-0.5 text-[10px]"
+              >
+                Stok tersedia: {item.stokTersedia}
+              </Badge>
+              <span className="text-[10px] text-[var(--text-muted)]">
+                {Number(item.nominalDiskon || 0) > 0 ? (
+                  <>
+                    <Badge variant="danger" className="mr-1 rounded-full px-1.5 py-0 text-[9px]">
+                      {labelPersenDiskon({
+                        hargaNormal: item.hargaNormal || 0,
+                        nominalDiskon: item.nominalDiskon || 0,
+                      }) ?? 'Diskon'}
+                    </Badge>
+                    <span className="line-through">{rupiah(item.hargaNormal || 0)}</span>{' '}
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {rupiah(item.hargaFinal || 0)}
+                    </span>{' '}
+                    / eksemplar
+                  </>
+                ) : (
+                  <>{rupiah(item.book?.sellingPrice || 0)} / eksemplar</>
+                )}
+              </span>
+            </div>
+          </div>
+
+          {/* Kontrol jumlah, subtotal, dan hapus */}
+          <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+            <div className="flex items-center gap-1.5">
+              <label
+                htmlFor={`qty-${item.id}`}
+                className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]"
+              >
+                Jumlah
+              </label>
+              <div className="inline-flex items-center overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]">
+                <button
+                  type="button"
+                  aria-label={`Kurangi jumlah ${judul}`}
+                  disabled={sedangProses || item.quantity <= 1}
+                  onClick={() => onUbahKuantitas(item.id, Math.max(1, item.quantity - 1))}
+                  className="grid h-8 w-8 place-items-center text-sm font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  −
+                </button>
+                <input
+                  id={`qty-${item.id}`}
+                  type="number"
+                  min={1}
+                  max={item.stokTersedia}
+                  defaultValue={item.quantity}
+                  key={`${item.id}-${item.quantity}`}
+                  onBlur={(event) => {
+                    const nilai = Number(event.target.value)
+                    if (Number.isInteger(nilai) && nilai !== item.quantity) {
+                      onUbahKuantitas(item.id, nilai)
+                    }
+                  }}
+                  className="w-11 border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 text-center text-sm text-[var(--text-primary)] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <button
+                  type="button"
+                  aria-label={`Tambah jumlah ${judul}`}
+                  disabled={sedangProses || item.quantity >= item.stokTersedia}
+                  onClick={() => onUbahKuantitas(item.id, item.quantity + 1)}
+                  className="grid h-8 w-8 place-items-center text-sm font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <div className="text-right">
+                <p className="m-0 text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                  Subtotal
+                </p>
+                <p className="m-0 text-sm font-bold text-[var(--text-primary)]">
+                  {rupiah(item.subtotal)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onHapus(item.id)}
+                disabled={sedangProses}
+                aria-label={`Hapus ${judul} dari keranjang`}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-2 text-[11px] font-semibold text-[var(--status-danger-text)] transition hover:bg-[var(--status-danger-bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-danger-text)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+  )
+}
 
 function IsiHalamanKeranjang() {
   const router = useRouter()
@@ -298,89 +496,15 @@ function IsiHalamanKeranjang() {
           ) : (
             <>
               <Section>
-                <div className="grid gap-4">
+                <div className="grid gap-3 sm:gap-4">
                   {keranjang.items.map((item) => (
-                    <Card key={item.id}>
-                      <CardContent>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-center">
-                          {/* Sisi kiri: informasi buku */}
-                          <div className="space-y-2">
-                            <div className="flex items-center gap-3">
-                              {item.book?.imageUrl ? (
-                                <img
-                                  src={item.book.imageUrl}
-                                  alt={item.book.title}
-                                  className="w-16 h-20 object-cover rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]"
-                                />
-                              ) : null}
-                              <div className="min-w-0">
-                                <strong className="block break-words text-[var(--text-primary)]">
-                                  {item.book?.title || 'Buku tidak tersedia'}
-                                </strong>
-                                <div className="text-xs text-[var(--text-secondary)]">
-                                  {item.book?.author || '-'} · {item.book?.code || '-'}
-                                </div>
-                                <div className="mt-1.5">
-                                  <Badge variant={item.stokTersedia > 0 ? 'success' : 'danger'}>
-                                    Stok tersedia: {item.stokTersedia}
-                                  </Badge>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Sisi kanan: kontrol jumlah, subtotal, dan hapus */}
-                          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-end gap-2 sm:gap-4">
-                            <div className="flex items-center gap-2">
-                              <label htmlFor={`qty-${item.id}`} className="text-xs text-[var(--text-secondary)]">
-                                Jumlah
-                              </label>
-                              <input
-                                id={`qty-${item.id}`}
-                                type="number"
-                                min={1}
-                                max={item.stokTersedia}
-                                defaultValue={item.quantity}
-                                key={`${item.id}-${item.quantity}`}
-                                onBlur={(event) =>
-                                  perbaruiKuantitas(item.id, Number(event.target.value))
-                                }
-                                className="w-20 px-2 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-sm text-[var(--text-primary)]"
-                              />
-                              <Button
-                                variant="secondary"
-                                disabled={sedangProses}
-                                onClick={() => perbaruiKuantitas(item.id, Math.max(1, item.quantity - 1))}
-                              >
-                                Kurangi
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                disabled={sedangProses || item.quantity >= item.stokTersedia}
-                                onClick={() => perbaruiKuantitas(item.id, item.quantity + 1)}
-                              >
-                                Tambah
-                              </Button>
-                            </div>
-                            <div className="mt-2 sm:mt-0 flex flex-col items-end gap-1">
-                              <div className="text-right font-semibold text-[var(--text-primary)]">
-                                {rupiah(item.subtotal)}
-                              </div>
-                              <div className="text-right text-xs text-[var(--text-secondary)]">
-                                {rupiah(item.book?.sellingPrice || 0)} / eksemplar
-                              </div>
-                              <Button
-                                variant="danger"
-                                disabled={sedangProses}
-                                onClick={() => hapusItem(item.id)}
-                              >
-                                Hapus
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                    <KartuItemKeranjang
+                      key={item.id}
+                      item={item}
+                      sedangProses={sedangProses}
+                      onUbahKuantitas={perbaruiKuantitas}
+                      onHapus={hapusItem}
+                    />
                   ))}
                 </div>
               </Section>

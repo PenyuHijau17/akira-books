@@ -3,6 +3,8 @@
 // multi-order, auto-cancel, dan isolasi data. Tanpa akses database agar mudah diuji.
 // Referensi: BR-014 s.d. BR-017, BR-024, BR-025, FR-PAY-001..004, FR-DUE-001, OD-01, OD-03.
 
+import { BATAS_PESANAN_PER_BUKTI } from '@/lib/penggabunganPesanan'
+
 export const UKURAN_MAKSIMAL_FILE = 5 * 1024 * 1024 // 5 MB (OD-04)
 export const TIPE_GAMBAR_DISETUJUI = ['image/jpeg', 'image/png', 'image/webp'] as const
 export const EKSTENSI_DISETUJUI = ['jpg', 'jpeg', 'png', 'webp'] as const
@@ -243,6 +245,13 @@ export function validasiAlokasiMultiOrder(args: {
   }
   if (!Number.isFinite(args.totalTransfer) || args.totalTransfer <= 0) {
     return { valid: false, alasan: 'Nominal transfer harus lebih dari nol', alokasi }
+  }
+  if (args.orders.length > BATAS_PESANAN_PER_BUKTI) {
+    return {
+      valid: false,
+      alasan: `Satu bukti pembayaran maksimal untuk ${BATAS_PESANAN_PER_BUKTI} pesanan`,
+      alokasi: [],
+    }
   }
 
   const dilihat = new Set<string>()

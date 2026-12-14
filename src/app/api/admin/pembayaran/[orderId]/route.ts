@@ -558,9 +558,17 @@ export async function POST(
       { maxWait: 20000, timeout: 30000, isolationLevel: 'Serializable' }
     )
 
+    const dilebur = Array.isArray((hasil as any)?.ringkasan?.pesananDilebur)
+      ? ((hasil as any).ringkasan.pesananDilebur as Array<{ orderNumber: string }>)
+      : []
+
     return NextResponse.json({
       success: true,
-      pesan: 'Keputusan pembayaran berhasil dicatat.',
+      pesan: dilebur.length
+        ? `Keputusan pembayaran berhasil dicatat. Pesanan ${dilebur
+            .map((p) => p.orderNumber)
+            .join(', ')} dilebur ke pesanan ini karena satu bukti gabungan.`
+        : 'Keputusan pembayaran berhasil dicatat.',
       ...(user.role === 'ADMIN_BIASA' ? saringDataAdminBiasa(hasil) : hasil),
     })
   } catch (error: any) {
