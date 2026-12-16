@@ -1,47 +1,75 @@
 'use client'
 
 // src/app/admin/DashboardKlien.tsx
-// Tampilan Dashboard Utama Admin: kartu ringkasan operasional + pintasan cepat.
+// Dashboard Utama Admin: satu baris identitas peran, TIGA kartu KPI inti yang
+// bisa diklik, lalu pratinjau antrean "Perlu Tindakan".
 // 100% Bahasa Indonesia, komponen @/components/ui, tema krem & cokelat.
 // GR-03: tidak merender angka modal maupun laba.
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertBanner, Badge, Card, CardContent, CardHeader, NoticeBox, Page, PageHeader, Section } from '@/components/ui'
 import {
-  AMBANG_STOK_MENIPIS,
-  daftarPintasanAdmin,
+  AlertBanner,
+  Badge,
+  Card,
+  NoticeBox,
+  Page,
+  PageHeader,
+  Section,
+} from '@/components/ui'
+import {
+  formatJadwalPengambilanWIB,
+  labelAksiPerluTindakan,
+  type KartuKpiDashboard,
+  type PesananPratinjauDashboard,
   type RingkasanDashboard,
   type RoleDashboard,
 } from '@/lib/admin-dashboard'
-import { tanggalMingguKeDate } from '@/lib/pesanan'
 
 type ResponsDashboard = {
   ringkasan: RingkasanDashboard
-  ambangStokMenipis: number
+  kartuKpi: KartuKpiDashboard[]
+  pratinjau: {
+    perluTindakan: PesananPratinjauDashboard[]
+  }
 }
 
-const formatTanggalMinggu = (nilai: string | null) => {
-  if (!nilai) return 'Belum ada jadwal terdaftar'
-  return new Date(tanggalMingguKeDate(nilai)).toLocaleDateString('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
-}
+const pesanDari = (error: unknown, fallback: string) =>
+  error && typeof error === 'object' && 'message' in error
+    ? String((error as { message: unknown }).message || fallback)
+    : fallback
 
-const kelasPintasan =
-  'block rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]'
+const rupiah = (nilai: number) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(nilai || 0)
+
+const kelasKpi =
+  'flex h-full flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]'
+
+const kelasBarisAntrean =
+  'flex flex-col gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]'
 
 const kelasTautan =
   'inline-flex text-sm font-semibold text-[var(--accent-soft)] underline decoration-[var(--accent-primary)] underline-offset-4 hover:text-[var(--text-primary)]'
 
+function nilaiKpi(kartu: KartuKpiDashboard, sedangMemuat: boolean): string {
+  if (sedangMemuat) return '…'
+  if (kartu.satuan === 'rupiah') return rupiah(kartu.nilai)
+  return String(kartu.nilai)
+}
+
 export default function DashboardKlien({ role }: { role: RoleDashboard }) {
   const [ringkasan, setRingkasan] = useState<RingkasanDashboard | null>(null)
+  const [kartuKpi, setKartuKpi] = useState<KartuKpiDashboard[]>([])
+  const [pratinjau, setPratinjau] = useState<ResponsDashboard['pratinjau']>({
+    perluTindakan: [],
+  })
   const [pesan, setPesan] = useState<string | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
-  const pintasan = daftarPintasanAdmin(role)
+
+  const labelPeran = role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin Biasa'
 
   const muat = useCallback(async () => {
     setSedangMemuat(true)
@@ -51,9 +79,17 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
       const isi = (await res.json()) as ResponsDashboard & { error?: string }
       if (!res.ok) throw new Error(isi?.error || 'Gagal memuat ringkasan')
       setRingkasan(isi.ringkasan)
-    } catch (error: any) {
+      setKartuKpi(Array.isArray(isi.kartuKpi) ? isi.kartuKpi : [])
+      setPratinjau({
+        perluTindakan: Array.isArray(isi.pratinjau?.perluTindakan)
+          ? isi.pratinjau.perluTindakan
+          : [],
+      })
+    } catch (error: unknown) {
       setRingkasan(null)
-      setPesan(error?.message || 'Gagal memuat ringkasan dashboard')
+      setKartuKpi([])
+      setPratinjau({ perluTindakan: [] })
+      setPesan(pesanDari(error, 'Gagal memuat ringkasan dashboard'))
     } finally {
       setSedangMemuat(false)
     }
@@ -67,8 +103,7 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
     <Page>
       <PageHeader
         title="Dashboard Admin"
-        subtitle="Ringkasan operasional Akira Books dalam satu halaman. Semua waktu menggunakan WIB."
-        badge={<Badge variant="neutral">{role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin'}</Badge>}
+        subtitle={`Masuk sebagai ${labelPeran} · Waktu Indonesia Barat (WIB)`}
       />
 
       {pesan && (
@@ -77,115 +112,114 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
         </Section>
       )}
 
-      <Section aria-label="Ringkasan operasional">
+      {!sedangMemuat && ringkasan && !ringkasan.tokoBuka && (
+        <Section>
+          <AlertBanner
+            type="warning"
+            title="Toko sedang libur"
+            description={ringkasan.alasanLibur || 'Alasan libur belum dicantumkan oleh Admin Utama.'}
+          />
+        </Section>
+      )}
+
+      <Section aria-label="Tiga angka inti dashboard">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">Pembayaran</h2>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-bold text-[var(--text-primary)]">
-                {sedangMemuat ? '…' : ringkasan?.pembayaranMenungguVerifikasi ?? 0}
-              </p>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">Menunggu verifikasi / putusan</p>
-              <a href="/admin/pesanan?tab=perlu-tindakan" className={`mt-3 ${kelasTautan}`}>
-                Buka verifikasi pembayaran
-              </a>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">Jadwal Pengambilan</h2>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-bold text-[var(--text-primary)]">
-                {sedangMemuat ? '…' : ringkasan?.jadwalMingguTerdekat ?? 0}
-              </p>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                Pesanan pada Minggu terdekat · {formatTanggalMinggu(ringkasan?.tanggalMingguTerdekat ?? null)}
-              </p>
-              <a href="/admin/pesanan?tab=perlu-tindakan" className={kelasTautan}>
-                Buka jadwal pengambilan
-              </a>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">Pembatalan &amp; Refund</h2>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-bold text-[var(--text-primary)]">
-                {sedangMemuat ? '…' : ringkasan?.pembatalanRefundAktif ?? 0}
-              </p>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">Permintaan aktif yang belum selesai</p>
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-                <a href="/admin/pesanan?tab=perlu-tindakan" className={kelasTautan}>
-                  Tinjau pembatalan &amp; refund
-                </a>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">Buku &amp; Stok</h2>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-bold text-[var(--text-primary)]">
-                {sedangMemuat ? '…' : ringkasan?.judulTersedia ?? 0}
-              </p>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">Judul tersedia untuk dipesan</p>
-              <p className="mt-2 text-sm text-[var(--status-warning-text)]">
-                Stok menipis (≤ {AMBANG_STOK_MENIPIS}):{' '}
-                <strong>{sedangMemuat ? '…' : ringkasan?.stokMenipis ?? 0}</strong> judul
-              </p>
-              <a href="/katalog" className={`mt-3 ${kelasTautan}`}>
-                Kelola buku &amp; stok
-              </a>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <h2 className="m-0 text-base font-semibold text-[var(--text-primary)]">Status Toko</h2>
-            </CardHeader>
-            <CardContent>
-              {sedangMemuat ? (
-                <p className="text-sm text-[var(--text-secondary)]">Sedang memuat status toko…</p>
-              ) : (
-                <>
-                  <Badge variant={ringkasan?.tokoBuka ? 'success' : 'warning'}>
-                    {ringkasan?.tokoBuka ? 'Toko Buka' : 'Toko Libur'}
-                  </Badge>
-                  {!ringkasan?.tokoBuka && (
-                    <NoticeBox variant="warning" style={{ marginTop: '0.5rem', fontSize: '0.875rem' }}>
-                      {ringkasan?.alasanLibur || 'Alasan libur belum dicantumkan.'}
-                    </NoticeBox>
+          {kartuKpi.map((kartu) => {
+            const isi = (
+              <>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                    {kartu.label}
+                  </span>
+                  {kartu.satuan !== 'rupiah' && (
+                    <Badge variant={kartu.varian}>{kartu.satuan}</Badge>
                   )}
-                </>
-              )}
-              <a href="/store-status" className={`mt-3 ${kelasTautan}`}>
-                Lihat informasi toko
+                </div>
+                <div className="mt-2">
+                  <span
+                    className={`block font-bold text-[var(--text-primary)] ${
+                      kartu.satuan === 'rupiah' ? 'text-2xl' : 'text-3xl'
+                    }`}
+                  >
+                    {nilaiKpi(kartu, sedangMemuat)}
+                  </span>
+                  <span className="mt-1 block text-xs leading-relaxed text-[var(--text-secondary)]">
+                    {kartu.keterangan}
+                  </span>
+                </div>
+                <span className="mt-3 block text-xs font-semibold uppercase tracking-wide text-[var(--accent-primary)]">
+                  {kartu.href ? 'Buka →' : 'Hanya Admin Utama'}
+                </span>
+              </>
+            )
+
+            return kartu.href ? (
+              <a key={kartu.kunci} href={kartu.href} className={kelasKpi}>
+                {isi}
               </a>
-            </CardContent>
-          </Card>
+            ) : (
+              <Card key={kartu.kunci}>{isi}</Card>
+            )
+          })}
+          {kartuKpi.length === 0 && sedangMemuat && (
+            <p className="text-sm text-[var(--text-secondary)]">Memuat ringkasan...</p>
+          )}
         </div>
       </Section>
 
-      <Section aria-label="Pintasan cepat admin" title="Pintasan Cepat">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {pintasan.map((item) => (
-            <a key={item.href} href={item.href} className={kelasPintasan}>
-              <span className="block font-semibold text-[var(--text-primary)]">{item.label}</span>
-              <span className="mt-1 block text-sm text-[var(--text-secondary)]">{item.deskripsi}</span>
-              <span className="mt-3 block text-xs font-semibold uppercase tracking-wide text-[var(--accent-primary)]">
-                Buka modul →
-              </span>
-            </a>
-          ))}
-        </div>
+      <Section
+        aria-label="Pratinjau antrean perlu tindakan"
+        title="Antrean Perlu Tindakan"
+        actions={
+          <a href="/admin/pesanan?tab=perlu-tindakan" className={kelasTautan}>
+            Lihat semua pesanan
+          </a>
+        }
+      >
+        {sedangMemuat ? (
+          <p className="text-sm text-[var(--text-secondary)]">Memuat antrean...</p>
+        ) : pratinjau.perluTindakan.length === 0 ? (
+          <NoticeBox variant="muted">
+            Tidak ada pesanan yang menunggu tindakan. Antrean sedang bersih.
+          </NoticeBox>
+        ) : (
+          <div className="grid gap-2">
+            {pratinjau.perluTindakan.map((item) => (
+              <a
+                key={item.id}
+                href={`/admin/pesanan?tab=perlu-tindakan&order=${encodeURIComponent(item.id)}`}
+                className={kelasBarisAntrean}
+              >
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0">
+                    <strong className="block truncate text-sm text-[var(--text-primary)]">
+                      {item.orderNumber}
+                    </strong>
+                    <span className="block truncate text-xs text-[var(--text-secondary)]">
+                      {item.pembeliNama || 'Pembeli tidak tercatat'}
+                    </span>
+                  </span>
+                  <Badge
+                    variant={item.perluPembatalan ? 'danger' : item.perluBayar ? 'warning' : 'info'}
+                  >
+                    {labelAksiPerluTindakan(item)}
+                  </Badge>
+                </span>
+                <span className="block truncate text-xs text-[var(--text-secondary)]">
+                  {item.ringkasanBuku || 'Belum ada item buku'}
+                </span>
+                <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                  <span className="font-semibold text-[var(--accent-soft)]">
+                    {rupiah(item.totalAmount)}
+                  </span>
+                  <span className="truncate">
+                    Jadwal ambil: {formatJadwalPengambilanWIB(item.pickupSundayDate)}
+                  </span>
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
       </Section>
     </Page>
   )

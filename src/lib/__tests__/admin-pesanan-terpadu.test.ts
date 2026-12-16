@@ -8,8 +8,10 @@ import {
   labelAksiKartu,
   labelAksiNotifikasi,
   labelTab,
+  bolehSerahTerimaPesanan,
   pembayaranMenungguVerifikasi,
   penandaStatusPesanan,
+  ringkasRiwayatStatus,
   saringDaftarPesanan,
   tabDariJenisNotifikasi,
   tabDariQuery,
@@ -241,5 +243,99 @@ describe('Dedup notifikasi per pesanan', () => {
         kategori: 'SISTEM',
       })
     ).toBeNull()
+  })
+})
+
+describe('Tombol serah terima (selaras validasi server)', () => {
+  it('hanya terbuka untuk pesanan terverifikasi yang berstatus siap diserahkan', () => {
+    expect(
+      bolehSerahTerimaPesanan({ orderStatus: 'MENUNGGU_DIAMBIL', paymentProofStatus: 'TERVERIFIKASI' })
+    ).toBe(true)
+    expect(
+      bolehSerahTerimaPesanan({ orderStatus: 'SUDAH_DIBAYAR', paymentProofStatus: 'TERVERIFIKASI' })
+    ).toBe(true)
+    expect(
+      bolehSerahTerimaPesanan({ orderStatus: 'MENUNGGU_DIAMBIL', paymentProofStatus: 'MENUNGGU_VERIFIKASI' })
+    ).toBe(false)
+    expect(
+      bolehSerahTerimaPesanan({ orderStatus: 'MENUNGGU_PEMBAYARAN', paymentProofStatus: 'TERVERIFIKASI' })
+    ).toBe(false)
+    expect(
+      bolehSerahTerimaPesanan({ orderStatus: 'SELESAI', paymentProofStatus: 'TERVERIFIKASI' })
+    ).toBe(false)
+    expect(bolehSerahTerimaPesanan({})).toBe(false)
+  })
+})
+
+describe('Catatan perjalanan pesanan (bahasa alami)', () => {
+  it('mengubah domain & status teknis menjadi kalimat Indonesia', () => {
+    const hasil = ringkasRiwayatStatus([
+      {
+        id: 'r1',
+        domain: 'PAYMENT',
+        oldStatus: 'MENUNGGU_VERIFIKASI',
+        newStatus: 'TERVERIFIKASI',
+        reason: null,
+        actorRole: 'ADMIN_UTAMA',
+        createdAt: '2026-12-01T03:00:00.000Z',
+      },
+      {
+        id: 'r2',
+        domain: 'PICKUP',
+        oldStatus: 'MENUNGGU_KONFIRMASI',
+        newStatus: 'DISETUJUI',
+        reason: null,
+        actorRole: null,
+        createdAt: '2026-12-01T02:00:00.000Z',
+      },
+    ])
+    expect(hasil).toHaveLength(2)
+    expect(hasil[0]).toContain('Pembayaran: Menunggu Verifikasi → Terverifikasi.')
+    expect(hasil[0]).toContain('oleh Admin Utama')
+    expect(hasil[1]).toContain('Jadwal pengambilan: Menunggu Konfirmasi → Disetujui.')
+    // Tidak ada kode status mentah maupun timestamp ISO di tampilan.
+    expect(JSON.stringify(hasil)).not.toContain('MENUNGGU_VERIFIKASI')
+    expect(JSON.stringify(hasil)).not.toContain('T03:00:00')
+  })
+
+  it('membatasi maksimal tiga kejadian terakhir dan membuang duplikat', () => {
+    const riwayat = Array.from({ length: 6 }, (_, i) => ({
+      id: `r${i}`,
+      domain: 'ORDER',
+      oldStatus: 'MENUNGGU_PEMBAYARAN',
+      newStatus: 'SUDAH_DIBAYAR',
+      reason: null,
+      actorRole: null,
+      createdAt: null,
+    }))
+    const hasil = ringkasRiwayatStatus(riwayat)
+    expect(hasil).toEqual(['Status pesanan: Menunggu Pembayaran → Sudah Dibayar.'])
+    expect(
+      ringkasRiwayatStatus(
+        [
+          { domain: 'ORDER', oldStatus: 'A', newStatus: 'B' },
+          { domain: 'ORDER', oldStatus: 'B', newStatus: 'C' },
+          { domain: 'ORDER', oldStatus: 'C', newStatus: 'D' },
+          { domain: 'ORDER', oldStatus: 'D', newStatus: 'E' },
+        ],
+        3
+      )
+    ).toHaveLength(3)
+  })
+
+  it('menyertakan alasan dan tetap ramah untuk status yang belum dikenal', () => {
+    const hasil = ringkasRiwayatStatus([
+      {
+        domain: 'PEMBATALAN',
+        oldStatus: 'DIAJUKAN',
+        newStatus: 'DISETUJUI',
+        reason: 'Pembeli pindah kota',
+        actorRole: 'CUSTOMER',
+        createdAt: null,
+      },
+    ])
+    expect(hasil[0]).toContain('Pembatalan: Diajukan → Disetujui.')
+    expect(hasil[0]).toContain('oleh Pembeli')
+    expect(hasil[0]).toContain('Alasan: Pembeli pindah kota.')
   })
 })

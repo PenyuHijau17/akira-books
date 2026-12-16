@@ -8,8 +8,8 @@ import {
   hashToken,
   parseSessionToken,
   getSessionUser,
-  kirimEmailKeTerminal,
 } from '@/lib/auth'
+import { kirimKodeOtp } from '@/lib/otp'
 import { tentukanTujuanSetelahLogin } from '@/lib/admin-dashboard'
 
 const SESSION_DAYS = 7
@@ -256,23 +256,39 @@ export async function POST(request: Request) {
     }
 
     // ===== Lupa kata sandi =====
-    // Abstraksi email ke terminal (OD-04): tidak ada layanan surel eksternal
-    // (GR-01). Jawaban selalu sukses agar keberadaan akun tidak bocor.
+    // Satu sumber kebenaran dengan route /api/auth/forgot-password/send-otp:
+    // action lama tetap dilayani agar pemanggil lama tidak putus, tetapi
+    // pengiriman OTP-nya memakai helper yang sama (OD-05).
     if (action === 'lupa-password') {
-      const email = String(body.email ?? '').trim().toLowerCase()
-      if (!email) {
-        return NextResponse.json({ error: 'Email wajib diisi' }, { status: 400 })
+      const hasil = await kirimKodeOtp(body.email)
+
+      if (hasil.status === 'email-tidak-valid') {
+        return NextResponse.json(
+          { error: 'Format email tidak valid.' },
+          { status: 400 }
+        )
       }
 
-      kirimEmailKeTerminal(
-        email,
-        'Pemulihan Kata Sandi Akira Books',
-        'Permintaan pemulihan kata sandi diterima. Hubungi Admin Utama untuk verifikasi identitas.'
-      )
+      if (hasil.status === 'terlalu-cepat') {
+        return NextResponse.json(
+          {
+            error: `Tunggu ${hasil.sisaDetik} detik sebelum meminta kode baru.`,
+            sisaDetik: hasil.sisaDetik,
+          },
+          { status: 429 }
+        )
+      }
+
+      if (hasil.status === 'gagal-kirim') {
+        return NextResponse.json(
+          { error: 'Kode gagal dikirim. Silakan coba lagi beberapa saat lagi.' },
+          { status: 502 }
+        )
+      }
 
       return NextResponse.json({
         success: true,
-        message: 'Jika email terdaftar, tautan pemulihan kata sandi akan dikirim.',
+        message: 'Jika email terdaftar, kode OTP telah dikirim. Periksa kotak masuk Anda.',
       })
     }
 

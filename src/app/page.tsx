@@ -17,10 +17,18 @@ import {
 } from '@/components/ui'
 import BannerCarousel from '@/components/BannerCarousel'
 import { BookCard } from '@/components/BookCard'
+import { ModalStatusToko, type StatusTokoRingkas } from '@/components/admin/ModalStatusToko'
 import { toWIBString } from '@/lib/timezone'
 import { slugBuku } from '@/lib/slugBuku'
 import { bannerTokoLibur } from '@/lib/statusToko'
 import { adminDilarangBelanja } from '@/lib/aksesBelanja'
+import { adalahRoleAdmin } from '@/lib/navigasiAdmin'
+import {
+  TEKS_BOOTH_CFD,
+  labelTanggalMinggu,
+  pilihJadwalPengambilanAktif,
+  type JadwalPengambilanAktif,
+} from '@/lib/jadwalBeranda'
 
 type BukuEtalase = {
   id: string
@@ -75,9 +83,9 @@ const langkahBelanja: LangkahBelanja[] = [
   },
   {
     nomor: '03',
-    judul: 'Ambil Minggu Pagi di Booth CFD',
+    judul: 'Ambil Minggu Pagi di Booth CFD Klaten',
     ringkasan:
-      'Pilih tanggal Minggu yang tersedia saat checkout dan ambil buku Anda di booth CFD sebelum pukul 09.00 WIB.',
+      'Pilih tanggal Minggu yang tersedia saat checkout dan ambil buku Anda di booth CFD Klaten sebelum pukul 09.00 WIB.',
     poin: [
       'Pilih salah satu tanggal hari Minggu masa depan yang tersedia saat checkout (atau ajukan perubahan jadwal di detail pesanan).',
       'Lokasi & Jam Pengambilan: Datang langsung ke booth Akira Books di area Car Free Day (CFD) setiap Minggu pagi; pengambilan ditutup pukul 09.00 WIB.',
@@ -147,6 +155,8 @@ export default function Page() {
   const [gagal, setGagal] = useState(false)
   const [langkahAktif, setLangkahAktif] = useState<LangkahBelanja | null>(null)
   const [peran, setPeran] = useState<string | null>(null)
+  const [statusTerbuka, setStatusTerbuka] = useState(false)
+  const [jadwalAktif, setJadwalAktif] = useState<JadwalPengambilanAktif | null>(null)
 
   useEffect(() => {
     let aktif = true
@@ -209,10 +219,90 @@ export default function Page() {
     }
   }, [])
 
+  // Jadwal pengambilan aktif milik Customer yang sedang login. Hanya diambil
+  // saat peran diketahui agar pengunjung/Admin tidak memanggil API pesanan.
+  useEffect(() => {
+    if (peran !== 'CUSTOMER') {
+      setJadwalAktif(null)
+      return
+    }
+
+    let aktif = true
+    fetch('/api/jadwal', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (aktif) setJadwalAktif(pilihJadwalPengambilanAktif(data?.pesanan))
+      })
+      .catch(() => {
+        if (aktif) setJadwalAktif(null)
+      })
+
+    return () => {
+      aktif = false
+    }
+  }, [peran])
+
   const etalase = semuaBuku.slice(0, 6)
   const judulTersedia = semuaBuku.length
   const tokoBuka = statusToko?.isOpen === true
   const bannerLibur = bannerTokoLibur(statusToko)
+  const adalahAdmin = adalahRoleAdmin(peran)
+  const adminUtama = peran === 'ADMIN_UTAMA'
+
+  const isiKartuStatus = (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
+          Status Toko
+        </p>
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{
+            backgroundColor:
+              statusToko === null
+                ? 'var(--status-warning-text)'
+                : tokoBuka
+                  ? 'var(--status-success-text)'
+                  : 'var(--status-danger-text)',
+          }}
+          aria-hidden="true"
+        />
+      </div>
+      <div className="mt-2">
+        {statusToko === null ? (
+          <Badge className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
+            Memeriksa status…
+          </Badge>
+        ) : tokoBuka ? (
+          <Badge className="inline-flex items-center gap-2 rounded-full border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-success-text)]">
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-[var(--status-success-text)]"
+              aria-hidden="true"
+            />
+            Toko Buka
+          </Badge>
+        ) : (
+          <Badge className="inline-flex items-center gap-2 rounded-full border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-danger-text)]">
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-[var(--status-danger-text)]"
+              aria-hidden="true"
+            />
+            Toko Libur
+          </Badge>
+        )}
+      </div>
+      {statusToko && !tokoBuka && statusToko.activeClosureReason && (
+        <p className="mt-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]">
+          {statusToko.activeClosureReason}
+        </p>
+      )}
+      <p className="mt-2 text-[11px] leading-5 text-[var(--text-secondary)]">
+        {statusToko?.lastUpdated
+          ? `Diperbarui ${toWIBString(statusToko.lastUpdated)} WIB`
+          : 'Status toko diperbarui berkala.'}
+      </p>
+    </>
+  )
 
   return (
     <BasePage>
@@ -247,7 +337,7 @@ export default function Page() {
               <strong className="font-semibold text-[var(--text-primary)]">original</strong> dan{' '}
               <strong className="font-semibold text-[var(--text-primary)]">bekas</strong> yang
               terkurasi satu per satu. Pesan dari mana saja, bayar dengan QRIS
-              toko, lalu ambil di booth CFD pada hari Minggu pagi.
+              toko, lalu ambil di booth CFD Klaten pada hari Minggu pagi.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -273,71 +363,41 @@ export default function Page() {
 
           {/* Bagian bawah: sorotan toko ringkas, kontras tinggi, menyatu di kartu hero */}
           <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            {/* Status Toko */}
-            <div className="p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
-                  Status Toko
-                </p>
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{
-                    backgroundColor:
-                      statusToko === null
-                        ? 'var(--status-warning-text)'
-                        : tokoBuka
-                          ? 'var(--status-success-text)'
-                          : 'var(--status-danger-text)',
-                  }}
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="mt-2">
-                {statusToko === null ? (
-                  <Badge className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
-                    Memeriksa status…
-                  </Badge>
-                ) : tokoBuka ? (
-                  <Badge className="inline-flex items-center gap-2 rounded-full border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-success-text)]">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full bg-[var(--status-success-text)]"
-                      aria-hidden="true"
-                    />
-                    Toko Buka
-                  </Badge>
-                ) : (
-                  <Badge className="inline-flex items-center gap-2 rounded-full border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-danger-text)]">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full bg-[var(--status-danger-text)]"
-                      aria-hidden="true"
-                    />
-                    Toko Libur
-                  </Badge>
-                )}
-              </div>
-              {statusToko && !tokoBuka && statusToko.activeClosureReason && (
-                <p className="mt-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]">
-                  {statusToko.activeClosureReason}
-                </p>
-              )}
-              <p className="mt-2 text-[11px] leading-5 text-[var(--text-secondary)]">
-                {statusToko?.lastUpdated
-                  ? `Diperbarui ${toWIBString(statusToko.lastUpdated)} WIB`
-                  : 'Status toko diperbarui berkala.'}
-              </p>
-            </div>
+            {/* Status Toko — interaktif (modal) hanya untuk Admin Utama */}
+            {adminUtama ? (
+              <button
+                type="button"
+                onClick={() => setStatusTerbuka(true)}
+                aria-haspopup="dialog"
+                title="Ubah status toko"
+                className="group w-full cursor-pointer p-5 text-left transition hover:bg-[var(--bg-surface)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[-2px] focus-visible:outline-[var(--accent-primary)] sm:p-6"
+              >
+                {isiKartuStatus}
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4">
+                  Ubah status toko <span aria-hidden="true">→</span>
+                </span>
+              </button>
+            ) : (
+              <div className="p-5 sm:p-6">{isiKartuStatus}</div>
+            )}
 
-            {/* Jadwal Pengambilan */}
+            {/* Jadwal Pengambilan — dinamis bila Customer punya jadwal disetujui */}
             <div className="p-5 sm:p-6">
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
                 Jadwal Pengambilan
               </p>
               <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
-                Setiap Minggu pagi
+                {jadwalAktif ? labelTanggalMinggu(jadwalAktif.tanggal) : 'Setiap Minggu pagi'}
               </p>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                Booth CFD · tutup 09.00 WIB
-              </p>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{TEKS_BOOTH_CFD}</p>
+              {jadwalAktif && (
+                <a
+                  href={`/pesanan/${encodeURIComponent(jadwalAktif.orderId)}`}
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4 transition hover:text-[var(--text-primary)]"
+                >
+                  Lihat detail pesanan <span aria-hidden="true">→</span>
+                </a>
+              )}
             </div>
 
             {/* Judul Tersedia */}
@@ -351,6 +411,14 @@ export default function Page() {
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 judul siap dipesan hari ini
               </p>
+              {adalahAdmin && (
+                <a
+                  href="/admin/buku"
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4 transition hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+                >
+                  Kelola Buku <span aria-hidden="true">→</span>
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -365,7 +433,19 @@ export default function Page() {
       </Section>
 
       {/* ===================== BANNER PROMOSI ===================== */}
-      <Section title="Promo & Berita Terkini">
+      <Section
+        title="Promo & Berita Terkini"
+        actions={
+          adalahAdmin ? (
+            <a
+              href="/admin/banner"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 px-4 py-2 text-sm font-semibold text-[var(--accent-primary)] transition hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+            >
+              <span aria-hidden="true">+</span> Tambah Banner
+            </a>
+          ) : undefined
+        }
+      >
         <BannerCarousel />
       </Section>
 
@@ -430,7 +510,7 @@ export default function Page() {
       {/* ===================== ALUR BELANJA ===================== */}
       <Section
         title="Tiga langkah membawa buku pulang"
-        description="Dari rak toko sampai ke tangan Anda di booth CFD."
+        description="Dari rak toko sampai ke tangan Anda di booth CFD Klaten."
       >
         <div id="cara-pemesanan" className="mt-7 grid gap-4 md:grid-cols-3">
           {langkahBelanja.map((langkah) => (
@@ -504,6 +584,30 @@ export default function Page() {
           </div>
         )}
       </Modal>
+
+      {/* Modal status toko — hanya dirender untuk Admin Utama. */}
+      {adminUtama && (
+        <ModalStatusToko
+          terbuka={statusTerbuka}
+          onTutup={() => setStatusTerbuka(false)}
+          statusAwal={
+            statusToko
+              ? {
+                  isOpen: statusToko.isOpen,
+                  activeClosureReason: statusToko.activeClosureReason ?? null,
+                  lastUpdated: statusToko.lastUpdated ?? null,
+                }
+              : null
+          }
+          onBerhasil={(status: StatusTokoRingkas) => {
+            setStatusToko({
+              isOpen: status.isOpen,
+              activeClosureReason: status.activeClosureReason,
+              lastUpdated: status.lastUpdated,
+            })
+          }}
+        />
+      )}
     </BasePage>
   )
 }

@@ -332,31 +332,12 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
               </div>
             )}
 
-            <div className="border-t border-[var(--border-subtle)] pt-3">
-              <strong className="text-sm text-[var(--text-primary)]">Item Pesanan</strong>
-              {detail.items.map((item) => (
-                <p key={item.id} className="text-xs text-[var(--text-secondary)]">
-                  {item.snapshotTitle} · {item.quantity} eksemplar · {rupiah(item.subtotal)}
-                </p>
-              ))}
-            </div>
             <p className="text-xs text-[var(--text-secondary)]">
               Nominal dibayar: {rupiah(detail.ringkasanRefund?.nominalDibayar || 0)} · Sudah refund{' '}
               {rupiah(detail.ringkasanRefund?.totalDisetujui || 0)} · Menunggu{' '}
               {rupiah(detail.ringkasanRefund?.totalMenunggu || 0)} · Sisa{' '}
               {rupiah(detail.ringkasanRefund?.sisa || 0)}
             </p>
-            {detail.riwayat.length > 0 && (
-              <div className="border-t border-[var(--border-subtle)] pt-3">
-                <strong className="text-sm text-[var(--text-primary)]">Riwayat Status</strong>
-                {detail.riwayat.slice(0, 8).map((item) => (
-                  <p key={item.id} className="text-xs text-[var(--text-secondary)]">
-                    {tanggal(item.createdAt)} WIB · {item.domain}: {item.oldStatus} → {item.newStatus}
-                    {item.reason ? ` · ${item.reason}` : ''}
-                  </p>
-                ))}
-              </div>
-            )}
 
             {bisaKoreksi && (
               <details className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)]">

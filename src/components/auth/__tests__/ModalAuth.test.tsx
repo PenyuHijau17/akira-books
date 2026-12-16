@@ -39,12 +39,13 @@ describe("ModalAuth — tab Masuk", () => {
 })
 
 describe("ModalAuth — mode Lupa Kata Sandi", () => {
-  it("menampilkan formulir pemulihan dan tombol kembali ke Masuk", () => {
+  it("menampilkan formulir OTP tahap email dan tombol kembali ke Masuk", () => {
     const html = render({ terbuka: true, modeAwal: "lupa", onTutup: () => {} })
 
     expect(html).toContain('id="panel-auth-lupa"')
     expect(html).toContain("Lupa Kata Sandi")
-    expect(html).toContain("Kirim Tautan")
+    expect(html).toContain("Kirim Kode OTP")
+    expect(html).toContain('id="modal-lupa-email"')
     expect(html).toContain("Kembali ke Masuk")
     expect(html).not.toContain('role="tablist"')
     expect(html).not.toContain('id="panel-auth-masuk"')

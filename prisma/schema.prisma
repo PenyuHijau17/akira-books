@@ -43,6 +43,18 @@ model User {
   orderCustomerId String?  // FK ke Order pelanggan
 }
 
+//otpCode
+model OtpCode {
+  id        String   @id @default(cuid())
+  email     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
 // Session model - FK ke User via sessionUserId
 model Session {
   id            String      @id @default(uuid())

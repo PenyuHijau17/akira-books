@@ -18,6 +18,7 @@ import { ModalProfilAkun } from "@/components/profil/ModalProfilAkun"
 import { AvatarPengguna } from "@/components/AvatarPengguna"
 import { cropAvatarPengguna } from "@/lib/cropAvatar"
 import { ModalAuth } from "@/components/auth/ModalAuth"
+import { ModalKelolaQris } from "@/components/admin/ModalKelolaQris"
 import {
   EVENT_AUTH_BUKA,
   bukaModalAuth,
@@ -89,6 +90,7 @@ export default function Header() {
   const [panelAdminTerbuka, setPanelAdminTerbuka] = useState(false)
   const [profilTerbuka, setProfilTerbuka] = useState(false)
   const [authTerbuka, setAuthTerbuka] = useState(false)
+  const [qrisTerbuka, setQrisTerbuka] = useState(false)
   const [modeAuth, setModeAuth] = useState<ModeAuth>("masuk")
   const [tema, setTema] = useState<TemaAplikasi>(TEMA_DEFAULT)
 
@@ -584,6 +586,10 @@ export default function Header() {
                 <ul className="space-y-1">
                   {MODUL_PENJUALAN.map((modul) => {
                     const boleh = bolehBukaTautan(user?.role, modul)
+                    // QRIS Toko dibuka sebagai modal untuk Admin Utama agar tidak
+                    // perlu berpindah halaman; route /admin/qris tetap fallback.
+                    const bukaSebagaiModal =
+                      modul.href === "/admin/qris" && user?.role === "ADMIN_UTAMA"
                     const konten = (
                       <>
                         <span>{modul.label}</span>
@@ -596,7 +602,19 @@ export default function Header() {
                     )
                     return (
                       <li key={modul.href}>
-                        {boleh ? (
+                        {boleh && bukaSebagaiModal ? (
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            onClick={() => {
+                              setPanelAdminTerbuka(false)
+                              setQrisTerbuka(true)
+                            }}
+                            className="block w-full rounded-md px-2 py-2 text-left text-sm text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-muted)]"
+                          >
+                            {konten}
+                          </button>
+                        ) : boleh ? (
                           <a
                             href={modul.href}
                             onClick={() => setPanelAdminTerbuka(false)}
@@ -655,6 +673,10 @@ export default function Header() {
         modeAwal={modeAuth}
         onTutup={() => setAuthTerbuka(false)}
       />
+      {/* Modal Kelola QRIS Toko — dibuka dari Menu Admin tanpa pindah halaman. */}
+      {user?.role === "ADMIN_UTAMA" && (
+        <ModalKelolaQris terbuka={qrisTerbuka} onTutup={() => setQrisTerbuka(false)} />
+      )}
     </nav>
   )
 }

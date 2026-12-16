@@ -1,8 +1,8 @@
 // src/app/reset-password/page.tsx
-// Rute /reset-password belum memiliki formulir tersendiri; seluruh pemulihan
-// kata sandi ditangani modal auth terpadu (tampilan Lupa Kata Sandi).
-// Tamu diarahkan ke modal tersebut; pengguna yang sudah login dialihkan lebih
-// dulu oleh middleware ke /katalog atau /admin.
+// Rute lama /reset-password kini diarahkan ke halaman mandiri Lupa Kata Sandi
+// (/forgot-password), karena pemulihan memakai kode OTP email dua tahap dan
+// tidak lagi memakai tautan token. Tamu diizinkan; pengguna yang sudah login
+// dialihkan lebih dulu oleh middleware ke beranda sesuai peran.
 
 import { redirect } from 'next/navigation'
 
@@ -10,5 +10,5 @@ import { redirect } from 'next/navigation'
 export const instant = false
 
 export default function HalamanAturUlangSandi() {
-  redirect('/?auth=lupa')
+  redirect('/forgot-password')
 }

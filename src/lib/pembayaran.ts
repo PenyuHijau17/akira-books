@@ -94,8 +94,12 @@ export function validasiTandaTanganGambar(
 }
 
 // ==========================================
-// Tindakan sensitif: konfirmasi + kata sandi + OTP (FR-PAY-001)
+// Tindakan sensitif: konfirmasi + kata sandi (FR-PAY-001)
 // ==========================================
+// OTP tidak lagi wajib untuk penggantian QRIS (keputusan pemilik proyek:
+// QRIS toko dikelola lewat modal dengan kata sandi + konfirmasi "YA").
+// Bila suatu saat ada pemanggil yang tetap mengirim OTP, nilainya tetap
+// divalidasi agar kontrak lama tidak diam-diam menerima kode salah.
 export function validasiKonfirmasiSensitif(input: {
   konfirmasi?: string
   password?: string
@@ -107,8 +111,8 @@ export function validasiKonfirmasiSensitif(input: {
   if (!teks(input.password)) {
     return { valid: false, alasan: 'Kata sandi wajib diisi ulang' }
   }
-  if (!/^\d{6}$/.test(teks(input.otp))) {
-    return { valid: false, alasan: 'OTP 6 digit wajib diisi' }
+  if (input.otp !== undefined && !/^\d{6}$/.test(teks(input.otp))) {
+    return { valid: false, alasan: 'OTP 6 digit tidak valid' }
   }
   return { valid: true, alasan: null }
 }

@@ -18,10 +18,11 @@ import {
   NoticeBox,
 } from '@/components/ui'
 import {
+  bolehSerahTerimaPesanan,
   jadwalMenungguKonfirmasi,
   pembatalanMenungguKeputusan,
   pembayaranMenungguVerifikasi,
-  pesananSiapDiambil,
+  ringkasRiwayatStatus,
 } from '@/lib/adminPesananTerpadu'
 import {
   bolehTampilkanPembatalan,
@@ -184,6 +185,7 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
   const [draftJadwal, setDraftJadwal] = useState<DraftPanelKeputusan | null>(null)
   const [versi, setVersi] = useState(0)
   const [menyimpan, setMenyimpan] = useState(false)
+  const [menyelesaikan, setMenyelesaikan] = useState(false)
 
   const muatDetail = useCallback(async () => {
     setMemuat(true)
@@ -215,7 +217,13 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
   const perluBayar = pesanan ? pembayaranMenungguVerifikasi(pesanan) : false
   const perluJadwal = pesanan ? jadwalMenungguKonfirmasi(pesanan) : false
   const perluPembatalan = pesanan ? pembatalanMenungguKeputusan(pesanan) : false
-  const siapDiambil = pesanan ? pesananSiapDiambil(pesanan) : false
+  /**
+   * Syarat tombol serah terima dibuat sama persis dengan `validasiSelesai` di
+   * server (GR-02): status Menunggu Diambil / Sudah Dibayar dan pembayaran
+   * sudah final TERVERIFIKASI. Dengan begitu admin tidak melihat tombol yang
+   * pasti ditolak server.
+   */
+  const bisaSerahTerima = Boolean(pesanan && !final && bolehSerahTerimaPesanan(pesanan))
 
   const pembatalanBoleh = Boolean(
     pesanan &&
@@ -268,6 +276,42 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
 
   const totalItem = detail?.items.reduce((jumlah, it) => jumlah + Number(it.quantity || 0), 0) || 0
   const usulanAktif = detail?.usulanJadwal?.[0] || null
+  const catatanPerjalanan = useMemo(
+    () => (detail ? ringkasRiwayatStatus(detail.riwayat) : []),
+    [detail]
+  )
+
+  /**
+   * Aksi utama pesanan Siap Diambil: buku diserahkan fisik di booth CFD.
+   * Server tetap memvalidasi status pembayaran, stok, dan kepemilikan (GR-02).
+   */
+  async function selesaikanPesanan() {
+    if (menyelesaikan) return
+    setMenyelesaikan(true)
+    setPesan(null)
+    try {
+      const res = await fetch(`/api/admin/jadwal/${encodeURIComponent(orderId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'SELESAIKAN' }),
+      })
+      const isi = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(isi?.error || 'Gagal menyelesaikan pesanan')
+      setPesan({
+        jenis: 'success',
+        teks: isi.pesan || 'Pesanan selesai. Buku sudah diserahkan kepada pembeli.',
+      })
+      setVersi((nilai) => nilai + 1)
+      onSaved()
+    } catch (error: any) {
+      setPesan({
+        jenis: 'warning',
+        teks: error?.message || 'Gagal menyelesaikan pesanan',
+      })
+    } finally {
+      setMenyelesaikan(false)
+    }
+  }
 
   return (
     <Modal
@@ -448,9 +492,31 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
             />
           )}
 
-          {/* Collapsible: tindakan lanjutan / serah terima fisik */}
-          {!perluJadwal && !final && siapDiambil && (
-            <Lipat judul="Tindakan Lanjutan & Serah Terima">
+          {/* Aksi utama kontekstual: pesanan siap serah terima langsung bisa diselesaikan. */}
+          {bisaSerahTerima && (
+            <div className="flex flex-col gap-3 rounded-lg border border-[var(--accent-primary)] bg-[var(--bg-surface-muted)] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <strong className="block text-sm text-[var(--text-primary)]">
+                  Serah terima buku
+                </strong>
+                <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Pastikan buku sudah diserahkan langsung kepada pembeli. Stok dan status
+                  pesanan diperbarui otomatis setelah dikonfirmasi.
+                </span>
+              </div>
+              <Button
+                onClick={() => void selesaikanPesanan()}
+                isLoading={menyelesaikan}
+                disabled={menyelesaikan || menyimpan}
+              >
+                Selesaikan Pesanan (Buku Diserahkan)
+              </Button>
+            </div>
+          )}
+
+          {/* Collapsible: tindakan jadwal lanjutan — tertutup secara default */}
+          {bisaSerahTerima && (
+            <Lipat judul="Tindakan Jadwal Lanjutan">
               <PanelJadwal
                 key={`jadwal-lanjut-${orderId}-${versi}`}
                 orderId={orderId}
@@ -462,9 +528,9 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
             </Lipat>
           )}
 
-          {/* Collapsible: pembatalan tanpa pengajuan aktif — tanpa banner besar */}
+          {/* Collapsible: pembatalan — tertutup secara default, tidak menumpuk di atas */}
           {pembatalanBoleh && (
-            <Lipat judul="Pembatalan Pesanan">
+            <Lipat judul="Batalkan Pesanan">
               <PanelPembatalan
                 key={`batal-lipat-${orderId}-${versi}`}
                 orderId={orderId}
@@ -476,23 +542,16 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
             </Lipat>
           )}
 
-          {/* Collapsible: riwayat status */}
-          {detail.riwayat.length > 0 && (
-            <Lipat judul="Riwayat Status">
+          {/* Collapsible: catatan perjalanan pesanan dalam bahasa alami */}
+          {catatanPerjalanan.length > 0 && (
+            <Lipat judul="Catatan Perjalanan Pesanan">
               <ul className="m-0 grid list-none gap-2 p-0">
-                {detail.riwayat.map((r) => (
-                  <li key={r.id} className="border-b border-[var(--border-subtle)] pb-2 last:border-0 last:pb-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[var(--text-primary)]">
-                        {r.domain}: {r.oldStatus} → {r.newStatus}
-                      </span>
-                      <span className="text-[0.7rem] text-[var(--text-secondary)]">
-                        {tanggalWaktu(r.createdAt)}
-                      </span>
-                    </div>
-                    {r.reason && (
-                      <p className="m-0 mt-1 text-xs text-[var(--text-secondary)]">{r.reason}</p>
-                    )}
+                {catatanPerjalanan.map((catatan) => (
+                  <li
+                    key={catatan}
+                    className="border-b border-[var(--border-subtle)] pb-2 text-xs leading-relaxed text-[var(--text-secondary)] last:border-0 last:pb-0"
+                  >
+                    {catatan}
                   </li>
                 ))}
               </ul>

@@ -1,11 +1,13 @@
 // src/app/api/admin/qris/route.ts
 // Manajemen satu QRIS aktif toko — khusus Admin Utama (FR-PAY-001).
-// Wajib: konfirmasi "YA" + kata sandi + OTP. Riwayat QRIS lama tidak ditimpa.
+// Wajib: konfirmasi "YA" + kata sandi Admin Utama. Verifikasi OTP dihapus
+// (keputusan pemilik proyek); otorisasi peran tetap ditegakkan di server (GR-02).
+// Riwayat QRIS lama tidak ditimpa.
 // Catatan: GR-09 menunda Banner Promosi, bukan QRIS; QRIS tetap fitur inti Tahap 8.
 
 import { NextResponse } from 'next/server'
 import crypto from 'crypto'
-import { getSessionUser, hashToken, validasiKredensial } from '@/lib/auth'
+import { getSessionUser, validasiKredensial } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import {
   pesanPeringatanQris,
@@ -109,10 +111,9 @@ export async function POST(request: Request) {
     const berkas = form.get('file')
     const konfirmasi = String(form.get('konfirmasi') ?? '')
     const password = String(form.get('password') ?? '')
-    const otp = String(form.get('otp') ?? '')
     const keterangan = String(form.get('keterangan') ?? '').slice(0, 200)
 
-    const cekKonfirmasi = validasiKonfirmasiSensitif({ konfirmasi, password, otp })
+    const cekKonfirmasi = validasiKonfirmasiSensitif({ konfirmasi, password })
     if (!cekKonfirmasi.valid) {
       return NextResponse.json({ error: cekKonfirmasi.alasan }, { status: 400 })
     }
@@ -144,41 +145,12 @@ export async function POST(request: Request) {
     }
 
     const sekarang = new Date()
-    const otpRecord = await prisma().otpAndRecoveryToken.findFirst({
-      where: {
-        userId: user.id,
-        type: 'OTP_SENSITIF',
-        usedAt: null,
-        expiresAt: { gt: sekarang },
-      },
-      orderBy: { expiresAt: 'desc' },
-    })
-    if (!otpRecord || otpRecord.codeHash !== hashToken(otp)) {
-      if (otpRecord) {
-        const gagal = otpRecord.failedAttempts + 1
-        await prisma().otpAndRecoveryToken.update({
-          where: { id: otpRecord.id },
-          data: {
-            failedAttempts: gagal,
-            ...(gagal >= 5 ? { usedAt: sekarang } : {}),
-          },
-        })
-      }
-      return NextResponse.json({ error: 'OTP tidak valid atau sudah kedaluarsa' }, { status: 401 })
-    }
-
     const qrisId = crypto.randomUUID()
     const tersimpan = await simpanBerkas(berkas, 'qris', qrisId)
 
     try {
       const hasilTransaksi = await prisma().$transaction(
         async (tx: any) => {
-          const dikonsumsi = await tx.otpAndRecoveryToken.updateMany({
-            where: { id: otpRecord.id, usedAt: null },
-            data: { usedAt: sekarang },
-          })
-          if (dikonsumsi.count !== 1) throw new Error('OTP sudah digunakan')
-
           const lama = await tx.qrisConfig.findFirst({
             where: { isActive: true },
             orderBy: { createdAt: 'desc' },

@@ -7,7 +7,8 @@
 // costPrice/laba yang diambil atau dirender untuk Admin Biasa.
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertBanner, Badge, Card, CardContent, CardHeader, NoticeBox, Page, PageHeader, Section } from '@/components/ui'
+import { AlertBanner, Badge, Button, Card, CardContent, CardHeader, NoticeBox, Page, PageHeader, Section } from '@/components/ui'
+import { ModalKelolaQris } from '@/components/admin/ModalKelolaQris'
 import {
   MODUL_PENJUALAN,
   badgeUntukModul,
@@ -38,6 +39,7 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
   )
   const [pesan, setPesan] = useState<string | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
+  const [qrisTerbuka, setQrisTerbuka] = useState(false)
 
   const muat = useCallback(async () => {
     setSedangMemuat(true)
@@ -105,6 +107,8 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {MODUL_PENJUALAN.map((modul) => {
             const boleh = bolehBukaTautan(role, modul)
+            // QRIS Toko dibuka sebagai modal (bukan navigasi) untuk Admin Utama.
+            const bukaSebagaiModal = modul.href === '/admin/qris' && role === 'ADMIN_UTAMA'
             const badge = sedangMemuat
               ? { teks: 'Memuat…', variant: 'neutral' as const }
               : badgeUntukModul(modul.href, ringkasan, statusQris)
@@ -122,7 +126,17 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
                 <CardContent>
                   <p className="text-sm leading-relaxed text-[var(--text-secondary)]">{modul.deskripsi}</p>
                   <div className="mt-5 flex items-center">
-                    {boleh ? (
+                    {boleh && bukaSebagaiModal ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        aria-haspopup="dialog"
+                        onClick={() => setQrisTerbuka(true)}
+                        className="gap-1.5 px-0 text-sm font-semibold text-[var(--accent-soft)] underline decoration-[var(--accent-primary)] underline-offset-4 hover:text-[var(--text-primary)]"
+                      >
+                        Buka modul <span aria-hidden="true">→</span>
+                      </Button>
+                    ) : boleh ? (
                       <a href={modul.href} className={kelasTautan}>
                         Buka modul <span aria-hidden="true">→</span>
                       </a>
@@ -148,6 +162,16 @@ export default function PenjualanHubKlien({ role }: { role: RoleAdmin }) {
           waktu dalam zona WIB.
         </p>
       </Section>
+
+      {role === 'ADMIN_UTAMA' && (
+        <ModalKelolaQris
+          terbuka={qrisTerbuka}
+          onTutup={() => setQrisTerbuka(false)}
+          onBerhasil={() => {
+            void muat()
+          }}
+        />
+      )}
     </Page>
   )
 }

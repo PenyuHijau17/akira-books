@@ -10,6 +10,13 @@
 //   2. siap-diambil    — sudah dibayar & jadwal disetujui, siap diserahkan.
 //   3. riwayat-selesai — sudah diambil (SELESAI) atau dibatalkan.
 
+import {
+  labelStatusBukti,
+  labelStatusJadwal,
+  labelStatusPesanan,
+  labelStatusRefund,
+} from '@/lib/pesanan'
+
 export type TabProsesPesanan = 'perlu-tindakan' | 'siap-diambil' | 'riwayat-selesai'
 
 export type TabPesananTampil = {
@@ -241,6 +248,18 @@ export function pesananSiapDiambil(item: {
   return teks(item.orderStatus) === 'MENUNGGU_DIAMBIL' || teks(item.pickupStatus) === 'DISETUJUI'
 }
 
+/**
+ * Syarat tombol "Selesaikan Pesanan (Buku Diserahkan)" — sengaja identik dengan
+ * `validasiSelesai` di server agar UI tidak menawarkan aksi yang pasti ditolak.
+ */
+export function bolehSerahTerimaPesanan(item: {
+  orderStatus?: string | null
+  paymentProofStatus?: string | null
+}): boolean {
+  if (!['MENUNGGU_DIAMBIL', 'SUDAH_DIBAYAR'].includes(teks(item.orderStatus))) return false
+  return teks(item.paymentProofStatus) === 'TERVERIFIKASI'
+}
+
 /** Status ringkas saat tidak ada tindakan yang tertunda. */
 export function statusRingkasPesanan(item: ItemPesananTerpadu): string | null {
   const statusOrder = teks(item.orderStatus)
@@ -389,4 +408,111 @@ export function hitungJumlahTab(
   }
   for (const item of daftar) jumlah[kategoriAlurPesanan(item)] += 1
   return jumlah
+}
+
+// ==========================================
+// Riwayat status dalam bahasa alami (modal pesanan)
+// ==========================================
+
+export type EntriRiwayatStatus = {
+  id?: string
+  domain: string
+  oldStatus: string
+  newStatus: string
+  reason?: string | null
+  actorRole?: string | null
+  createdAt?: string | null
+}
+
+const PETA_LABEL_DOMAIN: Record<string, (status: string) => string> = {
+  ORDER: labelStatusPesanan,
+  PAYMENT: labelStatusBukti,
+  PICKUP: labelStatusJadwal,
+  REFUND: labelStatusRefund,
+}
+
+const AWALAN_DOMAIN: Record<string, string> = {
+  ORDER: 'Status pesanan',
+  PAYMENT: 'Pembayaran',
+  PICKUP: 'Jadwal pengambilan',
+  REFUND: 'Pengembalian dana',
+  PEMBATALAN: 'Pembatalan',
+}
+
+/** Ubah status teknis (MENUNGGU_DIAMBIL) menjadi frasa yang mudah dibaca. */
+function labelRamah(status: string): string {
+  const nilai = String(status || '').trim()
+  if (!nilai) return 'status awal'
+  const hasil = nilai.replace(/_/g, ' ').toLowerCase()
+  return hasil.charAt(0).toUpperCase() + hasil.slice(1)
+}
+
+function labelDomain(domain: string, status: string): string {
+  const peta = PETA_LABEL_DOMAIN[String(domain || '').toUpperCase()]
+  return peta ? peta(status) : labelRamah(status)
+}
+
+function labelPelaku(actorRole: string | null | undefined): string | null {
+  switch (String(actorRole || '').toUpperCase()) {
+    case 'ADMIN_UTAMA':
+      return 'Admin Utama'
+    case 'ADMIN_BIASA':
+      return 'Admin'
+    case 'CUSTOMER':
+      return 'Pembeli'
+    case 'SISTEM':
+    case 'SYSTEM':
+      return 'Sistem'
+    default:
+      return null
+  }
+}
+
+const formatTanggalRiwayat = (nilai: string | null | undefined) => {
+  if (!nilai) return null
+  const tanggal = new Date(nilai)
+  if (Number.isNaN(tanggal.getTime())) return null
+  return tanggal.toLocaleDateString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+/**
+ * Ringkas log status teknis menjadi maksimal `maks` kalimat alami terbaru.
+ * Dipakai modal pesanan agar admin membaca kejadian penting, bukan kode status.
+ */
+export function ringkasRiwayatStatus(
+  riwayat: EntriRiwayatStatus[],
+  maks: number = 3
+): string[] {
+  const kalimat: string[] = []
+
+  for (const entri of riwayat || []) {
+    const domain = String(entri.domain || '').toUpperCase()
+    const awal = labelDomain(domain, entri.oldStatus)
+    const akhir = labelDomain(domain, entri.newStatus)
+    const awalan = AWALAN_DOMAIN[domain] || `Status ${labelRamah(domain)}`
+
+    let teks =
+      awal && akhir && awal !== akhir
+        ? `${awalan}: ${awal} → ${akhir}.`
+        : `${awalan}: ${akhir || awal}.`
+
+    const pelaku = labelPelaku(entri.actorRole)
+    if (pelaku) teks += ` oleh ${pelaku}.`
+
+    const alasan = String(entri.reason || '').trim()
+    if (alasan) teks += ` Alasan: ${alasan}.`
+
+    const tanggal = formatTanggalRiwayat(entri.createdAt)
+    if (tanggal) teks += ` (${tanggal})`
+
+    if (!kalimat.includes(teks)) kalimat.push(teks)
+    if (kalimat.length >= Math.max(0, maks)) break
+  }
+
+  return kalimat
 }

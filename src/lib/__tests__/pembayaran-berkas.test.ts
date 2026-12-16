@@ -47,11 +47,17 @@ describe('Tahap 8 — Validasi berkas gambar (OD-04)', () => {
 })
 
 describe('Tahap 8 — Konfirmasi tindakan sensitif (FR-PAY-001)', () => {
-  it('wajib memuat konfirmasi YA, kata sandi, dan OTP 6 digit', () => {
+  it('wajib memuat konfirmasi YA dan kata sandi; OTP tidak lagi wajib', () => {
+    // Keputusan pemilik proyek: penggantian QRIS memakai modal dengan kata sandi
+    // + konfirmasi "YA" tanpa OTP.
+    expect(validasiKonfirmasiSensitif({ konfirmasi: 'YA', password: 'rahasia' }).valid).toBe(true)
+    expect(validasiKonfirmasiSensitif({ konfirmasi: 'ya', password: 'rahasia' }).valid).toBe(true)
+    expect(validasiKonfirmasiSensitif({ konfirmasi: 'TIDAK', password: 'rahasia' }).valid).toBe(false)
+    expect(validasiKonfirmasiSensitif({ konfirmasi: 'YA', password: '' }).valid).toBe(false)
+  })
+
+  it('tetap menolak OTP yang dikirim dengan format salah (kontrak lama)', () => {
     expect(validasiKonfirmasiSensitif({ konfirmasi: 'YA', password: 'rahasia', otp: '123456' }).valid).toBe(true)
-    expect(validasiKonfirmasiSensitif({ konfirmasi: 'ya', password: 'rahasia', otp: '123456' }).valid).toBe(true)
-    expect(validasiKonfirmasiSensitif({ konfirmasi: 'TIDAK', password: 'rahasia', otp: '123456' }).valid).toBe(false)
-    expect(validasiKonfirmasiSensitif({ konfirmasi: 'YA', password: '', otp: '123456' }).valid).toBe(false)
     expect(validasiKonfirmasiSensitif({ konfirmasi: 'YA', password: 'rahasia', otp: '12345' }).valid).toBe(false)
   })
 })

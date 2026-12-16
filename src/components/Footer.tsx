@@ -61,7 +61,7 @@ export default function Footer() {
             </p>
             <p className="mt-2 max-w-xs text-xs leading-5 text-[var(--text-secondary)]">
               Toko buku independen dengan koleksi original dan bekas yang
-              terkurasi. Dipesan online, diambil langsung di booth CFD.
+              terkurasi. Dipesan online, diambil langsung di booth CFD Klaten.
             </p>
           </div>
 
@@ -102,7 +102,7 @@ export default function Footer() {
               Informasi Toko
             </h4>
             <ul className="mt-2 space-y-1.5 text-xs leading-5 text-[var(--text-secondary)]">
-              <li>Pengambilan: Minggu pagi di booth CFD</li>
+              <li>Pengambilan: Minggu pagi di booth CFD Klaten</li>
               <li>Buka sampai pukul 09.00 WIB</li>
               <li>Pembayaran QRIS toko dan bayar langsung di booth</li>
               {!memuat && !sudahLogin && (

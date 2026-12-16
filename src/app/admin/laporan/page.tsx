@@ -213,6 +213,14 @@ export default function HalamanLaporanKeuangan() {
 
   const pakaiTanggal = jenis === 'harian' || jenis === 'mingguan'
   const infoHalaman = laporan?.riwayatHalaman
+  const petunjukPeriode =
+    jenis === 'mingguan'
+      ? 'Rentang Senin–Minggu dihitung dari tanggal yang dipilih.'
+      : jenis === 'harian'
+        ? 'Ringkasan transaksi pada tanggal yang dipilih (WIB).'
+        : jenis === 'bulanan'
+          ? 'Ringkasan seluruh hari pada bulan yang dipilih (WIB).'
+          : 'Ringkasan seluruh bulan pada tahun yang dipilih (WIB).'
 
   return (
     <Page>
@@ -230,47 +238,55 @@ export default function HalamanLaporanKeuangan() {
 
       <Section title="Filter & Tampilkan Laporan">
         <Card>
-          <CardContent
-            style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', alignItems: 'end' }}
-          >
-            <Input
-              as="select"
-              label="Periode"
-              value={jenis}
-              onChange={(e) => gantiJenis(e.target.value)}
-              options={[
-                { value: 'harian', label: 'Harian' },
-                { value: 'mingguan', label: 'Mingguan (Senin–Minggu)' },
-                { value: 'bulanan', label: 'Bulanan' },
-                { value: 'tahunan', label: 'Tahunan' },
-              ]}
-            />
-            <Input
-              type={
-                pakaiTanggal ? 'date' : jenis === 'bulanan' ? 'month' : 'number'
-              }
-              label={
-                pakaiTanggal
-                  ? jenis === 'mingguan'
-                    ? 'Tanggal dalam minggu'
-                    : 'Tanggal'
-                  : jenis === 'bulanan'
-                    ? 'Bulan'
-                    : 'Tahun'
-              }
-              helperText={
-                jenis === 'mingguan'
-                  ? 'Rentang Senin–Minggu dihitung dari tanggal yang dipilih.'
-                  : undefined
-              }
-              min={jenis === 'tahunan' ? 2000 : undefined}
-              max={jenis === 'tahunan' ? 2100 : undefined}
-              value={tanggalFilter}
-              onChange={(e) => setTanggalFilter(e.target.value)}
-            />
-            <Button onClick={terapkanFilter} isLoading={sedangMemuat}>
-              Tampilkan Laporan
-            </Button>
+          <CardContent style={{ display: 'grid', gap: '0.5rem' }}>
+            {/* Grid tiga kolom dengan alignment atas yang sama. Teks bantuan
+                diletakkan di slot tetap di bawah grid agar tinggi kolom tidak
+                berubah saat periode diganti (tidak ada tombol naik-turun). */}
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+              <Input
+                as="select"
+                label="Periode"
+                value={jenis}
+                onChange={(e) => gantiJenis(e.target.value)}
+                options={[
+                  { value: 'harian', label: 'Harian' },
+                  { value: 'mingguan', label: 'Mingguan (Senin–Minggu)' },
+                  { value: 'bulanan', label: 'Bulanan' },
+                  { value: 'tahunan', label: 'Tahunan' },
+                ]}
+              />
+              <Input
+                type={
+                  pakaiTanggal ? 'date' : jenis === 'bulanan' ? 'month' : 'number'
+                }
+                label={
+                  pakaiTanggal
+                    ? jenis === 'mingguan'
+                      ? 'Tanggal dalam minggu'
+                      : 'Tanggal'
+                    : jenis === 'bulanan'
+                      ? 'Bulan'
+                      : 'Tahun'
+                }
+                min={jenis === 'tahunan' ? 2000 : undefined}
+                max={jenis === 'tahunan' ? 2100 : undefined}
+                value={tanggalFilter}
+                onChange={(e) => setTanggalFilter(e.target.value)}
+              />
+              <Button
+                onClick={terapkanFilter}
+                isLoading={sedangMemuat}
+                className="h-[38px] w-full md:w-auto"
+              >
+                Tampilkan Laporan
+              </Button>
+            </div>
+            <p
+              className="m-0 min-h-5 text-xs leading-5 text-[var(--text-secondary)]"
+              aria-live="polite"
+            >
+              {petunjukPeriode}
+            </p>
           </CardContent>
         </Card>
       </Section>

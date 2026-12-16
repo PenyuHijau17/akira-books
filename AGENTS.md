@@ -4,8 +4,8 @@
 | Metadata | Nilai |
 |---|---|
 | Kode Dokumen | AKB-AGT-001 |
-| Versi | 1.4 — Aktif (Tahap 14: Persiapan Penggunaan / Go-Live Readiness) |
-| Tanggal | 29 November 2026 |
+| Versi | 1.5 — Aktif (Tahap 14: Persiapan Penggunaan / Go-Live Readiness) |
+| Tanggal | 15 Desember 2026 |
 | Produk | Akira Books — Website Operasional Toko Buku |
 | Target Pembaca | AI Agent (`opencode`), Developer, Pemilik Proyek |
 | Bahasa Dokumen | Bahasa Indonesia |
@@ -24,6 +24,7 @@
 | `plans/04-implementation-plns.md` | AKB-IMP-001 | **Peta Jalan Implementasi Bertahap** (Tahap 1 s.d. Tahap 14, *deliverable*, dan *gate* kelulusan)[cite: 4] |
 | `plans/05-database-erd.md` | AKB-ERD-001 | **Rancangan Awal Struktur Database (ERD)** (Acuan relasi tabel sebelum penyusunan `prisma/schema.prisma`) |
 | `plans/00-dokumen_kebutuhan_sistem.md` | AKB-HIST-000 | **Draf Awal / Historis** *(Bukan acuan utama jika bertentangan dengan dokumen `01`–`05`)*[cite: 4] |
+| `plans/99-history-log.md` | AKB-HIST-001 | **Arsip Log Tahap 1–13** *(Tidak perlu dibaca setiap sesi kecuali melacak riwayat lama)* |
 
 > **Larangan Penamaan File:** Dilarang mengubah nama file `plans/04-implementation-plns.md` tanpa izin eksplisit pemilik proyek[cite: 4].
 
@@ -39,12 +40,31 @@
 
 ## 2. Protokol Wajib Sebelum Coding (`PR-START`)
 
-Setiap memulai sesi atau mengerjakan tahap/fitur baru, AI Agent **WAJIB** menjalankan urutan berikut[cite: 4]:
-1. **Baca Dokumen Acuan:** Baca `AGENTS.md` dan dokumen `plans/01` s.d. `05` yang relevan dengan tugas[cite: 4].
-2. **Periksa Lingkungan & Kode:** Periksa struktur folder proyek, konfigurasi Docker, skema Prisma, serta dokumentasi Next.js lokal di `node_modules/next/dist/docs/` sesuai versi terpasang[cite: 4].
-3. **Pisahkan Fakta vs Rekomendasi:** Rangkum pemahaman kebutuhan dan pisahkan dengan tegas antara **Keputusan Bisnis Final** vs **Rekomendasi Teknis**[cite: 4].
-4. **Deteksi Konflik / Ambiguitas:** Jika ditemukan aturan yang bertentangan atau belum diputuskan (lihat Register Keputusan di `02-business-rules.md`), **hentikan bagian terdampak dan minta keputusan pemilik proyek**[cite: 4].
-5. **Tunggu Persetujuan:** Dilarang menulis kode implementasi besar, mengubah skema database, atau menambah dependensi sebelum rancangan disetujui pengguna[cite: 4].
+Setiap memulai sesi atau mengerjakan tahap/fitur baru, AI Agent **WAJIB** menjalankan urutan berikut:
+1. **Baca Dokumen Acuan:** Baca `AGENTS.md` dan dokumen `plans/01` s.d. `05` yang relevan dengan tugas.
+2. **Periksa Lingkungan & Kode:** Periksa struktur folder proyek, konfigurasi Docker, skema Prisma, serta dokumentasi Next.js lokal di `node_modules/next/dist/docs/` sesuai versi terpasang.
+3. **Muat Skill yang Relevan:** Periksa daftar `skill` yang tersedia di lingkungan `opencode` (misalnya `tdd-workflow`, `security-review`, `coding-standards`) dan muat `skill` yang sesuai dengan konteks tugas sebelum merancang atau menulis kode.
+4. **Pisahkan Fakta vs Rekomendasi:** Rangkum pemahaman kebutuhan dan pisahkan dengan tegas antara **Keputusan Bisnis Final** vs **Rekomendasi Teknis**.
+5. **Deteksi Konflik / Ambiguitas:** Jika ditemukan aturan yang bertentangan atau belum diputuskan (lihat Register Keputusan di `02-business-rules.md`), **hentikan bagian terdampak dan minta keputusan pemilik proyek**.
+6. **Tunggu Persetujuan:** Dilarang menulis kode implementasi besar, mengubah skema database, atau menambah dependensi sebelum rancangan disetujui pengguna.
+
+### Protokol Skill Otomatis & Pola Hemat Token (`PR-SKILL`)
+
+Aturan permanen untuk setiap sesi pengerjaan di repositori ini:
+
+1. **Aktifkan skill ECC secara otomatis** tanpa menunggu instruksi pengguna, sesuai konteks tugas:
+   - Pekerjaan UI/React/Next.js (halaman, komponen, modal, tata letak, aksesibilitas) → `frontend-design-direction` + `frontend-patterns` (tambahkan `frontend-a11y` bila menyentuh form, modal, atau navigasi keyboard).
+   - Pekerjaan yang menyentuh autentikasi, otorisasi, input pengguna, rahasia, endpoint API, atau pembayaran → `security-review`.
+   - Sebelum menyatakan pekerjaan selesai → `verification-loop`; gate resmi tetap `npx tsc --noEmit` (0 error) + `npm test` (GR-10).
+   - Pekerjaan data/pengujian → `tdd-workflow`, `prisma-patterns`, atau `postgres-patterns` bila relevan.
+   - Maksimal 3–4 skill per tugas dan jangan memuat ulang skill yang sudah ada di konteks.
+2. **Pola hemat token (wajib):**
+   - Langsung baca file target yang disebut pengguna (`read`/`grep` terarah) sebelum menjelajah repo; jangan membaca seluruh `plans/` bila tugas hanya menyentuh satu halaman.
+   - Gunakan `grep`/`glob` untuk menemukan simbol, lalu baca hanya rentang baris yang relevan.
+   - Jangan mengulang pembacaan file yang isinya sudah ada di konteks dan jangan menyalin isi file ke jawaban.
+   - Verifikasi akhir cukup sekali per perubahan: `docker compose exec -T app npx tsc --noEmit` + test terkait; jalankan full suite/`npm run build` hanya bila perubahan lintas modul atau diminta pengguna.
+   - Laporkan hasil ringkas (file berubah, perintah verifikasi, status PASS/FAIL), bukan log mentah.
+3. **Larangan editor encoding:** jangan mengganti teks non-ASCII (em dash, titik tengah, panah) lewat replace massal PowerShell; gunakan `edit` tool agar UTF-8 tetap bersih.
 
 ---
 
@@ -52,7 +72,7 @@ Setiap memulai sesi atau mengerjakan tahap/fitur baru, AI Agent **WAJIB** menjal
 
 | ID | Batasan Kritis | Penegakan |
 |---|---|---|
-| GR-01 | **Stack Terkunci** | Docker, Next.js, TypeScript, Prisma, PostgreSQL[cite: 4]. Dilarang menambah layanan eksternal atau **Mailpit** tanpa persetujuan terpisah[cite: 4]. |
+| GR-01 | **Stack Terkunci** | Docker, Next.js, TypeScript, Prisma, PostgreSQL[cite: 4]. Dilarang menambah layanan eksternal atau **Mailpit** tanpa persetujuan terpisah[cite: 4]. **Pengecualian disetujui:** pengiriman email OTP Lupa Kata Sandi lewat Nodemailer + Gmail SMTP (OD-05), dipakai di server dan tidak pernah mengirim data modal/laba (GR-03) |
 | GR-02 | **Otorisasi Server-Side** | Semua hak akses (`Pengunjung`, `Customer`, `Admin Biasa`, `Admin Utama`) wajib divalidasi di server, bukan hanya menyembunyikan tombol UI[cite: 4]. |
 | GR-03 | **Isolasi Modal & Laba** | Data **modal & keuntungan** dilarang keras muncul di UI, respons API, DTO, atau payload browser untuk **Admin Biasa**[cite: 4]. |
 | GR-04 | **Admin Utama Tunggal** | Sistem hanya memiliki **1 Admin Utama**[cite: 4]. Tidak ada eskalasi ke Admin Utama kedua dan tidak ada persetujuan pembayaran otomatis[cite: 4]. |
@@ -73,105 +93,40 @@ Setiap memulai sesi atau mengerjakan tahap/fitur baru, AI Agent **WAJIB** menjal
 | OD-02 | Kolom mergedIntoBookId di Book untuk merge duplikat; stockTotal dipindahkan ke buku utama |
 | OD-03 | Tabel OrderPaymentAllocation (many-to-many Order ↔ PaymentEvidence) dengan allocatedAmount |
 | OD-04 | Banner Promosi ditunda dari MVP (GR-09); format upload JPG/PNG/WebP max 5MB; email abstraksi log-terminal |
+| OD-05 | **Lupa Kata Sandi memakai OTP 6 digit via email Nodemailer + Gmail SMTP** (disetujui pemilik proyek, pengecualian GR-01). Kode berlaku 5 menit, jeda kirim ulang 60 detik, maks 5 percobaan salah, respons pengiriman selalu generik (anti-enumerasi), pengirim `Akira Books <GMAIL_USER>`, dan reset mencabut semua sesi aktif + audit append-only tanpa menyimpan kata sandi. Bila `GMAIL_USER` atau `GMAIL_APP_PASSWORD` kosong, kode ditulis ke terminal server (mode pengembangan) |
 
 ---
 
-## 4. Protokol Work State
+## 5. Protokol Work State
 
-### Completed
-- Tahap 1: Semua keputusan OD-01 s.d. OD-04 diterima dan dicatat di prisma/schema.prisma (dinaikkan melalui migrasi)
-- Tahap 2: `docker compose up -d --build` berhasil; `prisma migrate dev --name init-tahap-1` sukses, 24 tabel dibuat di PostgreSQL
-- Tahap 3: Semua file kode untuk fondasi aplikasi telah dibuat dan diverifikasi `tsc --noEmit` 0 error di dalam container Docker
-- Tahap 4: Autentikasi & Hak Akses lengkap implementasi
-  - Login/register/lupa-password halaman UI dengan 100% Bahasa Indonesia
-  - API Routes auth, admin management terhubung ke PostgreSQL via Prisma Client
-  - Middleware otorisasi server-side di src/middleware.ts
-  - Password hashing dengan crypto.scryptSync ( lebih aman daripada SHA-256 polos)
-  - Script seed prisma/seed.ts untuk membuat akun Admin Utama awal beserta recovery code-nya
-  - Admin account management endpoint: nonaktifkan/aktifkan Customer, buat/cabut Admin Biasa oleh Admin Utama dengan verifikasi OTP
-  - Semua file kode tahap 4 diverifikasi `tsc --noEmit` 0 error
-- Tahap 5: Katalog, Pengelolaan Buku, Toko Libur, dan Banner Promosi selesai, teruji E2E, dan di-push
-- Tahap 6: Unit Testing & Quality Assurance selesai (13 file test, 121 test PASS) dan di-push
-- Tahap 7: Keranjang Belanja & Pemesanan selesai
-  - Migrasi `tahap_7_keranjang_pesanan` tersinkron (drift diselesaikan dengan `migrate resolve`, data tidak dihapus)
-  - Sinkronisasi stok otomatis + notifikasi + kewajiban tinjau ulang sebelum checkout
-  - Checkout atomik dengan `SELECT ... FOR UPDATE`, idempotensi, snapshot, tenggat 24 jam WIB, dan status awal yang benar
-  - Halaman `/keranjang`, `/checkout`, `/pesanan`, `/pesanan/[id]` memakai `@/components/ui` dan 100% Bahasa Indonesia
-  - Unit test Tahap 7 ditambahkan; `tsc --noEmit` 0 error dan `npm test` 121/121 PASS
-  - E2E nyata: blokir toko libur, penyesuaian stok, konfirmasi ulang, idempotensi, dan snapshot terverifikasi
-- Tahap 8: Pembayaran QRIS/CFD, Bukti Pembayaran, dan Alokasi Pembayaran selesai
-  - Migrasi `tahap_8_pembayaran_qris` dan `tahap_8_paused_at` tersinkron; `prisma migrate status` up to date
-  - QRIS toko aktif tunggal dengan riwayat, OTP tindakan sensitif, dan penyimpanan berkas privat
-  - Unggah bukti multi-order, jeda timer ubah metode, pengingat, auto-cancel atomik, dan pelepasan stok sekali
-  - Verifikasi 2 tahap (Admin Biasa → Admin Utama), tolak 2x → ambil alih, CFD/koreksi, dan OD-01
-  - Halaman `/admin/qris`, `/admin/pembayaran`, dan `/pesanan/[id]` memakai `@/components/ui` dan 100% Bahasa Indonesia
-  - Unit test Tahap 8 ditambahkan; `tsc --noEmit` 0 error dan `npm test` 16 file / 165 test PASS
-  - E2E nyata: QRIS + OTP, multi-order, verifikasi & tolak 2x, jeda timer, auto-cancel/cron, CFD, koreksi, isolasi bukti, dan audit append-only terverifikasi
-  - Telah ditinjau dan di-push (commit `0e20547`)
-- Tahap 9: Jadwal dan Pengambilan (selesai, ditinjau, dan di-push)
-  - Migrasi `tahap_9_jadwal_pengambilan` dan `tahap_9_status_sebelumnya` tersinkron; enum `TIDAK_HADIR` dan model `JadwalPerubahan` aktif
-  - Customer memilih/ubah Minggu masa depan (tutup 09.00 WIB, tanpa pilihan jam), menyetujui/menolak usulan admin, dan menggabungkan jadwal aktif
-  - Admin menyetuju/menolak jadwal (alasan wajib saat tolak), mengusulkan tanggal pengganti tanpa mengubah tanggal aktif sebelum disetujui Customer, menandai no-show, memperpanjang penahanan, dan menekan Selesai
-  - No-show setelah 09.00 WIB menahan buku 24 jam + alasan, tanpa auto-cancel; jadwal ulang/batal tetap manual
-  - Tombol Selesai menurunkan `stockTotal` dan `stockReserved` atomik (`SELECT ... FOR UPDATE`, validasi all-or-nothing) lalu mengunci `SELESAI` dan mencatat waktu serah terima
-  - OD-01 dipertahankan: pembayaran final lebih dulu → `SUDAH_DIBAYAR`, lalu jadwal disetujui → `MENUNGGU_DIAMBIL`
-  - Halaman `/admin/jadwal`, kontrol jadwal di `/pesanan/[id]`, dan tautan Header memakai `@/components/ui` serta 100% Bahasa Indonesia
-  - Unit test baru `jadwal-pengambilan.test.ts` (25 test); `tsc --noEmit` 0 error dan `npm test` 17 file / 190 test PASS
-  - Telah ditinjau dan di-push (commit `0002298`)
-- Tahap 10: Pembatalan dan Pengembalian Dana/Refund (selesai, ditinjau, dan di-push)
-  - Migrasi `tahap_10_pembatalan_refund` tersinkron; `prisma migrate status` up to date (10 migrasi)
-  - Customer membatalkan sebelum pembayaran final; Admin Biasa membatalkan sebelum persetujuan final dengan alasan wajib, audit, dan notifikasi
-  - Admin Utama dapat membatalkan pesanan lunas; Admin Utama tunggal wajib alasan tambahan dan dicatat di `AdminAuditLog` append-only (GR-06)
-  - `stockReserved` dilepaskan atomik & idempoten tepat 1x (`FOR UPDATE` + flag `stockReleased`), hanya untuk buku aktif; sinkron dengan auto-cancel
-  - Refund terpisah dari pembatalan: pengajuan → persetujuan Admin Utama → selesai, dengan nominal, waktu proses, metode/bukti, admin pemroses, dan dukungan refund sebagian/bertahap tanpa melebihi nominal dibayar
-  - Koreksi `SELESAI` hanya oleh Admin Utama ke status yang benar-benar tercatat di riwayat, dengan alasan wajib, audit, dan pemulihan `stockTotal`/`stockReserved` atomik
-  - Halaman `/admin/pembatalan`, `/admin/refund`, kontrol pembatalan di `/pesanan/[id]`, dan tautan Header memakai `@/components/ui` serta 100% Bahasa Indonesia
-  - Perbaikan `src/app/api/admin/route.ts`: memakai `prisma()` dari `@/lib/prisma`, tanpa `require('@prisma/client')`
-  - Unit test baru `pembatalan-refund.test.ts` (18 test); `tsc --noEmit` 0 error dan `npm test` 18 file / 208 test PASS; smoke test database nyata terverifikasi
-- Tahap 11: Penjualan Offline dan Laporan Keuangan (selesai, ditinjau, dan di-push)
-  - Migrasi `20261127040000_tahap_11_penjualan_offline_laporan` diterapkan; `prisma migrate deploy` sukses (11 migrasi)
-  - Model diperluas: `OfflineSale` (status, catatan, `idempotencyKey` unik), `OfflineSaleItem` (snapshot judul/kode, subtotal) dan `OfflinePriceCorrection` (usul → persetujuan Admin Utama)
-  - Pencatatan penjualan booth langsung `SELESAI`; `stockTotal` dikurangi atomik memakai `SELECT ... FOR UPDATE` berurutan per `bookId`; idempotensi anti-duplikat klik
-  - Keranjang Customer terdampak langsung disesuaikan/dihapus dalam transaksi yang sama, dengan `needsReview`, `reviewReason`, dan notifikasi (BR-012)
-  - Koreksi harga offline: Admin Biasa/Utama mengusul wajib alasan, harga lama tetap aktif, hanya Admin Utama yang memutuskan, seluruh keputusan tercatat di `AdminAuditLog` append-only (GR-06)
-  - Laba historis memakai snapshot modal; hitung ulang memakai `costPrice` terkini; keduanya ditampilkan terpisah di laporan (BR-021/BR-022)
-  - GR-03: `saringPenjualanUntukPeran` menghapus semua field modal/laba untuk Admin Biasa; endpoint `/api/admin/laporan` mengembalikan 403 sebelum query; menu laporan hanya dirender untuk Admin Utama
-  - Dashboard `/admin/laporan` (filter harian/bulanan/tahunan WIB) dan `/admin/penjualan-offline` memakai `@/components/ui`, 100% Bahasa Indonesia; tautan Header ditambahkan sesuai peran
-  - Unit test baru: `penjualan-offline-laporan.test.ts`, `penjualan-offline-db.test.ts`, `penjualan-offline-isolasi.test.ts`, `penjualan-offline-koreksi-db.test.ts`; `tsc --noEmit` 0 error dan `npm test` 22 file / 225 test PASS
-- Tahap 12: Notifikasi dan Pengingat (selesai, ditinjau, dan di-push)
-  - Migrasi `20261128040000_tahap_12_notifikasi_pengingat` diterapkan; `prisma migrate status` up to date (12 migrasi)
-  - `Notification` diperluas dengan `kategori`, `entitasId`, `metadata`, `readAt`, kunci unik per penerima, dan indeks inbox; `ScheduledReminder` memperoleh `jobKey`, `intervalMenit`, `zonaWaktu`, dan `terakhirDijalankan`
-  - Model baru `NotificationOutbox` dengan `deliveryKey` unik, `attempts`, `maxAttempts`, `nextAttemptAt`, dan `escalationNotified` untuk retry bertahap anti-duplikasi
-  - Inbox `/notifikasi` + API `/api/notifikasi` (baca, tandai satuan, tandai semua) dengan isolasi per akun; badge belum dibaca di Header; pengelompokan notifikasi sejenis tanpa menghapus detail individual
-  - Outbox eksternal hanya abstraksi log-terminal bila `AKIRA_NOTIF_EKSTERNAL=terminal`; tanpa layanan/Mailpit baru (GR-01, OD-04)
-  - Eskalasi kegagalan retry maksimal muncul di inbox Admin Utama dan panel `/admin/notifikasi` (`/api/admin/notifikasi/outbox`); tindak lanjut tercatat di `AdminAuditLog` append-only (GR-06)
-  - Pengingat 2 jam WIB persisten lintas restart Docker/server, berhenti setelah pembayaran diputuskan, jadwal diputuskan, pesanan dibatalkan/Selesai (BR-025); `instrumentation.ts` mengejar tugas yang jatuh tempo saat startup
-  - GR-03: `saringNotifikasiUntukPeran` membuang modal/laba secara rekursif untuk Customer/Admin Biasa sebelum payload dikirim
-  - Unit test baru: `notifikasi-grouping.test.ts`, `notifikasi-mark-read.test.ts`, `notifikasi-outbox.test.ts`, `notifikasi-pengingat.test.ts`; `tsc --noEmit` 0 error dan `npm test` 26 file / 234 test PASS
-- Tahap 13: Backup, Keamanan, dan Pengujian Menyeluruh (selesai, ditinjau, dan di-push)
-  - Migrasi `20261129040000_tahap_13_backup_keamanan` diterapkan; model `BackupArsip` menyimpan riwayat, checksum SHA-256, status, dan penanda retensi; `prisma migrate status` up to date (13 migrasi)
-  - Backup harian otomatis (default 02.00 WIB, sekali per hari WIB) + backup manual Admin Utama; dump PostgreSQL (`pg_dump`) dan seluruh direktori media dikemas `tar.gz`, lalu dienkripsi `age` dengan kunci publik dari environment (kunci privat tidak pernah masuk repositori/image)
-  - Retensi 30 hari: arsip lama dihapus otomatis, riwayat tetap ada dengan status `DIHAPUS`, dan setiap penghapusan tercatat di `AdminAuditLog` append-only (GR-06)
-  - Panel `/admin/backup` dan API `/api/admin/backup` dilindungi sesi server-side + peran Admin Utama (GR-02), verifikasi password, konfirmasi `YA`, dan OTP sekali pakai `OTP_BACKUP` untuk backup manual
-  - Skrip operasional: `scripts/backup-cli.sh`, `scripts/restore.sh`, dan `scripts/restore-drill.sh`; restore drill nyata berhasil pada database uji terisolasi + media uji tanpa merusak data utama
-  - Hardening `/api/admin/buku` dan `/api/admin/buku/[id]`: otorisasi server-side, DTO `costPrice` hanya untuk Admin Utama (GR-03), serta endpoint PUT/DELETE yang dipakai UI
-  - Perbaikan prerender produksi: `/checkout`, `/admin/buku`, `/pesanan/[id]`, dan `/store-status` memakai boundary/pemisahan klien serta `instant = false` bila diperlukan Next.js 16 Cache Components
-  - `.env.example` diperbarui tanpa nilai rahasia; `.gitignore` melindungi `backup-arsip/`, `storage/`, `*.age`, dan kunci privat
-  - Unit test baru: `backup-enkripsi.test.ts`, `backup-retensi.test.ts`, `backup-isolasi.test.ts`; `tsc --noEmit` 0 error, `npm test` 29 file / 248 test PASS, dan `npm run build` sukses (55 halaman)
-
-- Tahap 14: Persiapan Penggunaan (`Go-Live Readiness`) — **100% Siap Tinjauan Go-Live**
-  - Audit akhir doc-vs-code: fitur inti, OD-01 s.d. OD-04, GR-03/GR-06, zona waktu WIB, cookie/OTP/rate-limit, dan perlindungan media/backup
-  - Perbaikan celah keamanan hasil audit: `/api/admin/route.ts` kini mewajibkan sesi & peran server-side, OTP `OTP_ADMIN`, kata sandi hasil input dengan `hashPassword`, pencabutan sesi, dan audit (sebelumnya tanpa autorisasi & memakai kata sandi hardcoded `password`)
-  - Perbaikan kecil lainnya: OTP memakai `crypto.randomInt` (bukan `Math.random`); `toWIBString` tidak lagi menambah +7 jam dua kali; `dapatkanRiwayatAudit` memakai `actorRoleSnapshot`; endpoint baca audit `/api/admin/audit` hanya Admin Utama (GR-06)
-  - Catatan audit: OD-02 (merge buku duplikat) belum diimplementasikan di aplikasi—kolom `mergedIntoBookId` sudah ada; diserahkan ke keputusan pemilik proyek sebelum go-live penuh
-  - Dokumentasi operasional baru (100% Bahasa Indonesia): `docs/panduan-customer.md`, `docs/panduan-admin.md`, `docs/checklist-go-live.md`
-  - `README.md` diperbarui dari templat Next.js menjadi panduan proyek lengkap dengan status go-live dan tautan dokumentasi
-  - `checklist-go-live.md` memuat rotasi kredensial default, kunci age & penyimpanan privat terpisah, `.env` produksi, verifikasi backup harian, pengujian awal, dan penandatanganan pemilik proyek
-  - Catatan untuk peninjauan: pemulihan kata sandi mandiri (`/forgot-password`) masih berupa abstraksi dan perlu keputusan pemilik proyek sebelum produksi penuh
-  - Gerbang verifikasi dijalankan: `prisma migrate status` up to date (13 migrasi), `tsc --noEmit` 0 error, `npm test` 31 file / 259 test PASS (termasuk 11 test regresi keamanan baru), dan `npm run build` sukses (56 halaman)
 
 ### Active
 - Tahap 14 menunggu peninjauan pemilik proyek sebelum `git commit` / `git push` (GR-07)
+- **Pembaruan UI/API lanjutan (belum di-commit) — siap ditinjau:**
+  - **Aturan permanen di `AGENTS.md`:** bagian `PR-SKILL` mewajibkan aktivasi otomatis skill ECC (`frontend-design-direction`, `frontend-patterns`, `frontend-a11y`, `security-review`, `verification-loop`) + pola hemat token (baca file target langsung, verifikasi akhir sekali per perubahan, larangan replace non-ASCII via PowerShell)
+  - **Beranda (`src/app/page.tsx`):** tautan **Kelola Buku** (`/admin/buku`) ditambahkan di dalam kartu `Judul Tersedia` khusus Admin (Admin Biasa & Admin Utama); pengunjung/Customer tetap kartu statis; tidak ada tautan terpisah lain di halaman
+  - **Dashboard Admin (`src/app/admin/DashboardKlien.tsx`, `src/lib/admin-dashboard.ts`, `src/app/api/admin/dashboard/route.ts`):** KPI jadi **3 kartu sejajar** (Perlu Tindakan, Siap Diambil, Pemasukan Hari Ini), `pratinjau.stokMenipis`/`ambangStokMenipis` dihapus dari API, dan blok "Buku Stok Menipis" dihapus; helper baru `formatJadwalPengambilanWIB` membaca ISO lengkap maupun `YYYY-MM-DD`, menampilkan tanggal WIB atau `-` (memperbaiki `Invalid Date`)
+  - **Laporan Keuangan (`src/app/admin/laporan/page.tsx`):** bar filter memakai grid 3 kolom `md:items-end` (Periode, input tanggal/bulan/tahun, tombol setinggi 38px) dengan teks petunjuk periode di slot tetap `min-h-5` di luar grid; tombol tidak bergeser saat periode diganti
+  - **Lupa Kata Sandi 3 tahap:** `FormLupaSandi.tsx` memisahkan tahap email → **verifikasi OTP** (`POST /api/auth/forgot-password/verify-otp`, helper `verifikasiKodeOtp` di `src/lib/otp.ts`, kode valid tidak dihapus) → form Kata Sandi Baru + Konfirmasi (`POST /reset` tetap memverifikasi ulang OTP); semua handler memakai `try/finally` sehingga loading selalu reset; `sisaPercobaan` tetap dibatasi 5
+  - Test: `admin-dashboard.test.ts` (22, termasuk 3 test `formatJadwalPengambilanWIB`) dan `otp-lupa-sandi.test.ts` (36, termasuk verifikasi tahap 2 & route `verify-otp`)
+  - Verifikasi: `tsc --noEmit` **0 error**, `npm test` **87 file / 697 test PASS**, ESLint file baru bersih; smoke runtime: beranda 200, guest tanpa tautan Kelola Buku, `/admin` 200 tanpa bagian stok menipis, `GET /api/admin/dashboard` kartuKpi=3 (`stokMenipis` tidak ada di kartu/pratinjau), `/admin/laporan` 200 dengan grid baru, `/forgot-password` 200 tahap email saja, `POST /api/auth/forgot-password/verify-otp` input salah → 400
+- **Pembaruan UI/API beranda & QRIS (belum di-commit) — siap ditinjau:**
+  - **Status Toko interaktif (Admin Utama):** kartu Status Toko di beranda menjadi tombol (aria-haspopup dialog) yang membuka `src/components/admin/ModalStatusToko.tsx`; modal memuat status terbaru, menutup toko dengan alasan wajib (`validasiAlasanTutup`) atau membuka kembali, lalu memanggil `onBerhasil` sehingga badge hero beranda berubah tanpa pindah halaman. Pengunjung, Customer, dan Admin Biasa tetap melihat kartu statis. `/store-status` tetap ada sebagai URL fallback
+  - **Kelola QRIS jadi modal tanpa OTP:** `src/components/admin/ModalKelolaQris.tsx` (QRIS aktif, form ganti QRIS, riwayat maks 5 via `batasiRiwayatQris` beserta `peringatan` pesanan aktif) dipakai dari tombol "QRIS Toko" di Menu Admin (`Header.tsx`) dan kartu hub `PenjualanHubKlien.tsx`; `/admin/qris` dipertahankan sebagai fallback URL yang langsung membuka modal
+  - Verifikasi QRIS kini **tanpa OTP**: `validasiKonfirmasiSensitif` di `src/lib/pembayaran.ts` hanya mewajibkan `konfirmasi="YA"` + kata sandi (OTP hanya divalidasi bila pemanggil lama masih mengirimnya), `POST /api/admin/qris` tetap mewajibkan sesi ADMIN_UTAMA (GR-02) + `validasiKredensial`; route `POST /api/admin/qris/otp` **dihapus** beserta seluruh state/handler OTP di halaman
+  - **Live Preview Banner:** form Tambah/Ajukan Banner memakai tata letak dua kolom dengan pratinjau 16:9 real-time (gambar, overlay Judul/Deskripsi di sisi kiri, indikator URL Tujuan), helper murni `src/lib/bannerPratinjau.ts` (`jenisSumberGambar`, `pratinjauBannerSiap`, `ringkasSumberGambar`) meringkas `data:image/...;base64` menjadi label "Gambar terunggah (JPEG) · ±N KB" + tombol Ganti agar kolom tidak penuh teks panjang
+  - **Tombol + Tambah Banner:** tombol sejajar kanan judul "Promo & Berita Terkini" di beranda lewat prop `actions` `Section`, hanya tampil untuk Admin Biasa & Admin Utama (peran dari `/api/auth`), menuju `/admin/banner`
+  - **Jadwal Pengambilan dinamis:** helper `src/lib/jadwalBeranda.ts` (`pilihJadwalPengambilanAktif`, `labelTanggalMinggu`, `TEKS_BOOTH_CFD`) memilih satu pesanan Customer ber-`pickupStatus='DISETUJUI'` dengan tanggal Minggu terdekat yang belum lewat; kartu menampilkan tanggal + "Booth CFD Klaten · tutup 09.00 WIB" + tautan detail pesanan, atau "Setiap Minggu pagi" bila tidak ada. Semua penyebutan "Booth CFD" di beranda (langkah belanja, hero, alur, Footer) menjadi "Booth CFD Klaten"
+  - Test baru: `src/lib/__tests__/jadwal-beranda.test.ts` (9) dan `src/lib/__tests__/banner-pratinjau.test.ts` (8); `src/lib/__tests__/pembayaran-berkas.test.ts` disesuaikan (password + "YA" tanpa OTP, OTP salah tetap ditolak)
+  - Verifikasi: `tsc --noEmit` **0 error**, `npm test` **87 file / 686 test PASS**, `eslint` pada file baru bersih (sisa temuan `set-state-in-effect`/`no-html-link-for-pages` sudah ada sejak HEAD), smoke runtime: beranda 200 menampilkan "Booth CFD Klaten", `POST /api/admin/qris/otp` → 404, `POST /api/admin/qris` tanpa konfirmasi → 400 dan dengan kata sandi benar tanpa berkas → 400 "Gambar QRIS wajib diunggah" (gerbang OTP hilang), `/admin/qris` & `/admin/banner` 200
+- **Fitur Lupa Kata Sandi via OTP email (OD-05, belum di-commit) — siap ditinjau:**
+  - `src/lib/otp.ts`: kode 6 digit `crypto.randomInt`, simpan `sha256` ke `OtpCode`, TTL 5 menit, jeda kirim 60 detik, maks 5 percobaan, pengiriman **Nodemailer Gmail SMTP** (`service: "gmail"`, `GMAIL_USER` + `GMAIL_APP_PASSWORD`, `from: Akira Books <GMAIL_USER>`, fallback log terminal bila kredensial kosong), reset dalam satu transaksi (ganti `passwordHash` scrypt, hapus OTP, cabut semua sesi, audit `RESET_KATA_SANDI` tanpa kata sandi)
+  - Dependensi email: `nodemailer` + `@types/nodemailer` terpasang di `package.json` dan container; paket `resend` dihapus
+  - Route baru: `POST /api/auth/forgot-password/send-otp` (200 generik untuk email tak terdaftar/nonaktif, 400 format salah, 429 cooldown + `sisaDetik`, 502 gagal kirim) dan `POST /api/auth/forgot-password/reset` (400 OTP salah/kedaluwarsa + `sisaPercobaan`, 429 percobaan habis, 403 akun nonaktif, 200 sukses)
+  - Action lama `POST /api/auth { action: 'lupa-password' }` didelegasikan ke helper OTP yang sama (satu sumber kebenaran)
+  - UI: komponen bersama `src/components/auth/FormLupaSandi.tsx` (2 tahap: email → OTP 6 digit + sandi baru + konfirmasi, kirim ulang dengan hitung mundur 60 detik, pesan generik, redirect `/login` setelah sukses) dipakai di **modal auth mode "lupa"** dan **halaman mandiri `/forgot-password`**; `KolomSandi` diekstrak ke `src/components/auth/KolomSandi.tsx`; `/reset-password` dialihkan ke `/forgot-password`
+  - Migrasi `20261214063223_add_otp_code` (tabel `OtpCode` + indeks `email`) sudah diterapkan; `prisma generate` dijalankan agar Prisma Client mengenali `otpCode`
+  - Verifikasi hemat (sesuai instruksi): `npx tsc --noEmit` 0 error; `npm test -- src/lib/__tests__/otp-lupa-sandi.test.ts src/components/auth/__tests__/ModalAuth.test.tsx` → **31 test PASS** (27 OTP + 4 ModalAuth). Full suite & `npm run build` belum dijalankan atas permintaan pemilik proyek
 - Penyempurnaan Tahap 14 (belum di-commit) — siap ditinjau:
   - `/admin/pesanan` dirombak menjadi 3 tab alur kerja berbadge angka (Perlu Tindakan / Siap Diambil / Riwayat-Selesai) tanpa duplikasi; kartu antrean menampilkan kode, pembeli, total, ringkasan buku, jadwal, dan label aksi
   - Detail pesanan kini modal pop-up dengan empat info inti, panel keputusan aktif saja, collapsible untuk pembatalan/tindakan lanjutan/riwayat, serta footer sticky "Simpan Keputusan & Tutup"
@@ -180,12 +135,15 @@ Setiap memulai sesi atau mengerjakan tahap/fitur baru, AI Agent **WAJIB** menjal
   - Badge diskon selalu berbentuk persen ("Diskon X%") di Katalog, Detail Buku, Keranjang, dan Penjualan Offline via `persenDiskonTampilan`/`labelPersenDiskon` di `src/lib/diskon.ts` (PERSEN memakai nilai asli, NOMINAL dihitung `round(nominal/hargaNormal×100)`, dibatasi 1%–99%)
   - Penjualan Offline memakai combobox pencarian judul/kode (`src/components/PilihBukuCombobox.tsx`, tampil sisa stok + harga) dan mode **Judul Manual (non-katalog)**; item manual memakai `bookId: ''` + `manualTitle`, tidak mengurangi stok katalog, `costPrice` 0, dan dikecualikan dari perhitungan laba
   - Laporan Keuangan menambah periode **Mingguan** (Senin–Minggu WIB dari tanggal acuan), panel **Tren Pemasukan Online vs Offline** (per jam/hari/bulan sesuai periode), **Top 5 Buku Terlaris**, serta Riwayat Transaksi dipaginasi 20 per halaman; kartu ringkasan, titik grafik, Top 5, dan total riwayat dihitung lewat agregasi SQL (`date_trunc` + offset 7 jam WIB) dan pengurutan riwayat dilakukan di database
-  - Verifikasi: `tsc --noEmit` 0 error, `npm test` 84 file / 627 test PASS, `npm run build` sukses (70 halaman), restart `app` & `db` sukses, smoke API/UI terverifikasi (periode mingguan 7 titik, Top 5, paginasi, penjualan manual tanpa stok/laba, 403 laporan untuk Admin Biasa)
+  - **Dashboard Admin `/admin` disederhanakan**: satu judul "Dashboard Admin" + satu baris identitas peran aktif (WIB), grid "Pintasan Cepat / AKSES MODUL" dihapus, diganti **empat kartu KPI** yang bisa diklik (Perlu Tindakan → `/admin/pesanan?tab=perlu-tindakan`, Siap Diambil → `/admin/pesanan?tab=siap-diambil`, Pemasukan Hari Ini → `/admin/laporan` khusus Admin Utama, Stok Menipis → `/admin/buku`) plus pratinjau **Antrean Perlu Tindakan** (maks 5 baris, klik membuka modal `?order=`) dan **Buku Stok Menipis** (maks 5 judul)
+  - KPI dashboard dihitung di server (`src/lib/admin-dashboard.ts` + `src/app/api/admin/dashboard/route.ts`) memakai helper pesanan terpadu; `pemasukanHariIni` memakai semantik laporan (`paidAt` hari ini WIB & `paymentProofStatus='TERVERIFIKASI'`, SQL `refundNominal`/alokasi) sehingga bukan modal/laba (GR-03). Kartu Pemasukan untuk Admin Biasa tampil tanpa tautan (laporan tetap 403, GR-02)
+  - **Modal `/admin/pesanan` dirapikan**: empat info inti (Kode & Pembeli, Daftar Buku, Total & Bukti Bayar, Jadwal Aktif) tampil sekali di atas; log teknis "Riwayat Status" diganti collapsible **Catatan Perjalanan Pesanan** berisi maksimal 3 kalimat alami (`ringkasRiwayatStatus`); blok "Item Pesanan" dan riwayat teknis di panel pembatalan dihapus; pesanan siap serah terima mendapat tombol utama **Selesaikan Pesanan (Buku Diserahkan)** (`POST /api/admin/jadwal/{id}` `action: SELESAIKAN`, syarat `bolehSerahTerimaPesanan` identik `validasiSelesai`) dengan "Batalkan Pesanan" & "Tindakan Jadwal Lanjutan" dilipat tertutup default
+  - Verifikasi: `tsc --noEmit` 0 error, `npm test` 84 file / 640 test PASS, `npm run build` sukses (70 halaman), restart `app` & `db` sukses, smoke API/UI terverifikasi (periode mingguan 7 titik, Top 5, paginasi, penjualan manual tanpa stok/laba, 403 laporan untuk Admin Biasa, KPI pemasukan 88.000 saat uji `paidAt` hari ini lalu dipulihkan, penolakan 409 `SELESAIKAN` untuk pesanan belum siap, payload tanpa field modal/laba)
 
 ### Blocked
 - (none)
 
-## 5. Implementasi Tahap Selanjutnya
+## 6. Implementasi Tahap Selanjutnya
 
 - **Tahap 1 s.d. Tahap 13**: Selesai, ditinjau, dan di-push sesuai konfirmasi pemilik proyek
 - **Tahap 14**: Implementasi & dokumentasi selesai dan terverifikasi; **100% Siap Tinjauan Go-Live** — menunggu peninjauan pemilik proyek (GR-07)
