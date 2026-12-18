@@ -27,7 +27,7 @@ describe("ModalAuth — tab Masuk", () => {
 
     expect(html).toContain('type="password"')
     expect(html).toContain('Tampilkan kata sandi')
-    expect(html).toContain("Masuk untuk memesan buku")
+    expect(html).toContain("Masuk untuk menandai buku incaran")
     expect(html).toContain("Lupa kata sandi?")
     expect(html).toContain("Belum punya akun?")
   })

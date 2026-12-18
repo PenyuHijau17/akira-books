@@ -10,7 +10,7 @@
 // (tanpa pindah rute) dan kartu diperbarui setelah simpan.
 // 100% Bahasa Indonesia, tanpa data modal/laba (GR-03).
 
-import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { Badge, Toast } from '@/components/ui'
@@ -55,10 +55,8 @@ export type BukuKartu = {
 type Props = {
   buku: BukuKartu
   href: string
-  /** Tampilkan aksi belanja (tandai & tambah keranjang) untuk pengunjung/Customer. */
+  /** Tampilkan aksi tandai (wishlist) untuk pengunjung/Customer. */
   bolehAksiBelanja?: boolean
-  /** Tombol + Keranjang hanya untuk Customer saat stok tersedia. */
-  bolehTambahKeranjang?: boolean
   /** Buku sudah ditandai (bookmark) atau belum. */
   terditandai?: boolean
   /** Tampilkan tombol Edit (kelola buku) untuk akun admin, bukan aksi belanja. */
@@ -67,8 +65,11 @@ type Props = {
   peran?: string | null
   /** Dipanggil setelah status/hapus buku berubah agar halaman induk memuat ulang. */
   onBukuBerubah?: () => void
-  sedangMenambah?: boolean
-  onTambahKeranjang?: () => void
+  /**
+   * Bila diisi, klik judul / "Lihat Detail" membuka modal detail di halaman
+   * (tanpa pindah rute). Tautan href tetap ada sebagai fallback URL langsung.
+   */
+  onLihatDetail?: (buku: BukuKartu) => void
   /** Handler toggle tandaan (wishlist). Wajib agar tombol ikon aktif. */
   onTandai?: () => void | Promise<void>
   /** Request tandaan sedang diproses untuk buku ini. */
@@ -128,13 +129,11 @@ export function BookCard({
   buku,
   href,
   bolehAksiBelanja = false,
-  bolehTambahKeranjang = false,
   terditandai = false,
   admin = false,
   peran = null,
   onBukuBerubah,
-  sedangMenambah = false,
-  onTambahKeranjang,
+  onLihatDetail,
   onTandai,
   sedangMenandai = false,
   pesan,
@@ -220,6 +219,29 @@ export function BookCard({
 
   const pesanGalat = (error: unknown, cadangan: string) =>
     error instanceof Error && error.message ? error.message : cadangan
+
+  /**
+   * Buka modal detail tanpa pindah halaman. Klik dengan modifier (Ctrl/Cmd/Shift)
+   * atau tombol tengah dibiarkan mengikuti tautan agar tetap bisa dibuka di tab baru.
+   */
+  function tanganiKlikDetail(e: MouseEvent<HTMLAnchorElement>) {
+    if (!onLihatDetail) return
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    onLihatDetail(dataBuku)
+  }
+
+  /**
+   * Klik area kartu (selain tautan/tombol) juga membuka modal detail. Klik pada
+   * tombol aksi admin, wishlist, atau tautan dibiarkan ditangani elemennya sendiri.
+   */
+  function tanganiKlikKartu(e: MouseEvent<HTMLElement>) {
+    if (!onLihatDetail) return
+    const sasaran = e.target as HTMLElement | null
+    if (sasaran?.closest('a, button, input, select, textarea, label')) return
+    if (typeof window !== 'undefined' && window.getSelection()?.toString()) return
+    onLihatDetail(dataBuku)
+  }
 
   /** Nonaktifkan buku (tetap tersimpan) atau aktifkan kembali jika sedang nonaktif. */
   async function ubahStatusBuku() {
@@ -309,10 +331,12 @@ export function BookCard({
 
   return (
     <article
+      onClick={tanganiKlikKartu}
       className={[
         'group relative flex h-full w-full min-w-0 flex-col break-inside-avoid overflow-hidden rounded-[14px]',
         'border border-stone-700 text-stone-100 shadow-sm',
         'transition-[background-color,box-shadow] duration-500 hover:shadow-[var(--shadow-card)]',
+        onLihatDetail ? 'cursor-pointer' : '',
         className,
       ].filter(Boolean).join(' ')}
       style={{ backgroundColor: warnaKartu }}
@@ -372,6 +396,7 @@ export function BookCard({
             href={href}
             className="block"
             aria-label={`Lihat detail ${dataBuku.title}`}
+            onClick={tanganiKlikDetail}
           >
             <h3
               className="line-clamp-2 break-words text-sm font-bold leading-snug text-white transition group-hover:text-stone-200 title"
@@ -413,20 +438,10 @@ export function BookCard({
             href={href}
             className="inline-flex items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:border-stone-500 hover:bg-stone-700 hover:text-stone-50"
             aria-label={`Lihat detail ${dataBuku.title}`}
+            onClick={tanganiKlikDetail}
           >
             Lihat Detail
           </Link>
-
-          {bolehTambahKeranjang && onTambahKeranjang && (
-            <button
-              type="button"
-              onClick={onTambahKeranjang}
-              disabled={sedangMenambah}
-              className="inline-flex cursor-pointer items-center rounded-md bg-stone-600 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:bg-stone-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {sedangMenambah ? '...' : '+ Keranjang'}
-            </button>
-          )}
 
           {bolehAksiBelanja && (
             <button

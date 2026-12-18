@@ -226,7 +226,7 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
             noValidate
           >
             <p className="m-0 text-xs text-[var(--text-secondary)]">
-              Masuk untuk memesan buku, memantau pesanan, dan menyimpan keranjang Anda.
+              Masuk untuk menandai buku incaran dan mengelola akun Akira Books Anda.
             </p>
 
             <Input
@@ -286,7 +286,7 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
             noValidate
           >
             <p className="m-0 text-xs text-[var(--text-secondary)]">
-              Buat akun pelanggan baru untuk mulai memesan buku di Akira Books.
+              Buat akun pelanggan baru untuk menandai buku dan melihat katalog Akira Books.
             </p>
 
             <Input

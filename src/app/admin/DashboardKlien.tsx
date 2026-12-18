@@ -1,36 +1,30 @@
 'use client'
 
 // src/app/admin/DashboardKlien.tsx
-// Dashboard Utama Admin: satu baris identitas peran, TIGA kartu KPI inti yang
-// bisa diklik, lalu pratinjau antrean "Perlu Tindakan".
+// Dashboard Utama Admin — mode Katalog Publik + Pencatatan Penjualan Offline.
+// Satu baris identitas peran, TIGA kartu KPI pencatatan yang bisa diklik
+// (Penjualan Hari Ini, Pemasukan Hari Ini, Total Judul Buku), lalu pintasan
+// cepat ke modul operasional toko.
 // 100% Bahasa Indonesia, komponen @/components/ui, tema krem & cokelat.
 // GR-03: tidak merender angka modal maupun laba.
 
 import { useCallback, useEffect, useState } from 'react'
+import { AlertBanner, Badge, Card, Page, PageHeader, Section } from '@/components/ui'
 import {
-  AlertBanner,
-  Badge,
-  Card,
-  NoticeBox,
-  Page,
-  PageHeader,
-  Section,
-} from '@/components/ui'
-import {
-  formatJadwalPengambilanWIB,
-  labelAksiPerluTindakan,
   type KartuKpiDashboard,
-  type PesananPratinjauDashboard,
+  type PintasanAdmin,
   type RingkasanDashboard,
   type RoleDashboard,
 } from '@/lib/admin-dashboard'
+import {
+  EVENT_PENJUALAN_BERUBAH,
+  bukaModalCatatPenjualan,
+} from '@/lib/modalPenjualanKlien'
 
 type ResponsDashboard = {
   ringkasan: RingkasanDashboard
   kartuKpi: KartuKpiDashboard[]
-  pratinjau: {
-    perluTindakan: PesananPratinjauDashboard[]
-  }
+  pintasan?: PintasanAdmin[]
 }
 
 const pesanDari = (error: unknown, fallback: string) =>
@@ -48,11 +42,8 @@ const rupiah = (nilai: number) =>
 const kelasKpi =
   'flex h-full flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]'
 
-const kelasBarisAntrean =
-  'flex flex-col gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]'
-
-const kelasTautan =
-  'inline-flex text-sm font-semibold text-[var(--accent-soft)] underline decoration-[var(--accent-primary)] underline-offset-4 hover:text-[var(--text-primary)]'
+const kelasPintasan =
+  'flex flex-col gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]'
 
 function nilaiKpi(kartu: KartuKpiDashboard, sedangMemuat: boolean): string {
   if (sedangMemuat) return '…'
@@ -63,9 +54,7 @@ function nilaiKpi(kartu: KartuKpiDashboard, sedangMemuat: boolean): string {
 export default function DashboardKlien({ role }: { role: RoleDashboard }) {
   const [ringkasan, setRingkasan] = useState<RingkasanDashboard | null>(null)
   const [kartuKpi, setKartuKpi] = useState<KartuKpiDashboard[]>([])
-  const [pratinjau, setPratinjau] = useState<ResponsDashboard['pratinjau']>({
-    perluTindakan: [],
-  })
+  const [pintasan, setPintasan] = useState<PintasanAdmin[]>([])
   const [pesan, setPesan] = useState<string | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
 
@@ -80,15 +69,11 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
       if (!res.ok) throw new Error(isi?.error || 'Gagal memuat ringkasan')
       setRingkasan(isi.ringkasan)
       setKartuKpi(Array.isArray(isi.kartuKpi) ? isi.kartuKpi : [])
-      setPratinjau({
-        perluTindakan: Array.isArray(isi.pratinjau?.perluTindakan)
-          ? isi.pratinjau.perluTindakan
-          : [],
-      })
+      setPintasan(Array.isArray(isi.pintasan) ? isi.pintasan : [])
     } catch (error: unknown) {
       setRingkasan(null)
       setKartuKpi([])
-      setPratinjau({ perluTindakan: [] })
+      setPintasan([])
       setPesan(pesanDari(error, 'Gagal memuat ringkasan dashboard'))
     } finally {
       setSedangMemuat(false)
@@ -97,6 +82,15 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
 
   useEffect(() => {
     void muat()
+  }, [muat])
+
+  // Segarkan ringkasan setelah penjualan dicatat lewat modal global.
+  useEffect(() => {
+    function segarkan() {
+      void muat()
+    }
+    window.addEventListener(EVENT_PENJUALAN_BERUBAH, segarkan)
+    return () => window.removeEventListener(EVENT_PENJUALAN_BERUBAH, segarkan)
   }, [muat])
 
   return (
@@ -154,7 +148,17 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
             )
 
             return kartu.href ? (
-              <a key={kartu.kunci} href={kartu.href} className={kelasKpi}>
+              <a
+                key={kartu.kunci}
+                href={kartu.href}
+                onClick={(event) => {
+                  if (kartu.href === '/admin/penjualan-offline') {
+                    event.preventDefault()
+                    bukaModalCatatPenjualan()
+                  }
+                }}
+                className={kelasKpi}
+              >
                 {isi}
               </a>
             ) : (
@@ -167,60 +171,30 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
         </div>
       </Section>
 
-      <Section
-        aria-label="Pratinjau antrean perlu tindakan"
-        title="Antrean Perlu Tindakan"
-        actions={
-          <a href="/admin/pesanan?tab=perlu-tindakan" className={kelasTautan}>
-            Lihat semua pesanan
-          </a>
-        }
-      >
-        {sedangMemuat ? (
-          <p className="text-sm text-[var(--text-secondary)]">Memuat antrean...</p>
-        ) : pratinjau.perluTindakan.length === 0 ? (
-          <NoticeBox variant="muted">
-            Tidak ada pesanan yang menunggu tindakan. Antrean sedang bersih.
-          </NoticeBox>
-        ) : (
-          <div className="grid gap-2">
-            {pratinjau.perluTindakan.map((item) => (
+      {pintasan.length > 0 && (
+        <Section aria-label="Pintasan cepat modul operasional" title="Pintasan Cepat">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {pintasan.map((item) => (
               <a
-                key={item.id}
-                href={`/admin/pesanan?tab=perlu-tindakan&order=${encodeURIComponent(item.id)}`}
-                className={kelasBarisAntrean}
+                key={item.href}
+                href={item.href}
+                onClick={(event) => {
+                  if (item.href === '/admin/penjualan-offline') {
+                    event.preventDefault()
+                    bukaModalCatatPenjualan()
+                  }
+                }}
+                className={kelasPintasan}
               >
-                <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="min-w-0">
-                    <strong className="block truncate text-sm text-[var(--text-primary)]">
-                      {item.orderNumber}
-                    </strong>
-                    <span className="block truncate text-xs text-[var(--text-secondary)]">
-                      {item.pembeliNama || 'Pembeli tidak tercatat'}
-                    </span>
-                  </span>
-                  <Badge
-                    variant={item.perluPembatalan ? 'danger' : item.perluBayar ? 'warning' : 'info'}
-                  >
-                    {labelAksiPerluTindakan(item)}
-                  </Badge>
-                </span>
-                <span className="block truncate text-xs text-[var(--text-secondary)]">
-                  {item.ringkasanBuku || 'Belum ada item buku'}
-                </span>
-                <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
-                  <span className="font-semibold text-[var(--accent-soft)]">
-                    {rupiah(item.totalAmount)}
-                  </span>
-                  <span className="truncate">
-                    Jadwal ambil: {formatJadwalPengambilanWIB(item.pickupSundayDate)}
-                  </span>
+                <strong className="text-sm text-[var(--text-primary)]">{item.label}</strong>
+                <span className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {item.deskripsi}
                 </span>
               </a>
             ))}
           </div>
-        )}
-      </Section>
+        </Section>
+      )}
     </Page>
   )
 }

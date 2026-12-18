@@ -27,7 +27,9 @@ const ringkasanLengkap: RingkasanDashboard & Record<string, unknown> = {
   stokMenipis: 6,
   perluTindakan: 5,
   siapDiambil: 7,
+  penjualanHariIni: 4,
   pemasukanHariIni: 450000,
+  totalJudulBuku: 42,
   tokoBuka: false,
   alasanLibur: 'Libur mingguan',
   // Field sensitif disisipkan sengaja untuk membuktikan penyaringan GR-03.
@@ -83,7 +85,9 @@ describe('Dashboard Admin — isolasi modal & laba (GR-03)', () => {
       stokMenipis: 6,
       perluTindakan: 5,
       siapDiambil: 7,
+      penjualanHariIni: 4,
       pemasukanHariIni: 450000,
+      totalJudulBuku: 42,
       tokoBuka: false,
       alasanLibur: 'Libur mingguan',
     })
@@ -112,36 +116,27 @@ describe('Dashboard Admin — isolasi modal & laba (GR-03)', () => {
 })
 
 describe('Dashboard Admin — pintasan cepat', () => {
-  it('menjadikan /admin sebagai pintasan pertama untuk kedua peran admin', () => {
+  it('menawarkan Catat Penjualan dan Kelola Buku untuk kedua peran admin', () => {
     for (const peran of ['ADMIN_BIASA', 'ADMIN_UTAMA'] as const) {
       const pintasan = daftarPintasanAdmin(peran)
-      expect(pintasan[0]).toEqual({
-        href: '/admin',
-        label: 'Dashboard Admin',
-        deskripsi: 'Ringkasan operasional toko',
-      })
       expect(pintasan.map((item) => item.href)).toEqual(
-        expect.arrayContaining([
-          '/katalog',
-          '/admin/pesanan',
-          '/admin/penjualan-offline',
-          '/admin/banner',
-          '/admin/qris',
-        ])
+        expect.arrayContaining(['/admin/penjualan-offline', '/admin/buku'])
       )
+      expect(pintasan.find((item) => item.href === '/admin/penjualan-offline')?.label).toBe(
+        'Catat Penjualan'
+      )
+      // Modul alur online tidak lagi ditawarkan (mode Katalog + Penjualan Offline).
+      expect(pintasan.map((item) => item.href)).not.toContain('/admin/pesanan')
+      expect(pintasan.map((item) => item.href)).not.toContain('/admin/qris')
+      expect(JSON.stringify(pintasan)).not.toContain('laba')
     }
   })
 
-  it('hanya menampilkan laporan, backup, dan kelola pengguna untuk Admin Utama', () => {
+  it('hanya menampilkan laporan keuangan untuk Admin Utama', () => {
     const biasa = daftarPintasanAdmin('ADMIN_BIASA').map((item) => item.href)
     const utama = daftarPintasanAdmin('ADMIN_UTAMA').map((item) => item.href)
-    expect(biasa).not.toContain('/admin/laporan')
-    expect(biasa).not.toContain('/admin/backup')
-    expect(biasa).not.toContain('/admin/pengguna')
-    expect(utama).toContain('/admin/laporan')
-    expect(utama).toContain('/admin/backup')
-    expect(utama).toContain('/admin/pengguna')
-    expect(JSON.stringify(biasa)).not.toContain('laba')
+    expect(biasa).toEqual(['/admin/penjualan-offline', '/admin/buku'])
+    expect(utama).toEqual(['/admin/penjualan-offline', '/admin/buku', '/admin/laporan'])
   })
 
   it('tidak memberi pintasan admin kepada Customer dan Pengunjung', () => {
@@ -151,17 +146,17 @@ describe('Dashboard Admin — pintasan cepat', () => {
 })
 
 describe('Dashboard Admin — tiga KPI inti', () => {
-  it('menyusun tiga kartu: perlu tindakan, siap diambil, pemasukan (tanpa stok menipis)', () => {
+  it('menyusun tiga kartu pencatatan: penjualan, pemasukan, total judul', () => {
     const kartu = susunKartuKpiDashboard(ringkasanLengkap, 'ADMIN_UTAMA')
     expect(kartu.map((item) => item.kunci)).toEqual([
-      'perlu-tindakan',
-      'siap-diambil',
+      'penjualan-hari-ini',
       'pemasukan-hari-ini',
+      'total-judul-buku',
     ])
-    expect(kartu.map((item) => item.nilai)).toEqual([5, 7, 450000])
-    expect(kartu[0].href).toBe('/admin/pesanan?tab=perlu-tindakan')
-    expect(kartu[1].href).toBe('/admin/pesanan?tab=siap-diambil')
-    expect(kartu[2].href).toBe('/admin/laporan')
+    expect(kartu.map((item) => item.nilai)).toEqual([4, 450000, 42])
+    expect(kartu[0].href).toBe('/admin/penjualan-offline')
+    expect(kartu[1].href).toBe('/admin/laporan')
+    expect(kartu[2].href).toBe('/admin/buku')
     expect(kartu.some((item) => item.label.toLowerCase().includes('stok'))).toBe(false)
     expect(JSON.stringify(kartu)).not.toContain('laba')
     expect(JSON.stringify(kartu)).not.toContain('modal')

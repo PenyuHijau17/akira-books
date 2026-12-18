@@ -1,29 +1,30 @@
 // src/lib/navigasiNotifikasi.ts
 // Aturan penempatan inbox notifikasi di navigasi atas.
-// - Pelanggan (CUSTOMER): tidak punya menu Notifikasi terpisah; lencana belum
-//   dibaca menempel pada tombol Pesanan dan riwayatnya ada di /pesanan.
-// - Admin (ADMIN_BIASA/ADMIN_UTAMA): tetap memakai inbox terpisah /notifikasi.
+// - Notifikasi kini khusus Admin (ADMIN_BIASA/ADMIN_UTAMA) untuk peringatan
+//   Sistem Toko dan aktivitas penting admin. Pelanggan/pengunjung tidak
+//   memiliki lonceng maupun lencana notifikasi pesanan.
 // Logika murni agar dapat diuji unit (GR-10); tanpa data modal/laba (GR-03).
 
 import { formatBadgeBelumDibaca } from '@/lib/notifikasi'
 import { adalahRoleAdmin } from '@/lib/navigasiAdmin'
 
+/** Dipertahankan untuk kompatibilitas; pelanggan tidak memakai inbox ini lagi. */
 export const HREF_INBOX_PESANAN = '/pesanan'
 export const HREF_INBOX_NOTIFIKASI = '/notifikasi'
 
-/** Peran yang memakai halaman Pesanan sebagai inbox notifikasi. */
+/** Halaman Pesanan tidak lagi menjadi inbox notifikasi pelanggan. */
 export function pelangganMemakaiInboxPesanan(peran: unknown): boolean {
-  return peran === 'CUSTOMER'
+  void peran
+  return false
 }
 
-/** Menu Notifikasi terpisah hanya dipertahankan untuk admin. */
+/** Menu Notifikasi hanya dipertahankan untuk admin. */
 export function bolehTampilMenuNotifikasi(peran: unknown): boolean {
   return adalahRoleAdmin(peran)
 }
 
 /** Href yang menerima lencana notifikasi belum dibaca untuk peran tersebut. */
 export function hrefLencanaNotifikasi(peran: unknown): string | null {
-  if (pelangganMemakaiInboxPesanan(peran)) return HREF_INBOX_PESANAN
   if (adalahRoleAdmin(peran)) return HREF_INBOX_NOTIFIKASI
   return null
 }

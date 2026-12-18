@@ -21,12 +21,14 @@ import {
   labelTombolStatusToko,
   pesanHasilStatusToko,
   validasiAlasanTutup,
+  validasiNomorWhatsapp,
 } from '@/lib/statusToko'
 
 type StatusTokoTampilan = {
   isOpen: boolean
   activeClosureReason: string
   lastUpdated: string | null
+  whatsappNumber: string | null
 }
 
 const STATUS_AWAL: StatusTokoTampilan = {
@@ -34,13 +36,19 @@ const STATUS_AWAL: StatusTokoTampilan = {
   activeClosureReason: '',
   // Jangan memanggil new Date() saat prerender Client Component.
   lastUpdated: null,
+  whatsappNumber: null,
 }
 
 export default function StoreStatusPage() {
   const [status, setStatus] = useState<StatusTokoTampilan>(STATUS_AWAL)
+  const [peran, setPeran] = useState<string | null>(null)
   const [alasanTutup, setAlasanTutup] = useState('')
+  const [nomorWhatsapp, setNomorWhatsapp] = useState('')
+  const [modeEditNomor, setModeEditNomor] = useState(false)
+  const [sandiAdmin, setSandiAdmin] = useState('')
   const [sedangMemuat, setSedangMemuat] = useState(true)
   const [sedangMenyimpan, setSedangMenyimpan] = useState(false)
+  const [sedangMenyimpanWa, setSedangMenyimpanWa] = useState(false)
   const [pesanError, setPesanError] = useState('')
   const [pesanSukses, setPesanSukses] = useState('')
 
@@ -53,7 +61,11 @@ export default function StoreStatusPage() {
         isOpen: Boolean(data.isOpen),
         activeClosureReason: data.activeClosureReason || '',
         lastUpdated: data.lastUpdated || null,
+        whatsappNumber: data.whatsappNumber || null,
       })
+      setNomorWhatsapp(data.whatsappNumber || '')
+      setModeEditNomor(false)
+      setSandiAdmin('')
       setAlasanTutup(data.isOpen ? '' : data.activeClosureReason || '')
     } catch (error: any) {
       setPesanError(error?.message || 'Gagal memuat status toko')
@@ -64,6 +76,18 @@ export default function StoreStatusPage() {
 
   useEffect(() => {
     muatStatus()
+    let aktif = true
+    fetch('/api/auth', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((isi) => {
+        if (aktif) setPeran(String(isi?.user?.role || ''))
+      })
+      .catch(() => {
+        if (aktif) setPeran('')
+      })
+    return () => {
+      aktif = false
+    }
   }, [muatStatus])
 
   async function ubahStatus(akanBuka: boolean) {
@@ -100,6 +124,7 @@ export default function StoreStatusPage() {
         isOpen: Boolean(data?.data?.isOpen ?? akanBuka),
         activeClosureReason: data?.data?.activeClosureReason || '',
         lastUpdated: data?.data?.updatedAt || new Date().toISOString(),
+        whatsappNumber: data?.data?.whatsappNumber ?? status.whatsappNumber ?? null,
       })
       setAlasanTutup('')
       setPesanSukses(data?.message || pesanHasilStatusToko(akanBuka))
@@ -107,6 +132,67 @@ export default function StoreStatusPage() {
       setPesanError(error?.message || 'Gagal memperbarui status toko')
     } finally {
       setSedangMenyimpan(false)
+    }
+  }
+
+  function mulaiGantiNomor() {
+    setModeEditNomor(true)
+    setNomorWhatsapp('')
+    setSandiAdmin('')
+    setPesanError('')
+    setPesanSukses('')
+  }
+
+  function batalGantiNomor() {
+    if (sedangMenyimpanWa) return
+    setModeEditNomor(false)
+    setNomorWhatsapp('')
+    setSandiAdmin('')
+    setPesanError('')
+  }
+
+  async function simpanNomorWhatsapp() {
+    setPesanError('')
+    setPesanSukses('')
+
+    const hasil = validasiNomorWhatsapp(nomorWhatsapp)
+    if (!hasil.valid) {
+      setPesanError(hasil.pesan ?? 'Nomor WhatsApp tidak valid')
+      return
+    }
+    if (!sandiAdmin.trim()) {
+      setPesanError('Masukkan Kata Sandi Admin Utama untuk menyimpan nomor WhatsApp.')
+      return
+    }
+
+    setSedangMenyimpanWa(true)
+    try {
+      // Wajib PATCH + Kata Sandi Admin Utama: server mencocokkan hash di DB (GR-02).
+      const respons = await fetch('/api/store-status', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          whatsappNumber: hasil.kosong ? '' : hasil.nomor,
+          adminPassword: sandiAdmin,
+        }),
+      })
+      const data = await respons.json().catch(() => ({}))
+      if (!respons.ok) throw new Error(data?.error || 'Gagal menyimpan nomor WhatsApp')
+
+      const nomorTersimpan = data?.data?.whatsappNumber || null
+      setNomorWhatsapp(nomorTersimpan || '')
+      setSandiAdmin('')
+      setModeEditNomor(false)
+      setStatus((sebelumnya) => ({
+        ...sebelumnya,
+        lastUpdated: data?.data?.updatedAt || sebelumnya.lastUpdated,
+        whatsappNumber: nomorTersimpan,
+      }))
+      setPesanSukses(data?.message || 'Nomor WhatsApp toko berhasil disimpan')
+    } catch (error: any) {
+      setPesanError(error?.message || 'Gagal menyimpan nomor WhatsApp')
+    } finally {
+      setSedangMenyimpanWa(false)
     }
   }
 
@@ -180,6 +266,95 @@ export default function StoreStatusPage() {
           </NoticeBox>
         </section>
       </Section>
+
+      {peran === 'ADMIN_UTAMA' && (
+        <Section>
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-6 shadow-sm sm:p-8">
+            <h2 className="font-serif text-xl text-[var(--text-primary)]">
+              Nomor WhatsApp Toko
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-[var(--text-secondary)]">
+              Nomor ini dipakai tombol Tanya via WhatsApp di halaman detail buku. Kosongkan
+              untuk menonaktifkan tombol tersebut.
+            </p>
+            {!modeEditNomor && status.whatsappNumber ? (
+              <div className="mt-5 space-y-4">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Nomor tersimpan
+                  </p>
+                  <p className="mt-1 break-all font-mono text-base font-semibold text-[var(--text-primary)]">
+                    {status.whatsappNumber}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={mulaiGantiNomor}
+                  disabled={sedangMenyimpanWa}
+                  className="w-full py-3"
+                >
+                  Ganti Nomor
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-5 space-y-4">
+                <Input
+                  type="text"
+                  label={status.whatsappNumber ? 'Nomor WhatsApp Baru' : 'Nomor WhatsApp Toko'}
+                  aria-label={
+                    status.whatsappNumber ? 'Nomor WhatsApp Baru' : 'Nomor WhatsApp Toko'
+                  }
+                  placeholder="08xxxxxxxxxx"
+                  helperText="Gunakan format 08xxxxxxxxxx atau 628xxxxxxxxxx. Kosongkan untuk menonaktifkan tombol."
+                  value={nomorWhatsapp}
+                  onChange={(event) => {
+                    setNomorWhatsapp(event.target.value)
+                    setPesanError('')
+                  }}
+                />
+                <Input
+                  type="password"
+                  label="Kata Sandi Admin Utama"
+                  aria-label="Kata Sandi Admin Utama"
+                  aria-required="true"
+                  autoComplete="current-password"
+                  placeholder="Masukkan kata sandi Admin Utama"
+                  helperText="Wajib diisi untuk memverifikasi perubahan nomor WhatsApp."
+                  value={sandiAdmin}
+                  onChange={(event) => {
+                    setSandiAdmin(event.target.value)
+                    setPesanError('')
+                  }}
+                />
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  {status.whatsappNumber && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={batalGantiNomor}
+                      disabled={sedangMenyimpanWa}
+                      className="w-full py-3 sm:flex-1"
+                    >
+                      Batal
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="primary"
+                    isLoading={sedangMenyimpanWa}
+                    loadingText="Menyimpan nomor…"
+                    onClick={() => simpanNomorWhatsapp()}
+                    className="w-full py-3 sm:flex-1"
+                  >
+                    {status.whatsappNumber ? 'Simpan Perubahan' : 'Simpan Nomor WhatsApp'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </section>
+        </Section>
+      )}
 
       <Section>
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-6 shadow-sm sm:p-8">

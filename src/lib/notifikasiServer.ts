@@ -24,7 +24,6 @@ import type {
 import { simpanNotifikasiBaku } from '@/lib/notifikasiPenyimpanan'
 import { kelompokkanNotifikasiMenjadiKartu } from '@/lib/notifikasiKartu'
 import { bersihkanPesanNotifikasi } from '@/lib/notifikasiKunci'
-import { urutkanAkunTerbaru } from '@/lib/urutAkunNotifikasi'
 
 type Klien = any
 
@@ -39,20 +38,11 @@ const FIELD_KEUANGAN_TAMBAHAN = new Set([
   'modal',
 ])
 
-const AWALAN_SISTEM = ['outbox:', 'sistem:', 'toko:']
+// Peringatan sistem dan aktivitas penting admin yang masih aktif (koreksi
+// harga penjualan offline). Pengingat/pesanan online lama tidak termasuk.
+const AWALAN_SISTEM = ['outbox:', 'sistem:', 'toko:', 'koreksi-offline:']
 
-type BarisSistemRingkas = { kategori?: string | null; groupKey?: string | null }
-type FilterSistemRingkas = {
-  OR: Array<{ kategori: string } | { groupKey: { startsWith: string } }>
-}
 type BarisHitunganNotifikasi = { userId: string; _count?: { _all?: number } | null }
-type BarisCuplikanNotifikasi = {
-  userId: string
-  message: string | null
-  createdAt: Date
-  kategori?: string | null
-  groupKey?: string | null
-}
 type InfoUserRingkas = {
   id: string
   name: string | null
@@ -60,32 +50,9 @@ type InfoUserRingkas = {
   role: string
 }
 
-function adalahNotifikasiSistem(baris: BarisSistemRingkas): boolean {
-  const kategori = String(baris.kategori || '').toUpperCase()
-  const kunci = String(baris.groupKey || '').toLowerCase()
-  return kategori === 'SISTEM' || AWALAN_SISTEM.some((awalan) => kunci.startsWith(awalan))
-}
-
-/** Filter sistem dipakai bersama untuk query daftar, hitungan, dan penandaan baca. */
-function filterNotifikasiSistem(): FilterSistemRingkas {
-  return {
-    OR: [
-      { kategori: 'SISTEM' },
-      ...AWALAN_SISTEM.map((awalan) => ({ groupKey: { startsWith: awalan } })),
-    ],
-  }
-}
-
 const PERAN_NOTIFIKASI_VALID = new Set(['CUSTOMER', 'ADMIN_BIASA', 'ADMIN_UTAMA'])
 
-/**
- * Akun yang boleh tampil sebagai kartu di panel notifikasi Admin.
- *
- * Admin Utama hanya memantau notifikasi pelanggan ditambah kelompok
- * "Sistem Toko"; akun Admin Biasa maupun Admin Utama sendiri tidak dibuatkan
- * kartu agar notifikasi pesanan/pembayaran tidak tampil ganda di kartu admin.
- * Admin Biasa tetap melihat seluruh akun sesuai kebutuhan operasionalnya.
- */
+/** Kompatibilitas helper lama; panel notifikasi kini hanya kelompok Sistem Toko. */
 export function daftarPeranAkunTerlihat(peran: string | null | undefined): string[] {
   if (peran === 'ADMIN_UTAMA') return ['CUSTOMER']
   return ['CUSTOMER', 'ADMIN_BIASA', 'ADMIN_UTAMA']
@@ -331,8 +298,9 @@ export type AkunNotifikasiRingkas = {
 }
 
 /**
- * Level 1 — daftar akun untuk Admin. Notifikasi sistem dipisah menjadi satu
- * kelompok "Sistem Toko" agar tidak menggandakan baris pada akun pemiliknya.
+ * Level 1 — ringkasan panel notifikasi Admin. Kini hanya ada satu kelompok,
+ * "Sistem Toko", berisi peringatan sistem/outbox dan notifikasi yatim.
+ * Notifikasi akun pelanggan/pesanan online lama tidak lagi diekspos di sini.
  * GR-02: hanya Admin yang boleh memanggil; GR-03: payload disaring per peran.
  */
 export async function daftarAkunNotifikasi(args: {
@@ -343,148 +311,34 @@ export async function daftarAkunNotifikasi(args: {
   const admin = args.peran === 'ADMIN_UTAMA' || args.peran === 'ADMIN_BIASA'
   if (!admin) return { akun: [] }
 
-  const filterSistem = filterNotifikasiSistem()
-  const [ringkasan, belum, sistemRingkasan, sistemBelum] = await Promise.all([
-    client.notification.groupBy({ by: ['userId'], _count: { _all: true } }),
-    client.notification.groupBy({
-      by: ['userId'],
-      where: { isRead: false },
-      _count: { _all: true },
-    }),
-    client.notification.groupBy({ by: ['userId'], where: filterSistem, _count: { _all: true } }),
-    client.notification.groupBy({
-      by: ['userId'],
-      where: { ...filterSistem, isRead: false },
-      _count: { _all: true },
-    }),
-  ])
-
-  const hitungan = (daftar: BarisHitunganNotifikasi[]) =>
-    new Map(daftar.map((baris) => [baris.userId, Number(baris._count?._all) || 0]))
-  const petaBelum = hitungan(belum as BarisHitunganNotifikasi[])
-  const petaSistem = hitungan(sistemRingkasan as BarisHitunganNotifikasi[])
-  const petaSistemBelum = hitungan(sistemBelum as BarisHitunganNotifikasi[])
-
-  const ids = (ringkasan as BarisHitunganNotifikasi[])
-    .map((baris) => baris.userId)
-    .filter(Boolean)
   const yatim = await daftarUserIdNotifikasiYatim(client)
-  const yatimSet = new Set(yatim)
-  const idsValid = ids.filter((id) => !yatimSet.has(id))
-
-  const [users, semuaBaris, sistemTerbaru] = await Promise.all([
-    idsValid.length
-      ? client.user.findMany({
-          where: {
-            id: { in: idsValid },
-            isActive: true,
-            role: { in: daftarPeranAkunTerlihat(args.peran) },
-          },
-          select: { id: true, name: true, avatarUrl: true, role: true },
-        })
-      : [],
-    ids.length
-      ? client.notification.findMany({
-          where: { userId: { in: ids } },
-          orderBy: { createdAt: 'desc' },
-          select: {
-            userId: true,
-            message: true,
-            createdAt: true,
-            kategori: true,
-            groupKey: true,
-          },
-          take: 1000,
-        })
-      : [],
+  const where = filterPanelSistem(yatim)
+  const [total, belum, terbaru] = await Promise.all([
+    client.notification.count({ where }),
+    client.notification.count({ where: { ...where, isRead: false } }),
     client.notification.findFirst({
-      where: filterPanelSistem(yatim),
+      where,
       orderBy: { createdAt: 'desc' },
       select: { message: true, createdAt: true },
     }),
   ])
 
-  const petaUser = new Map(
-    (users as InfoUserRingkas[])
-      .filter((user) => userNotifikasiValid(user))
-      .map((user) => [user.id, user])
-  )
-  const terbaru = new Map<string, BarisCuplikanNotifikasi>()
-  for (const baris of semuaBaris as BarisCuplikanNotifikasi[]) {
-    if (adalahNotifikasiSistem(baris)) continue
-    if (!terbaru.has(baris.userId)) terbaru.set(baris.userId, baris)
-  }
-
-  const cuplikanPesan = (pesan: string | null | undefined) => {
-    const bersih = bersihkanPesanNotifikasi(pesan)
-    return bersih ? (bersih.length > 70 ? `${bersih.slice(0, 67)}…` : bersih) : null
-  }
-
-  const akunUser: AkunNotifikasiRingkas[] = (ringkasan as BarisHitunganNotifikasi[])
-    .filter((baris) => petaUser.has(baris.userId))
-    .map((baris): AkunNotifikasiRingkas => {
-      const user = petaUser.get(baris.userId)!
-      const sistemCount = petaSistem.get(baris.userId) || 0
-      const sistemUnread = petaSistemBelum.get(baris.userId) || 0
-      const barisTerbaru = terbaru.get(baris.userId)
-      return {
-        id: baris.userId,
-        nama: String(user.name).trim(),
-        avatarUrl: user.avatarUrl ?? null,
-        peran: user.role,
-        cuplikan: cuplikanPesan(barisTerbaru?.message),
-        waktuTerbaru: barisTerbaru?.createdAt
-          ? new Date(barisTerbaru.createdAt).toISOString()
-          : null,
-        belumDibaca: Math.max(0, (petaBelum.get(baris.userId) || 0) - sistemUnread),
-        total: Math.max(0, (Number(baris._count?._all) || 0) - sistemCount),
-        sistem: false,
-      }
-    })
-    .filter((akun) => akun.total > 0 || akun.belumDibaca > 0)
-
-  // Notifikasi yatim tidak layak menjadi kartu akun; hitungannya pindah ke Sistem Toko.
-  // Bagian sistem sudah dihitung terpisah, jadi hanya ambil sisa di luar filter sistem.
-  const sisaYatim = (
-    daftar: BarisHitunganNotifikasi[],
-    petaSistem: Map<string, number>
-  ): number =>
-    daftar
-      .filter((baris) => yatimSet.has(baris.userId))
-      .reduce(
-        (jumlah, baris) =>
-          jumlah +
-          Math.max(0, (Number(baris._count?._all) || 0) - (petaSistem.get(baris.userId) || 0)),
-        0
-      )
+  const bersih = bersihkanPesanNotifikasi(terbaru?.message)
+  const cuplikan = bersih ? (bersih.length > 70 ? `${bersih.slice(0, 67)}…` : bersih) : null
 
   const akunSistem: AkunNotifikasiRingkas = {
     id: '__sistem__',
     nama: 'Sistem Toko',
     avatarUrl: null,
     peran: 'SISTEM',
-    cuplikan: cuplikanPesan(sistemTerbaru?.message),
-    waktuTerbaru: sistemTerbaru?.createdAt
-      ? new Date(sistemTerbaru.createdAt).toISOString()
-      : null,
-    belumDibaca:
-      (sistemBelum as BarisHitunganNotifikasi[]).reduce(
-        (jumlah, baris) => jumlah + (Number(baris._count?._all) || 0),
-        0
-      ) + sisaYatim(belum as BarisHitunganNotifikasi[], petaSistemBelum),
-    total:
-      (sistemRingkasan as BarisHitunganNotifikasi[]).reduce(
-        (jumlah, baris) => jumlah + (Number(baris._count?._all) || 0),
-        0
-      ) + sisaYatim(ringkasan as BarisHitunganNotifikasi[], petaSistem),
+    cuplikan,
+    waktuTerbaru: terbaru?.createdAt ? new Date(terbaru.createdAt).toISOString() : null,
+    belumDibaca: Math.max(0, Number(belum) || 0),
+    total: Math.max(0, Number(total) || 0),
     sistem: true,
   }
 
-  // Urutkan berdasarkan notifikasi terbaru: akun dengan aktivitas paling baru
-  // tampil paling atas dan otomatis berpindah ke atas saat ada notifikasi baru.
-  const akunTerurut = urutkanAkunTerbaru([...akunUser, akunSistem])
-
-  return saringNotifikasiUntukPeran({ akun: akunTerurut }, args.peran)
+  return saringNotifikasiUntukPeran({ akun: [akunSistem] }, args.peran)
 }
 
 /** Eksternal hanya abstraksi log-terminal sesuai OD-04; tidak menambah layanan (GR-01). */

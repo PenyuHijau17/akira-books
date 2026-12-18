@@ -1,6 +1,7 @@
 // src/app/api/keranjang/route.ts
 // API Keranjang Belanja: GET (muat & sinkronisasi stok BR-012), POST (tambah/ubah item), PUT (setujui ulang), DELETE (hapus item)
 import { NextResponse } from 'next/server'
+import { PESANAN_ONLINE_AKTIF, responsPemesananOnlineNonaktif } from '@/lib/fiturOnline'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import {
@@ -12,6 +13,7 @@ import {
 import { hitungStokTersedia, bukuDapatDijual } from '@/lib/keranjang'
 
 export async function GET(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {
@@ -34,6 +36,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {
@@ -108,6 +111,7 @@ export async function POST(request: Request) {
 
 // Ubah kuantitas satu item keranjang (tanpa menahan stok, BR-010)
 export async function PATCH(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {
@@ -158,6 +162,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {
@@ -180,6 +185,7 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {

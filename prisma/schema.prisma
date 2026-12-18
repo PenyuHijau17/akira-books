@@ -497,6 +497,7 @@ model OfflineSale {
   recordedById  String
   soldAt        DateTime    @default(now())
   status        String      @default("SELESAI") // Penjualan langsung selalu Selesai
+  saluran       String      @default("OFFLINE") // "OFFLINE" (Booth CFD Klaten) | "ONLINE"
   catatan       String?     // Catatan opsional dari admin
   idempotencyKey String?    @unique // Anti-duplikat pencatatan (BR-008)
 
@@ -511,6 +512,7 @@ model OfflineSale {
   userUserId    String
 
   @@index([soldAt])
+  @@index([saluran])
 }
 
 // OfflineSaleItem: item dalam penjualan offline (BR-012, BR-OFF-001)
@@ -567,6 +569,8 @@ model StoreStatus {
   id            String      @id @default(uuid())
   isOpen        Boolean
   activeClosureReason String?
+  // Nomor WhatsApp toko (format 62xxxx) untuk tombol Tanya/Pesan di detail buku.
+  whatsappNumber String?
   updatedAt     DateTime @default(now())
 }
 

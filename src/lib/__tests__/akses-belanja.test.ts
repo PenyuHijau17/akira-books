@@ -36,16 +36,15 @@ describe('Navigasi Header', () => {
     expect(menu.map((tautan) => tautan.label)).toEqual(['Katalog', 'Akun'])
   })
 
-  it('Customer melihat Keranjang dan Pesanan', () => {
+  it('Customer hanya melihat Katalog dan Akun pada mode katalog publik', () => {
     const label = tautanNavigasiUntukPeran('CUSTOMER').map((tautan) => tautan.label)
-    expect(label).toContain('Katalog')
-    expect(label).toContain('Keranjang')
-    expect(label).toContain('Pesanan')
-    expect(label).toContain('Akun')
+    expect(label).toEqual(['Katalog', 'Akun'])
+    expect(label).not.toContain('Keranjang')
+    expect(label).not.toContain('Pesanan')
   })
 
-  it('Pengunjung tetap melihat tautan belanja seperti sebelumnya', () => {
-    expect(tautanNavigasiUntukPeran(null)).toHaveLength(4)
+  it('Pengunjung melihat jumlah tautan yang sama tanpa alur online', () => {
+    expect(tautanNavigasiUntukPeran(null)).toHaveLength(2)
   })
 
   it('Daftar navigasi tidak mengandung data sensitif (GR-03)', () => {

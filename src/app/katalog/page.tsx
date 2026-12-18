@@ -3,7 +3,9 @@
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import BannerCarousel from '@/components/BannerCarousel'
-import { BookCard } from '@/components/BookCard'
+import { BookCard, type BukuKartu } from '@/components/BookCard'
+import { ModalDetailBuku } from '@/components/ModalDetailBuku'
+import type { BukuModalData } from '@/components/admin/BookFormModal'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
 import {
   BookGrid,
@@ -19,7 +21,6 @@ import {
 import { slugBuku } from '@/lib/slugBuku'
 import { filterBukuTandaan } from '@/lib/tandaiBuku'
 import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja'
-import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
 
 // Formulir tambah buku dimuat saat dibutuhkan (hanya dipakai admin) agar
 // pengunjung/Customer tidak mengunduh bundel pengelolaan buku.
@@ -80,9 +81,10 @@ function KatalogKonten() {
   const [error, setError] = useState<string | null>(null)
   const [hanyaTandai, setHanyaTandai] = useState(false)
 
-  // Sesi pembeli & daftar tandaan dibaca sekali oleh context. Tombol
-  // "+ Keranjang"/"Tandai" tidak ditampilkan untuk Admin Utama/Admin Biasa;
-  // otorisasi akhir tetap diverifikasi server (GR-02).
+  // Sesi pembeli & daftar tandaan dibaca sekali oleh context. Tombol "Tandai"
+  // tidak ditampilkan untuk Admin Utama/Admin Biasa; otorisasi akhir tetap
+  // diverifikasi server (GR-02). Mode Katalog Publik: tombol keranjang dihapus
+  // karena pembelian dilakukan langsung di booth CFD Klaten.
   const {
     pengguna,
     bookIds,
@@ -93,10 +95,13 @@ function KatalogKonten() {
   } = useTandaiBuku()
   const admin = adminDilarangBelanja(pengguna?.role)
   const bolehAksiBelanja = bolehTampilAksiBelanja(pengguna?.role, sedangMuatSesi)
-  const [menambahId, setMenambahId] = useState<string | null>(null)
   // Penanda muat ulang untuk perubahan buku oleh admin (tambah/ubah/hapus).
   const [versiData, setVersiData] = useState(0)
   const [modalTambah, setModalTambah] = useState(false)
+  // Modal pop-up detail buku: dibuka dari kartu tanpa pindah halaman sehingga
+  // filter & posisi scroll tetap terjaga. Route /katalog/[slug] tetap fallback.
+  const [detailBuku, setDetailBuku] = useState<BukuKartu | null>(null)
+  const [bukuKelola, setBukuKelola] = useState<BukuModalData | null>(null)
   // Satu slot umpan balik aksi: tampil sebagai toast mengambang di bawah
   // navbar sehingga tidak menggeser tata letak halaman.
   const [pesanAksi, setPesanAksi] = useState<{
@@ -171,32 +176,6 @@ function KatalogKonten() {
     )
   }, [admin, sedangMuatSesi])
 
-  async function tambahKeKeranjang(book: any) {
-    if (!book?.id) return
-    setMenambahId(book.id)
-    setPesanAksi(null)
-
-    try {
-      const res = await fetch('/api/keranjang', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookId: book.id, quantity: 1 }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data?.error || 'Gagal menambah buku ke keranjang')
-
-      beritahuKeranjangBerubah()
-      setPesanAksi({ jenis: 'success', teks: 'Buku berhasil ditambahkan ke keranjang.' })
-    } catch (e: any) {
-      setPesanAksi({
-        jenis: 'error',
-        teks: e?.message || 'Gagal menambah buku ke keranjang.',
-      })
-    } finally {
-      setMenambahId(null)
-    }
-  }
-
   // Saat filter tandaan aktif, daftar juga mengikuti perubahan tandaan
   // secara langsung tanpa menunggu fetch ulang.
   const daftarTampil = hanyaTandai ? filterBukuTandaan(books, bookIds) : books
@@ -207,7 +186,7 @@ function KatalogKonten() {
     <Page>
       <PageHeader
         title="Katalog Buku"
-        subtitle="Cari, filter, dan pesan buku yang tersedia di Akira Books."
+        subtitle="Cari dan filter koleksi buku Akira Books. Pembelian langsung di booth CFD Klaten setiap Minggu pagi."
         actions={
           admin ? (
             <Button
@@ -375,10 +354,6 @@ function KatalogKonten() {
                 const slug = encodeURIComponent(
                   String(book.slug || slugBuku(book.title, book.code) || book.code || book.id)
                 )
-                const bisaBeli =
-                  pengguna?.role === 'CUSTOMER' &&
-                  book.status === 'TERSEDIA' &&
-                  Number(book.stockTotal) > 0
 
                 return (
                   <BookCard
@@ -386,15 +361,13 @@ function KatalogKonten() {
                     buku={book}
                     href={`/katalog/${slug}`}
                     bolehAksiBelanja={bolehAksiBelanja}
-                    bolehTambahKeranjang={bisaBeli}
                     admin={admin}
                     peran={pengguna?.role ?? null}
-                    sedangMenambah={menambahId === book.id}
                     terditandai={bookIds.has(book.id)}
                     onTandai={() => toggleTandai(book.id, book.title)}
                     sedangMenandai={sedangMenandaiId === book.id}
-                    onTambahKeranjang={() => tambahKeKeranjang(book)}
                     onBukuBerubah={() => setVersiData((nilai) => nilai + 1)}
+                    onLihatDetail={(buku) => setDetailBuku(buku)}
                   />
                 )
               })}
@@ -402,6 +375,37 @@ function KatalogKonten() {
           )}
         </div>
       </Section>
+
+      <ModalDetailBuku
+        buku={detailBuku}
+        terbuka={Boolean(detailBuku)}
+        onTutup={() => setDetailBuku(null)}
+        admin={admin}
+        onKelola={
+          admin
+            ? (detail) => {
+                setDetailBuku(null)
+                setBukuKelola({
+                  id: detail.id ?? undefined,
+                  code: detail.code ?? null,
+                  title: detail.title ?? null,
+                  author: detail.author ?? null,
+                  publisher: detail.publisher ?? null,
+                  publishYear: detail.publishYear ?? undefined,
+                  imageUrl: detail.imageUrl ?? null,
+                  description: detail.description ?? null,
+                  sellingPrice: detail.sellingPrice ?? 0,
+                  stockTotal: detail.stockTotal ?? 0,
+                  status: detail.status ?? undefined,
+                  discountType: detail.discountType ?? null,
+                  discountValue: detail.discountValue ?? null,
+                  discountStartAt: detail.discountStartAt ?? null,
+                  discountEndAt: detail.discountEndAt ?? null,
+                })
+              }
+            : undefined
+        }
+      />
 
       {admin && (
         <BookFormModal
@@ -412,6 +416,21 @@ function KatalogKonten() {
           onSaved={async () => {
             setModalTambah(false)
             setPesanAksi({ jenis: 'success', teks: 'Buku baru berhasil ditambahkan.' })
+            setVersiData((nilai) => nilai + 1)
+          }}
+        />
+      )}
+
+      {admin && bukuKelola && (
+        <BookFormModal
+          open
+          mode="edit"
+          peran={pengguna?.role ?? null}
+          buku={bukuKelola}
+          onClose={() => setBukuKelola(null)}
+          onSaved={async () => {
+            setBukuKelola(null)
+            setPesanAksi({ jenis: 'success', teks: 'Berhasil memperbarui data buku.' })
             setVersiData((nilai) => nilai + 1)
           }}
         />

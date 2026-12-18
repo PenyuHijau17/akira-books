@@ -2,10 +2,12 @@
 // QRIS aktif untuk halaman pembayaran Customer. Tidak mengungkap riwayat/akses admin.
 
 import { NextResponse } from 'next/server'
+import { PESANAN_ONLINE_AKTIF, responsPemesananOnlineNonaktif } from '@/lib/fiturOnline'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user) {

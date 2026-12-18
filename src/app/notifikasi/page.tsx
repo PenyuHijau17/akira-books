@@ -1,7 +1,6 @@
 // src/app/notifikasi/page.tsx
-// Inbox notifikasi hanya untuk Admin (Admin Biasa & Admin Utama).
-// Pelanggan dialihkan ke /pesanan tempat riwayat notifikasi digabung dengan
-// daftar pesanan, sehingga tidak ada dua inbox terpisah untuk satu akun.
+// Pusat Notifikasi khusus Admin (Admin Biasa & Admin Utama) untuk peringatan
+// Sistem Toko dan aktivitas penting admin. Pelanggan/pengunjung dialihkan.
 // Otorisasi dilakukan di server (GR-02), bukan sekadar menyembunyikan menu.
 
 import { cookies } from 'next/headers'
@@ -24,7 +23,6 @@ export default async function HalamanNotifikasi() {
   const pengguna = await getSessionUser(permintaan)
 
   if (!pengguna) redirect('/login?redirect=/notifikasi')
-  if (pengguna.role === 'CUSTOMER') redirect('/pesanan#notifikasi')
   if (pengguna.role !== 'ADMIN_BIASA' && pengguna.role !== 'ADMIN_UTAMA') {
     redirect('/katalog')
   }

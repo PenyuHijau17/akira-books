@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * Alur transaksi pelanggan tetap ditutup di server meski admin menyembunyikan
- * tombol di antarmuka (GR-02). Endpoint keranjang diuji langsung.
+ * Mode Katalog Publik + Pencatatan Penjualan Offline: seluruh endpoint alur
+ * pemesanan online ditutup di server dengan 410 (Gone), bukan sekadar
+ * disembunyikan di antarmuka (GR-02). Endpoint keranjang diuji langsung.
  */
 const mocks = vi.hoisted(() => ({
   getSessionUser: vi.fn(),
@@ -42,45 +43,43 @@ const sesi = (role: string) => ({
   isActive: true,
 })
 
-describe('API keranjang menolak akun admin', () => {
+describe('API keranjang dinonaktifkan pada mode katalog publik', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it.each(['ADMIN_UTAMA', 'ADMIN_BIASA'])('GET ditolak untuk %s', async (role) => {
-    mocks.getSessionUser.mockResolvedValue(sesi(role))
-    const respons = await GET(permintaanGet())
-    expect(respons.status).toBe(401)
-    expect(mocks.muatKeranjang).not.toHaveBeenCalled()
-  })
+  it.each(['ADMIN_UTAMA', 'ADMIN_BIASA', 'CUSTOMER'])(
+    'GET mengembalikan 410 untuk %s tanpa membaca keranjang',
+    async (role) => {
+      mocks.getSessionUser.mockResolvedValue(sesi(role))
+      const respons = await GET(permintaanGet())
+      expect(respons.status).toBe(410)
+      expect(mocks.muatKeranjang).not.toHaveBeenCalled()
+      expect(mocks.getSessionUser).not.toHaveBeenCalled()
+    }
+  )
 
-  it.each(['ADMIN_UTAMA', 'ADMIN_BIASA'])('POST ditolak untuk %s', async (role) => {
-    mocks.getSessionUser.mockResolvedValue(sesi(role))
-    const respons = await POST(permintaanPost())
-    expect(respons.status).toBe(401)
-    expect(mocks.ambilAtauBuatKeranjang).not.toHaveBeenCalled()
-  })
-
-  it('Customer tetap dapat memuat keranjang', async () => {
-    mocks.getSessionUser.mockResolvedValue(sesi('CUSTOMER'))
-    const respons = await GET(permintaanGet())
-    expect(respons.status).toBe(200)
-    expect(mocks.muatKeranjang).toHaveBeenCalledWith('akun-1')
-  })
-
-  it('Customer dapat memuat ringkasan keranjang untuk badge navbar', async () => {
+  it('GET ringkas ikut dinonaktifkan', async () => {
     mocks.getSessionUser.mockResolvedValue(sesi('CUSTOMER'))
     const respons = await GET(permintaanGetRingkas())
-    expect(respons.status).toBe(200)
-    expect(mocks.ringkasKeranjang).toHaveBeenCalledWith('akun-1')
-    expect(mocks.muatKeranjang).not.toHaveBeenCalled()
-    await expect(respons.json()).resolves.toEqual({ jumlahItem: 2, totalEksemplar: 3 })
-  })
-
-  it('ringkasan keranjang juga ditolak untuk admin', async () => {
-    mocks.getSessionUser.mockResolvedValue(sesi('ADMIN_BIASA'))
-    const respons = await GET(permintaanGetRingkas())
-    expect(respons.status).toBe(401)
+    expect(respons.status).toBe(410)
     expect(mocks.ringkasKeranjang).not.toHaveBeenCalled()
+  })
+
+  it.each(['ADMIN_UTAMA', 'ADMIN_BIASA', 'CUSTOMER'])(
+    'POST mengembalikan 410 untuk %s tanpa menyentuh keranjang',
+    async (role) => {
+      mocks.getSessionUser.mockResolvedValue(sesi(role))
+      const respons = await POST(permintaanPost())
+      expect(respons.status).toBe(410)
+      expect(mocks.ambilAtauBuatKeranjang).not.toHaveBeenCalled()
+      expect(mocks.setujuiKeranjang).not.toHaveBeenCalled()
+    }
+  )
+
+  it('respons 410 memakai pesan nonaktif yang ramah', async () => {
+    const respons = await GET(permintaanGet())
+    const data = await respons.json()
+    expect(String(data?.error || '')).toMatch(/tidak tersedia|nonaktif|booth/i)
   })
 })

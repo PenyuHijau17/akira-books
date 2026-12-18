@@ -5,6 +5,7 @@ import {
   halamanAutentikasi,
   tujuanSetelahLoginDariCookie,
 } from '@/middleware'
+import { tujuanPengalihanHalamanOnline } from '@/lib/fiturOnline'
 
 // Unit test aturan redirect middleware auth (Tahap 14 — pembaruan UI).
 // Memastikan pengguna yang sudah login tidak bisa membuka rute/modal auth,
@@ -29,6 +30,7 @@ describe('Middleware — halaman autentikasi', () => {
     expect(butuhLogin('/keranjang')).toBe(true)
     expect(butuhLogin('/pesanan/123')).toBe(true)
     expect(butuhLogin('/admin/laporan')).toBe(true)
+    expect(butuhLogin('/notifikasi')).toBe(true)
     expect(butuhLogin('/katalog')).toBe(false)
   })
 })
@@ -52,5 +54,31 @@ describe('Middleware — deteksi sesi', () => {
     expect(cookiePunyaSesi('a=1; akira_session=token; b=2')).toBe(true)
     expect(cookiePunyaSesi('bukan_akira_session=token')).toBe(false)
     expect(cookiePunyaSesi('')).toBe(false)
+  })
+})
+
+describe('Middleware — pengalihan halaman saat alur online nonaktif', () => {
+  it('mengalihkan halaman pelanggan ke beranda', () => {
+    expect(tujuanPengalihanHalamanOnline('/keranjang')).toBe('/')
+    expect(tujuanPengalihanHalamanOnline('/checkout')).toBe('/')
+    expect(tujuanPengalihanHalamanOnline('/pesanan')).toBe('/')
+    expect(tujuanPengalihanHalamanOnline('/pesanan/order-1')).toBe('/')
+  })
+
+  it('mengalihkan halaman admin pesanan/QRIS ke dashboard admin', () => {
+    expect(tujuanPengalihanHalamanOnline('/admin/pesanan')).toBe('/admin')
+    expect(tujuanPengalihanHalamanOnline('/admin/qris')).toBe('/admin')
+    expect(tujuanPengalihanHalamanOnline('/admin/refund')).toBe('/admin')
+    expect(tujuanPengalihanHalamanOnline('/admin/jadwal')).toBe('/admin')
+  })
+
+  it('tidak mengalihkan halaman yang masih aktif', () => {
+    expect(tujuanPengalihanHalamanOnline('/')).toBeNull()
+    expect(tujuanPengalihanHalamanOnline('/katalog')).toBeNull()
+    expect(tujuanPengalihanHalamanOnline('/katalog/buku-1')).toBeNull()
+    expect(tujuanPengalihanHalamanOnline('/admin')).toBeNull()
+    expect(tujuanPengalihanHalamanOnline('/admin/buku')).toBeNull()
+    expect(tujuanPengalihanHalamanOnline('/admin/penjualan-offline')).toBeNull()
+    expect(tujuanPengalihanHalamanOnline('/admin/laporan')).toBeNull()
   })
 })

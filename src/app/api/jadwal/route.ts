@@ -5,6 +5,7 @@
 
 import crypto from 'crypto'
 import { NextResponse } from 'next/server'
+import { PESANAN_ONLINE_AKTIF, responsPemesananOnlineNonaktif } from '@/lib/fiturOnline'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import {
@@ -55,6 +56,7 @@ const PILIHAN_ORDER = {
 }
 
 export async function GET(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') return gagal('Tidak diizinkan', 401)
@@ -88,6 +90,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') return gagal('Anda harus login sebagai Customer', 401)

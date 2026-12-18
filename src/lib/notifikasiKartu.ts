@@ -220,7 +220,7 @@ export function aksiKartuNotifikasi(args: {
       return { tautan: '/admin/notifikasi', labelTautan: 'Buka Peringatan Notifikasi' }
     // Koreksi harga offline punya halaman sendiri; jangan salah arahkan ke bayar.
     if (jenis.startsWith('KOREKSI') || kategori === 'PENJUALAN')
-      return { tautan: '/admin/penjualan-offline', labelTautan: 'Buka Penjualan Offline' }
+      return { tautan: '/admin/penjualan-offline', labelTautan: 'Buka Catat Penjualan' }
 
     const tab = tabDariJenisNotifikasi(jenis, kategori)
     const pesananDikenal = Boolean(

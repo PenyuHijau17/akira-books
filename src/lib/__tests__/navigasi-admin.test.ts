@@ -12,17 +12,22 @@ import {
 } from '@/lib/navigasiAdmin'
 
 describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
-  it('menyediakan enam menu utama dan tiga modul penjualan', () => {
-    expect(MENU_ADMIN).toHaveLength(6)
-    expect(MODUL_PENJUALAN).toHaveLength(3)
+  it('menyediakan lima menu utama dan satu modul penjualan aktif', () => {
+    expect(MENU_ADMIN).toHaveLength(5)
+    expect(MODUL_PENJUALAN).toHaveLength(1)
+    expect(MODUL_PENJUALAN.map((m) => m.href)).toEqual(['/admin/penjualan-offline'])
+    expect(MODUL_PENJUALAN[0].label).toBe('Catat Penjualan')
+    expect(MODUL_PENJUALAN[0].deskripsi).toMatch(/Offline.*Online/i)
     expect(MENU_ADMIN.map((m) => m.label)).toEqual([
-      'Dashboard Admin',
       'Banner Promo',
       'Laporan Keuangan',
       'Peringatan Notifikasi',
       'Backup & Pemulihan',
       'Kelola Pengguna',
     ])
+    // Dashboard Admin dihapus; tautan /admin tidak lagi ada di menu.
+    expect(MENU_ADMIN.map((m) => m.label)).not.toContain('Dashboard Admin')
+    expect(MENU_ADMIN.map((m) => m.href)).not.toContain('/admin')
     // Pengelolaan buku dipindahkan ke /katalog; tautan lama tidak lagi di menu.
     expect(MENU_ADMIN.map((m) => m.href)).not.toContain('/admin/buku')
     // Hub Penjualan tidak lagi duplikat: sub-modulnya ada di bagian PENJUALAN.
@@ -33,17 +38,20 @@ describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
     const biasa = daftarMenuAdmin('ADMIN_BIASA').map((m) => m.href)
     const utama = daftarMenuAdmin('ADMIN_UTAMA').map((m) => m.href)
 
-    expect(biasa).toHaveLength(3)
+    expect(biasa).toHaveLength(2)
     expect(biasa).not.toContain('/admin/laporan')
     expect(biasa).not.toContain('/admin/backup')
     expect(biasa).not.toContain('/admin/pengguna')
-    expect(utama).toHaveLength(6)
+    expect(utama).toHaveLength(5)
     expect(utama).toContain('/admin/laporan')
     expect(utama).toContain('/admin/backup')
     expect(utama).toContain('/admin/pengguna')
 
-    expect(daftarModulPenjualan('ADMIN_BIASA').map((m) => m.href)).not.toContain('/admin/qris')
-    expect(daftarModulPenjualan('ADMIN_UTAMA').map((m) => m.href)).toContain('/admin/qris')
+    expect(daftarModulPenjualan('ADMIN_BIASA').map((m) => m.href)).toEqual(['/admin/penjualan-offline'])
+    expect(daftarModulPenjualan('ADMIN_UTAMA').map((m) => m.href)).toEqual(['/admin/penjualan-offline'])
+    // Proses Pesanan dan QRIS Toko dinonaktifkan pada mode pencatatan offline.
+    expect(daftarModulPenjualan('ADMIN_UTAMA').map((m) => m.href)).not.toContain('/admin/qris')
+    expect(daftarModulPenjualan('ADMIN_UTAMA').map((m) => m.href)).not.toContain('/admin/pesanan')
     expect(daftarMenuAdmin('CUSTOMER')).toEqual([])
   })
 
@@ -56,13 +64,13 @@ describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
       '/admin/pembatalan',
       '/admin/refund',
       '/admin/penjualan-offline',
-      '/admin/qris',
     ]) {
       expect(adalahRutePenjualan(jalur)).toBe(true)
       expect(tautanSedangAktif(jalur, '/admin/penjualan')).toBe(true)
       expect(tautanSedangAktif(jalur, '/admin/buku')).toBe(false)
     }
 
+    expect(adalahRutePenjualan('/admin/qris')).toBe(false)
     expect(adalahRutePenjualan('/admin/buku')).toBe(false)
     expect(tautanSedangAktif('/admin/buku', '/admin')).toBe(false)
     expect(tautanSedangAktif('/admin', '/admin')).toBe(true)

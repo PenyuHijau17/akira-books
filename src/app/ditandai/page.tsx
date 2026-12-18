@@ -12,7 +12,6 @@ import { BatasanPelanggan } from '@/components/BatasanPelanggan'
 import { Button, Card, NoticeBox, Page, PageHeader, Section, BookGrid, Toast } from '@/components/ui'
 import { slugBuku } from '@/lib/slugBuku'
 import { bukaModalAuth } from '@/lib/authKlien'
-import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
 
 type BukuDitandai = {
   id: string
@@ -50,7 +49,6 @@ function DaftarBukuDitandai() {
   const [books, setBooks] = useState<BukuDitandai[]>([])
   const [sedangMuat, setSedangMuat] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [menambahId, setMenambahId] = useState<string | null>(null)
   // Satu slot umpan balik aksi: tampil sebagai toast mengambang di bawah navbar.
   const [pesanAksi, setPesanAksi] = useState<{
     jenis: 'success' | 'error' | 'info'
@@ -99,29 +97,6 @@ function DaftarBukuDitandai() {
     }
   }, [pengguna, sedangMuatSesi])
 
-  async function tambahKeKeranjang(book: BukuDitandai) {
-    setMenambahId(book.id)
-    setPesanAksi(null)
-    try {
-      const res = await fetch('/api/keranjang', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookId: book.id, quantity: 1 }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data?.error || 'Gagal menambah buku ke keranjang')
-      beritahuKeranjangBerubah()
-      setPesanAksi({ jenis: 'success', teks: 'Buku berhasil ditambahkan ke keranjang.' })
-    } catch (e: any) {
-      setPesanAksi({
-        jenis: 'error',
-        teks: e?.message || 'Gagal menambah buku ke keranjang.',
-      })
-    } finally {
-      setMenambahId(null)
-    }
-  }
-
   // Ikut berubah seketika saat tandaan dihapus dari halaman ini.
   const daftarTampil = books.filter((book) => bookIds.has(book.id))
 
@@ -152,7 +127,7 @@ function DaftarBukuDitandai() {
     <Page>
       <PageHeader
         title="Buku Ditandai"
-        subtitle={`${daftarTampil.length} buku tersimpan. Kini lebih mudah ditemukan saat hendak dibeli.`}
+        subtitle={`${daftarTampil.length} buku tersimpan. Cek ketersediaannya saat berkunjung ke booth CFD Klaten.`}
         badge={
           <nav
             aria-label="Lokasi halaman"
@@ -212,7 +187,6 @@ function DaftarBukuDitandai() {
                 const slug = encodeURIComponent(
                   book.slug || slugBuku(book.title, book.code) || book.code || book.id
                 )
-                const bisaBeli = book.status === 'TERSEDIA' && Number(book.stockTotal) > 0
 
                 return (
                   <BookCard
@@ -220,12 +194,9 @@ function DaftarBukuDitandai() {
                     buku={book}
                     href={`/katalog/${slug}`}
                     bolehAksiBelanja
-                    bolehTambahKeranjang={bisaBeli}
                     terditandai
                     onTandai={() => toggleTandai(book.id, book.title)}
                     sedangMenandai={sedangMenandaiId === book.id}
-                    sedangMenambah={menambahId === book.id}
-                    onTambahKeranjang={() => tambahKeKeranjang(book)}
                   />
                 )
               })

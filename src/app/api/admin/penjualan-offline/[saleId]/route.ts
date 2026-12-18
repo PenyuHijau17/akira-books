@@ -6,17 +6,28 @@ import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import {
+  hitungPenyesuaianStokEdit,
   penilaianPersetujuanKoreksi,
   penilaianUsulKoreksiHarga,
+  validasiEditPenjualan,
 } from '@/lib/penjualanOffline'
 import {
   auditPenjualan,
   saringPenjualanUntukPeran,
 } from '@/lib/penjualanServer'
 import { notifikasiAdminBiasa, notifikasiAdmins } from '@/lib/pembayaranServer'
+import { verifikasiPasswordAdminUtama } from '@/lib/verifikasiPasswordAdmin'
+import { statusBukuOtomatis } from '@/lib/bukuTampilan'
+import { hitungDiskonTransaksi } from '@/lib/diskon'
 
 function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
+}
+
+function galat(pesan: string, status: number) {
+  const error = new Error(pesan) as Error & { status: number }
+  error.status = status
+  return error
 }
 
 async function izinAdmin(request: Request) {
@@ -246,5 +257,236 @@ export async function POST(
   } catch (error: any) {
     console.error('API POST /api/admin/penjualan-offline/[saleId] error:', error)
     return gagal(error?.message || 'Gagal memproses koreksi harga', 409)
+  }
+}
+
+/**
+ * PATCH /api/admin/penjualan-offline/[saleId]
+ * Edit transaksi penjualan — khusus Admin Utama dengan konfirmasi Kata Sandi Admin Utama.
+ * Mengubah saluran, kuantitas, harga jual aktual per unit, diskon transaksi, dan catatan.
+ * Bila item berasal dari buku katalog dan kuantitas berubah, stok disesuaikan atomik di
+ * transaksi yang sama; audit append-only tanpa menyimpan kata sandi (GR-02/GR-06/GR-03).
+ */
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ saleId: string }> }
+) {
+  try {
+    const user = await getSessionUser(request)
+    if (!user) return gagal('Silakan masuk terlebih dahulu', 401)
+    if (user.role !== 'ADMIN_UTAMA') {
+      return gagal('Hanya Admin Utama yang dapat mengedit transaksi penjualan', 403)
+    }
+
+    const { saleId } = await params
+    const body = await request.json().catch(() => null)
+    if (!body) return gagal('Data edit penjualan tidak valid', 400)
+
+    const adminPassword = body?.adminPassword
+    if (!adminPassword) return gagal('Kata Sandi Admin Utama wajib diisi', 400)
+    const sah = await verifikasiPasswordAdminUtama(user.id, adminPassword)
+    if (!sah) return gagal('Kata Sandi Admin Utama salah', 403)
+
+    const cek = validasiEditPenjualan({
+      saluran: body.saluran,
+      quantity: body.quantity,
+      actualSellingPrice: body.actualSellingPrice,
+      diskonTipe: body.diskonTipe,
+      diskonNilai: body.diskonNilai,
+      catatan: body.catatan,
+    })
+    if (!cek.valid) return gagal(cek.alasan || 'Data edit penjualan tidak valid', 400)
+    const data = cek
+    const itemId = String(body.itemId || '').trim()
+
+    const hasil = await prisma().$transaction(
+      async (tx: any) => {
+        const terkunci = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "OfflineSale" WHERE id = ${saleId} FOR UPDATE
+        `
+        if (terkunci.length === 0) throw galat('Penjualan tidak ditemukan', 404)
+
+        const sale = await tx.offlineSale.findUnique({ where: { id: saleId } })
+        if (!sale) throw galat('Penjualan tidak ditemukan', 404)
+        if (sale.status !== 'SELESAI') {
+          throw galat('Penjualan tidak dapat diedit', 409)
+        }
+
+        const item = itemId
+          ? await tx.offlineSaleItem.findFirst({
+              where: { id: itemId, offlineSaleId: saleId },
+            })
+          : await tx.offlineSaleItem.findFirst({
+              where: { offlineSaleId: saleId },
+              orderBy: { id: 'asc' },
+            })
+        if (!item) throw galat('Item penjualan tidak ditemukan', 404)
+
+        const bookId = String(item.bookId || '').trim()
+        const quantityLama = Number(item.quantity)
+        let hargaNormal = Math.max(0, Number(item.hargaNormal || 0))
+        let costPrice = Number(item.costPrice || 0)
+        let penyesuaianStok: {
+          bookId: string
+          selisih: number
+          stokSebelum: number
+          stokSesudah: number
+        } | null = null
+
+        if (bookId) {
+          const bukuTerkunci = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "Book" WHERE id = ${bookId} FOR UPDATE
+          `
+          if (bukuTerkunci.length === 0) {
+            throw galat('Buku terkait penjualan tidak ditemukan', 409)
+          }
+          const buku = await tx.book.findUnique({ where: { id: bookId } })
+          if (!buku) throw galat('Buku terkait penjualan tidak ditemukan', 409)
+
+          const cekStok = hitungPenyesuaianStokEdit({
+            stokTotal: Number(buku.stockTotal),
+            stokReserved: Number(buku.stockReserved),
+            kuantitasLama: quantityLama,
+            kuantitasBaru: data.quantity,
+            judul: buku.title,
+          })
+          if (!cekStok.valid) {
+            throw galat(cekStok.alasan || 'Stok buku tidak mencukupi', 409)
+          }
+
+          if (cekStok.selisih !== 0) {
+            await tx.book.update({
+              where: { id: bookId },
+              data: {
+                stockTotal: cekStok.stokTotalBaru,
+                status: statusBukuOtomatis(buku.status, cekStok.stokTotalBaru),
+              },
+            })
+            await tx.stockMovement.create({
+              data: {
+                bookId,
+                type: cekStok.selisih > 0 ? 'KELUAR' : 'MASUK',
+                quantity: Math.abs(cekStok.selisih),
+                reason: `Edit penjualan ${saleId} (kuantitas ${quantityLama} → ${data.quantity})`,
+                createdBy: user.id,
+              },
+            })
+            penyesuaianStok = {
+              bookId,
+              selisih: cekStok.selisih,
+              stokSebelum: Number(buku.stockTotal),
+              stokSesudah: cekStok.stokTotalBaru,
+            }
+          }
+
+          hargaNormal =
+            hargaNormal > 0 ? hargaNormal : Math.max(0, Number(buku.sellingPrice || 0))
+          costPrice = costPrice > 0 ? costPrice : Number(buku.costPrice || 0)
+        } else {
+          // Item manual non-katalog: tidak menyentuh stok dan tanpa modal.
+          hargaNormal = data.actualSellingPrice
+          costPrice = 0
+        }
+
+        const nominalDiskon = Math.max(0, hargaNormal - data.actualSellingPrice)
+        const hargaFinal = data.actualSellingPrice
+        const subtotal = data.quantity * hargaFinal
+
+        await tx.offlineSaleItem.update({
+          where: { id: item.id },
+          data: {
+            quantity: data.quantity,
+            actualSellingPrice: data.actualSellingPrice,
+            hargaNormal,
+            nominalDiskon,
+            hargaFinal,
+            costPrice,
+            subtotal,
+          },
+        })
+
+        const semuaItem = await tx.offlineSaleItem.findMany({
+          where: { offlineSaleId: saleId },
+        })
+        const totalSebelumDiskon = semuaItem.reduce(
+          (jumlah: number, i: any) =>
+            jumlah +
+            Number(i.quantity) * Number(i.hargaFinal || i.actualSellingPrice),
+          0
+        )
+        const diskonTransaksi = hitungDiskonTransaksi(
+          totalSebelumDiskon,
+          data.diskonTipe,
+          data.diskonNilai
+        )
+
+        const saleBaru = await tx.offlineSale.update({
+          where: { id: saleId },
+          data: {
+            saluran: data.saluran,
+            catatan: data.catatan,
+            diskonTipe: diskonTransaksi.tipe,
+            diskonNilai: diskonTransaksi.nilai,
+            nominalDiskonTransaksi: diskonTransaksi.nominalDiskon,
+            totalSebelumDiskon,
+            totalAkhir: diskonTransaksi.totalAkhir,
+          },
+        })
+
+        await auditPenjualan({
+          client: tx,
+          user,
+          action:
+            data.saluran === 'ONLINE' ? 'EDIT_PENJUALAN_ONLINE' : 'EDIT_PENJUALAN_OFFLINE',
+          targetId: saleId,
+          oldValue: {
+            saluran: sale.saluran,
+            catatan: sale.catatan,
+            itemId: item.id,
+            quantity: quantityLama,
+            actualSellingPrice: Number(item.actualSellingPrice),
+            diskonTipe: sale.diskonTipe,
+            diskonNilai: sale.diskonNilai,
+            totalAkhir: sale.totalAkhir,
+          },
+          newValue: {
+            saluran: data.saluran,
+            catatan: data.catatan,
+            itemId: item.id,
+            quantity: data.quantity,
+            actualSellingPrice: data.actualSellingPrice,
+            diskonTipe: diskonTransaksi.tipe,
+            diskonNilai: diskonTransaksi.nilai,
+            totalAkhir: diskonTransaksi.totalAkhir,
+            stokBerubah: penyesuaianStok?.selisih ?? 0,
+          },
+          reason: data.catatan || 'Edit transaksi oleh Admin Utama',
+        })
+
+        return { saleBaru, semuaItem, penyesuaianStok }
+      },
+      { maxWait: 20000, timeout: 30000, isolationLevel: 'Serializable' }
+    )
+
+    const payload = saringPenjualanUntukPeran(
+      {
+        penjualan: {
+          ...hasil.saleBaru,
+          soldAt: new Date(hasil.saleBaru.soldAt).toISOString(),
+        },
+        items: hasil.semuaItem,
+        penyesuaianStok: hasil.penyesuaianStok,
+      },
+      user.role
+    )
+
+    return NextResponse.json({
+      success: true,
+      pesan: 'Transaksi penjualan berhasil diperbarui.',
+      ...payload,
+    })
+  } catch (error: any) {
+    console.error('API PATCH /api/admin/penjualan-offline/[saleId] error:', error)
+    return gagal(error?.message || 'Gagal mengedit penjualan', Number(error?.status) || 409)
   }
 }

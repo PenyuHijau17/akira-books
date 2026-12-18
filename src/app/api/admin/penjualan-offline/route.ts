@@ -1,5 +1,5 @@
 // src/app/api/admin/penjualan-offline/route.ts
-// Pencatatan penjualan langsung di booth CFD (Tahap 11, FR-OFF-001, BR-012).
+// Pencatatan penjualan gabungan: booth CFD (Offline) maupun Online (Tahap 11, FR-OFF-001, BR-012).
 // Admin Biasa & Admin Utama boleh mencatat; modal/laba tidak pernah dikirim ke Admin Biasa (GR-03).
 
 import { NextResponse } from 'next/server'
@@ -9,9 +9,15 @@ import {
   auditPenjualan,
   catatPenjualanOffline,
   daftarBukuPenjualan,
+  ringkasanPemasukanPenjualan,
   saringPenjualanUntukPeran,
 } from '@/lib/penjualanServer'
-import { bolehLihatModalLaba, pendapatanPenjualanOffline } from '@/lib/penjualanOffline'
+import {
+  bolehLihatModalLaba,
+  normalisasiFilterSaluran,
+  pendapatanPenjualanOffline,
+  validasiSaluranPenjualan,
+} from '@/lib/penjualanOffline'
 
 function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
@@ -30,9 +36,12 @@ const PILIHAN_SALE = {
   id: true,
   soldAt: true,
   status: true,
+  saluran: true,
   catatan: true,
   recordedById: true,
   idempotencyKey: true,
+  diskonTipe: true,
+  diskonNilai: true,
   totalSebelumDiskon: true,
   nominalDiskonTransaksi: true,
   totalAkhir: true,
@@ -58,9 +67,13 @@ export async function GET(request: Request) {
     const { user, respons } = await izinAdmin(request)
     if (respons || !user) return respons
     const db = prisma()
+    const filterSaluran = normalisasiFilterSaluran(
+      new URL(request.url).searchParams.get('saluran')
+    )
 
-    const [sales, koreksi, daftarBuku] = await Promise.all([
+    const [sales, koreksi, daftarBuku, ringkasanPemasukan] = await Promise.all([
       db.offlineSale.findMany({
+        where: filterSaluran === 'SEMUA' ? undefined : { saluran: filterSaluran },
         orderBy: { soldAt: 'desc' },
         take: 50,
         select: PILIHAN_SALE,
@@ -83,6 +96,7 @@ export async function GET(request: Request) {
         },
       }),
       daftarBukuPenjualan(db),
+      ringkasanPemasukanPenjualan(db),
     ])
 
     const saleIds = (sales as Array<any>).map((s) => s.id)
@@ -131,6 +145,8 @@ export async function GET(request: Request) {
             createdAt: new Date(k.createdAt).toISOString(),
           })),
           daftarBuku,
+          filterSaluran,
+          ringkasanPemasukan,
           hakAkses: {
             bisaMencatat: true,
             bisaLihatKeuangan: bolehLihatModalLaba(user.role),
@@ -141,7 +157,7 @@ export async function GET(request: Request) {
     )
   } catch (error: any) {
     console.error('API GET /api/admin/penjualan-offline error:', error)
-    return gagal(error?.message || 'Gagal memuat penjualan offline', 500)
+    return gagal(error?.message || 'Gagal memuat penjualan', 500)
   }
 }
 
@@ -154,6 +170,12 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => null)
     if (!body) return gagal('Data penjualan tidak valid', 400)
+
+    const cekSaluran = validasiSaluranPenjualan(body.saluran)
+    if (!cekSaluran.valid) {
+      return gagal(cekSaluran.pesan || 'Saluran penjualan tidak valid', 400)
+    }
+    const saluran = cekSaluran.saluran
 
     const items = Array.isArray(body.items) ? body.items : []
     if (items.length === 0) return gagal('Minimal satu buku atau judul manual harus dicatat', 400)
@@ -197,6 +219,7 @@ export async function POST(request: Request) {
           client: tx,
           user,
           items: itemsBersih,
+          saluran,
           catatan,
           diskonTipe,
           diskonNilai,
@@ -212,11 +235,13 @@ export async function POST(request: Request) {
           await auditPenjualan({
             client: tx,
             user,
-            action: 'CATAT_PENJUALAN_OFFLINE',
+            action:
+              saluran === 'ONLINE' ? 'CATAT_PENJUALAN_ONLINE' : 'CATAT_PENJUALAN_OFFLINE',
             targetId: ditulis.penjualan.id,
             oldValue: {},
             newValue: {
               status: 'SELESAI',
+              saluran,
               nominal,
               unit: ditulis.items.reduce(
                 (jumlah: number, i: any) => jumlah + Number(i.quantity || 0),
@@ -250,8 +275,8 @@ export async function POST(request: Request) {
         pesan: hasil.sudahAda
           ? 'Transaksi ini sudah dicatat sebelumnya. Data yang sama dikembalikan.'
           : hasil.penyesuaian.length > 0
-            ? `Penjualan offline berhasil dicatat. ${hasil.penyesuaian.length} item keranjang disesuaikan dan perlu tinjau ulang Customer.`
-            : 'Penjualan offline berhasil dicatat.',
+            ? `Penjualan berhasil dicatat. ${hasil.penyesuaian.length} item keranjang disesuaikan dan perlu tinjau ulang Customer.`
+            : 'Penjualan berhasil dicatat.',
         ...payload,
       },
       { status: hasil.sudahAda ? 200 : 201 }
@@ -289,6 +314,6 @@ export async function POST(request: Request) {
       }
     }
     console.error('API POST /api/admin/penjualan-offline error:', error)
-    return gagal(error?.message || 'Gagal mencatat penjualan offline', 409)
+    return gagal(error?.message || 'Gagal mencatat penjualan', 409)
   }
 }

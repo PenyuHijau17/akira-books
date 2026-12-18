@@ -4,6 +4,7 @@
 // GR-02/GR-03: otorisasi & isolasi data di server, tanpa field modal/laba.
 
 import { NextResponse } from 'next/server'
+import { PESANAN_ONLINE_AKTIF, responsPemesananOnlineNonaktif } from '@/lib/fiturOnline'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { penilaianPembatalan } from '@/lib/pembatalan'
@@ -16,6 +17,7 @@ function gagal(pesan: string, status: number) {
 }
 
 export async function POST(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') return gagal('Tidak diizinkan', 401)

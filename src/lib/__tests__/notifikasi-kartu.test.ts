@@ -152,7 +152,7 @@ describe('Kartu notifikasi — ringkas dan mudah dipindai', () => {
     expect(kartu[0].ringkasan).toContain('disetujui')
     expect(kartu[0].kode).toBe('Buku Uji')
     expect(kartu[0].tautan).toBe('/admin/penjualan-offline')
-    expect(kartu[0].labelTautan).toBe('Buka Penjualan Offline')
+    expect(kartu[0].labelTautan).toBe('Buka Catat Penjualan')
     expect(kartu[0].labelJenis).toBe('KOREKSI HARGA')
     expect(kartu[0].filterJenis).toBe('pembayaran')
     expect(JSON.stringify(kartu[0])).not.toContain('100000')
@@ -263,7 +263,7 @@ describe('Kartu notifikasi — judul jenis dan aksi utama', () => {
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'KOREKSI_OFFLINE', kategori: 'PENJUALAN' })).toEqual({
       tautan: '/admin/penjualan-offline',
-      labelTautan: 'Buka Penjualan Offline',
+      labelTautan: 'Buka Catat Penjualan',
     })
     expect(aksiKartuNotifikasi({ ...dasar, jenis: 'OUTBOX_GAGAL', kategori: 'SISTEM' })).toEqual({
       tautan: '/admin/notifikasi',

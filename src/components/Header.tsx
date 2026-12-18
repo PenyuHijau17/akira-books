@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
-import { Menu, User, X, BookOpen, ShoppingCart, ClipboardList, Sun, Moon, Bell } from "lucide-react"
+import { Menu, User, X, BookOpen, Sun, Moon, Bell } from "lucide-react"
 import { EVENT_NOTIFIKASI_BERUBAH, formatBadgeBelumDibaca } from "@/lib/notifikasi"
 import { EVENT_PROFIL_BERUBAH, EVENT_PROFIL_BUKA } from "@/lib/avatar"
 import {
@@ -18,7 +18,11 @@ import { ModalProfilAkun } from "@/components/profil/ModalProfilAkun"
 import { AvatarPengguna } from "@/components/AvatarPengguna"
 import { cropAvatarPengguna } from "@/lib/cropAvatar"
 import { ModalAuth } from "@/components/auth/ModalAuth"
-import { ModalKelolaQris } from "@/components/admin/ModalKelolaQris"
+import { ModalCatatPenjualan } from "@/components/admin/ModalCatatPenjualan"
+import {
+  EVENT_BUKA_CATAT_PENJUALAN,
+  bukaModalCatatPenjualan,
+} from "@/lib/modalPenjualanKlien"
 import {
   EVENT_AUTH_BUKA,
   bukaModalAuth,
@@ -26,8 +30,6 @@ import {
   modeAuthDariQuery,
   type ModeAuth,
 } from "@/lib/authKlien"
-import { formatBadgeKeranjang } from "@/lib/keranjang"
-import { EVENT_KERANJANG_BERUBAH } from "@/lib/keranjangKlien"
 import { tautanNavigasiUntukPeran } from "@/lib/aksesBelanja"
 import {
   MODUL_PENJUALAN,
@@ -57,8 +59,7 @@ type User = {
   role: "PENGUNGGUNG" | "CUSTOMER" | "ADMIN_BIASA" | "ADMIN_UTAMA"
 }
 
-// Gaya tombol ikon navbar (Katalog, Keranjang, Pesanan, Tema) agar kompak
-// dan konsisten. Badge mengambang di sudut kanan atas garis border tombol.
+// Gaya tombol ikon navbar (Katalog, Tema) agar kompak dan konsisten.
 const KELAS_TOMBOL_IKON =
   "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition"
 const KELAS_TOMBOL_TEKS =
@@ -71,10 +72,6 @@ function ikonUntukHref(href: string) {
   switch (href) {
     case "/katalog":
       return <BookOpen className="h-[18px] w-[18px]" aria-hidden="true" />
-    case "/keranjang":
-      return <ShoppingCart className="h-[18px] w-[18px]" aria-hidden="true" />
-    case "/pesanan":
-      return <ClipboardList className="h-[18px] w-[18px]" aria-hidden="true" />
     default:
       return null
   }
@@ -85,12 +82,11 @@ export default function Header() {
   const pathname = usePathname()
   const [user, setUser] = useState<User | null>(null)
   const [belumDibaca, setBelumDibaca] = useState(0)
-  const [jumlahKeranjang, setJumlahKeranjang] = useState(0)
   const [memuat, setMemuat] = useState(true)
   const [panelAdminTerbuka, setPanelAdminTerbuka] = useState(false)
   const [profilTerbuka, setProfilTerbuka] = useState(false)
   const [authTerbuka, setAuthTerbuka] = useState(false)
-  const [qrisTerbuka, setQrisTerbuka] = useState(false)
+  const [catatPenjualanTerbuka, setCatatPenjualanTerbuka] = useState(false)
   const [modeAuth, setModeAuth] = useState<ModeAuth>("masuk")
   const [tema, setTema] = useState<TemaAplikasi>(TEMA_DEFAULT)
 
@@ -105,7 +101,7 @@ export default function Header() {
         const pengguna = data?.user ?? null
         if (aktif) setUser(pengguna)
 
-        if (pengguna && ["CUSTOMER", "ADMIN_BIASA", "ADMIN_UTAMA"].includes(pengguna.role)) {
+        if (pengguna && bolehTampilMenuNotifikasi(pengguna.role)) {
           try {
             const notifRes = await fetch("/api/notifikasi?ringkas=1", { cache: "no-store" })
             const notifData = await notifRes.json()
@@ -134,7 +130,7 @@ export default function Header() {
 
   // Sinkronkan penghitung notifikasi saat status baca berubah di halaman /notifikasi.
   useEffect(() => {
-    if (!user || !["CUSTOMER", "ADMIN_BIASA", "ADMIN_UTAMA"].includes(user.role)) return
+    if (!user || !bolehTampilMenuNotifikasi(user.role)) return
 
     let aktif = true
     async function segarkanBelumDibaca() {
@@ -153,40 +149,6 @@ export default function Header() {
       window.removeEventListener(EVENT_NOTIFIKASI_BERUBAH, segarkanBelumDibaca)
     }
   }, [user])
-
-  // Badge Keranjang hanya untuk Customer.
-  useEffect(() => {
-    let aktif = true
-
-    if (user?.role !== "CUSTOMER") {
-      setJumlahKeranjang(0)
-      return () => {
-        aktif = false
-      }
-    }
-
-    async function muatJumlahKeranjang() {
-      try {
-        const res = await fetch("/api/keranjang?ringkas=1", { cache: "no-store" })
-        const data = await res.json().catch(() => null)
-        if (!res.ok) throw new Error("Gagal memuat jumlah keranjang")
-        if (aktif) setJumlahKeranjang(Number(data?.totalEksemplar) || 0)
-      } catch {
-        if (aktif) setJumlahKeranjang(0)
-      }
-    }
-
-    function perbaruiJumlah() {
-      void muatJumlahKeranjang()
-    }
-
-    void muatJumlahKeranjang()
-    window.addEventListener(EVENT_KERANJANG_BERUBAH, perbaruiJumlah)
-    return () => {
-      aktif = false
-      window.removeEventListener(EVENT_KERANJANG_BERUBAH, perbaruiJumlah)
-    }
-  }, [pathname, user?.role])
 
   // Segarkan identitas Header setelah profil/foto diubah lewat modal profil.
   useEffect(() => {
@@ -220,7 +182,7 @@ export default function Header() {
     return () => window.removeEventListener(EVENT_PROFIL_BUKA, tanganiBukaProfil)
   }, [user])
 
-  // Buka modal auth saat komponen lain meminta (mis. tombol Masuk di keranjang).
+  // Buka modal auth saat komponen lain meminta (mis. tombol Masuk di halaman akun).
   // Pengguna yang sudah login tidak boleh dipaksa membuka modal auth.
   useEffect(() => {
     function tanganiPermintaan(event: Event) {
@@ -261,7 +223,19 @@ export default function Header() {
   useEffect(() => {
     setPanelAdminTerbuka(false)
     setProfilTerbuka(false)
+    setCatatPenjualanTerbuka(false)
   }, [pathname])
+
+  // Modal Catat Penjualan global: dibuka dari Menu Admin atau tombol pintas
+  // di Dashboard/Laporan tanpa berpindah halaman.
+  useEffect(() => {
+    function tanganiBuka() {
+      setCatatPenjualanTerbuka(true)
+    }
+    window.addEventListener(EVENT_BUKA_CATAT_PENJUALAN, tanganiBuka)
+    return () =>
+      window.removeEventListener(EVENT_BUKA_CATAT_PENJUALAN, tanganiBuka)
+  }, [])
 
   useEffect(() => {
     if (!panelAdminTerbuka) return
@@ -315,7 +289,6 @@ export default function Header() {
 
   const adalahAdmin = adalahRoleAdmin(user?.role)
   const badge = formatBadgeBelumDibaca(belumDibaca)
-  const badgeKeranjang = formatBadgeKeranjang(jumlahKeranjang)
   const menuAdmin = daftarMenuAdmin(user?.role)
   const tautanTampil = tautanNavigasiUntukPeran(user?.role, memuat)
 
@@ -324,10 +297,6 @@ export default function Header() {
     switch (href) {
       case "/katalog":
         return "Katalog"
-      case "/keranjang":
-        return "Keranjang"
-      case "/pesanan":
-        return "Pesanan"
       case "/ditandai":
         return "Ditandai"
       default:
@@ -379,8 +348,6 @@ export default function Header() {
             {tautanTampil
               .filter((t) => t.label !== "Akun")
               .map((tautan) => {
-                const tampilBadgeKeranjang =
-                  tautan.href === "/keranjang" && badgeKeranjang.length > 0
                 const badgeNotifikasi = lencanaNotifikasiUntukHref(
                   user?.role,
                   tautan.href,
@@ -389,11 +356,9 @@ export default function Header() {
                 const aktif = pathname === tautan.href
                 const label = labelUntukHref(tautan.href)
                 const ikon = ikonUntukHref(tautan.href)
-                const keteranganAkses = tampilBadgeKeranjang
-                  ? `${label}, ${jumlahKeranjang} eksemplar`
-                  : badgeNotifikasi
-                    ? `${label}, ${belumDibaca} notifikasi belum dibaca`
-                    : label
+                const keteranganAkses = badgeNotifikasi
+                  ? `${label}, ${belumDibaca} notifikasi belum dibaca`
+                  : label
                 return (
                   <a
                     key={tautan.href}
@@ -410,17 +375,6 @@ export default function Header() {
                     ].join(" ")}
                   >
                     {ikon ?? label}
-                    {tampilBadgeKeranjang && (
-                      <span
-                        aria-hidden="true"
-                        className={[
-                          KELAS_LENCANA_MENGAMBANG,
-                          "bg-[var(--accent-primary)] text-[var(--accent-text)]",
-                        ].join(" ")}
-                      >
-                        {badgeKeranjang}
-                      </span>
-                    )}
                     {badgeNotifikasi && (
                       <span
                         aria-hidden="true"
@@ -436,8 +390,8 @@ export default function Header() {
                 )
               })}
 
-            {/* Notifikasi — tombol ikon lonceng khusus Admin; Pelanggan memakai
-                lencana di tombol Pesanan. Badge mengambang di sudut border. */}
+            {/* Notifikasi — tombol ikon lonceng khusus Admin (Admin Biasa &
+                Admin Utama). Pelanggan dan pengunjung tidak melihatnya. */}
             {!memuat && user && bolehTampilMenuNotifikasi(user.role) && (
               <a
                 href="/notifikasi"
@@ -586,48 +540,28 @@ export default function Header() {
                 <ul className="space-y-1">
                   {MODUL_PENJUALAN.map((modul) => {
                     const boleh = bolehBukaTautan(user?.role, modul)
-                    // QRIS Toko dibuka sebagai modal untuk Admin Utama agar tidak
-                    // perlu berpindah halaman; route /admin/qris tetap fallback.
-                    const bukaSebagaiModal =
-                      modul.href === "/admin/qris" && user?.role === "ADMIN_UTAMA"
-                    const konten = (
-                      <>
-                        <span>{modul.label}</span>
-                        {!boleh && (
-                          <span className="ml-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent-primary)]">
-                            Admin Utama
-                          </span>
-                        )}
-                      </>
-                    )
                     return (
                       <li key={modul.href}>
-                        {boleh && bukaSebagaiModal ? (
-                          <button
-                            type="button"
-                            aria-haspopup="dialog"
-                            onClick={() => {
-                              setPanelAdminTerbuka(false)
-                              setQrisTerbuka(true)
-                            }}
-                            className="block w-full rounded-md px-2 py-2 text-left text-sm text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-muted)]"
-                          >
-                            {konten}
-                          </button>
-                        ) : boleh ? (
+                        {boleh ? (
                           <a
                             href={modul.href}
-                            onClick={() => setPanelAdminTerbuka(false)}
+                            onClick={(event) => {
+                              setPanelAdminTerbuka(false)
+                              if (modul.href === "/admin/penjualan-offline") {
+                                event.preventDefault()
+                                bukaModalCatatPenjualan()
+                              }
+                            }}
                             className="block rounded-md px-2 py-2 text-sm text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-muted)]"
                           >
-                            {konten}
+                            {modul.label}
                           </a>
                         ) : (
                           <span
                             aria-disabled="true"
                             className="block cursor-not-allowed rounded-md px-2 py-2 text-sm text-[var(--text-muted)]"
                           >
-                            {konten}
+                            {modul.label}
                           </span>
                         )}
                       </li>
@@ -666,6 +600,13 @@ export default function Header() {
           pengguna={user}
         />
       )}
+      {/* Modal Catat Penjualan global — form saja, riwayat ada di Laporan. */}
+      {adalahAdmin && (
+        <ModalCatatPenjualan
+          terbuka={catatPenjualanTerbuka}
+          onTutup={() => setCatatPenjualanTerbuka(false)}
+        />
+      )}
       {/* Modal auth terpadu — dibuka dari navbar, rute /login dan /register,
           atau saat tamu memicu aksi yang memerlukan login. */}
       <ModalAuth
@@ -673,10 +614,6 @@ export default function Header() {
         modeAwal={modeAuth}
         onTutup={() => setAuthTerbuka(false)}
       />
-      {/* Modal Kelola QRIS Toko — dibuka dari Menu Admin tanpa pindah halaman. */}
-      {user?.role === "ADMIN_UTAMA" && (
-        <ModalKelolaQris terbuka={qrisTerbuka} onTutup={() => setQrisTerbuka(false)} />
-      )}
     </nav>
   )
 }

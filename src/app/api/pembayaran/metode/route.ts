@@ -3,6 +3,7 @@
 // Hanya pengajuan yang menunggu keputusan yang menjeda timer (BR-016).
 
 import { NextResponse } from 'next/server'
+import { PESANAN_ONLINE_AKTIF, responsPemesananOnlineNonaktif } from '@/lib/fiturOnline'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { jedaTimer, lanjutkanTimer } from '@/lib/pembayaran'
@@ -13,6 +14,7 @@ function gagal(pesan: string, status: number) {
 }
 
 export async function POST(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {

@@ -12,11 +12,13 @@ import {
 import { saringFieldModal } from '@/lib/pesanan'
 import {
   bolehLihatModalLaba,
+  normalisasiSaluranPenjualan,
   pendapatanPenjualanOffline,
   rencanaPenjualanOffline,
   type BukuPenjualan,
   type ItemPenjualanMasuk,
   type PeriodeLaporan,
+  type SaluranPenjualan,
 } from '@/lib/penjualanOffline'
 import { buatBucketStatistik } from '@/lib/laporanStatistik'
 import { hitungDiskonSatuan, hitungDiskonTransaksi } from '@/lib/diskon'
@@ -142,6 +144,8 @@ export async function catatPenjualanOffline(args: {
   client: Klien
   user: { id: string; role: string }
   items: ItemPenjualanMasuk[]
+  /** Saluran penjualan: OFFLINE (booth CFD) atau ONLINE. Default OFFLINE. */
+  saluran?: SaluranPenjualan | string | null
   catatan?: string | null
   diskonTipe?: string | null
   diskonNilai?: number | null
@@ -157,12 +161,14 @@ export async function catatPenjualanOffline(args: {
     client,
     user,
     items,
+    saluran: saluranMasuk = null,
     catatan = null,
     diskonTipe = null,
     diskonNilai = 0,
     idempotencyKey = null,
     sekarang = new Date(),
   } = args
+  const saluran: SaluranPenjualan = normalisasiSaluranPenjualan(saluranMasuk) ?? 'OFFLINE'
 
   if (idempotencyKey) {
     const lama = await client.offlineSale.findUnique({ where: { idempotencyKey } })
@@ -228,6 +234,7 @@ export async function catatPenjualanOffline(args: {
       userUserId: user.id,
       soldAt: sekarang,
       status: 'SELESAI',
+      saluran,
       catatan,
       idempotencyKey: idempotencyKey || null,
       diskonTipe: diskonTransaksi.tipe,
@@ -306,7 +313,7 @@ export async function catatPenjualanOffline(args: {
         bookId: r.bookId,
         type: 'KELUAR',
         quantity: r.quantity,
-        reason: `Penjualan offline ${penjualan.id}${catatan ? `: ${catatan}` : ''}`,
+        reason: `Penjualan ${saluran === 'ONLINE' ? 'online' : 'offline'} ${penjualan.id}${catatan ? `: ${catatan}` : ''}`,
         createdBy: user.id,
       },
     })
@@ -355,36 +362,56 @@ export async function ringkasanLaporanKeuangan(
 
   const sqlAgregat = `
     SELECT
-      (SELECT COALESCE(SUM(
-          CASE WHEN o."refundNominal" > 0 THEN o."refundNominal"
-               ELSE COALESCE(NULLIF(al.alokasi, 0), NULLIF(o."allocatedAmount", 0), o."totalAmount")
-          END), 0)
-       FROM "Order" o
-       LEFT JOIN LATERAL (
-         SELECT SUM(p."allocatedAmount") AS alokasi
-         FROM "OrderPaymentAllocation" p WHERE p."orderId" = o.id
-       ) al ON TRUE
-       WHERE o."paidAt" >= $1 AND o."paidAt" < $2 AND o."paymentProofStatus" = 'TERVERIFIKASI'
+      (
+        (SELECT COALESCE(SUM(
+            CASE WHEN o."refundNominal" > 0 THEN o."refundNominal"
+                 ELSE COALESCE(NULLIF(al.alokasi, 0), NULLIF(o."allocatedAmount", 0), o."totalAmount")
+            END), 0)
+         FROM "Order" o
+         LEFT JOIN LATERAL (
+           SELECT SUM(p."allocatedAmount") AS alokasi
+           FROM "OrderPaymentAllocation" p WHERE p."orderId" = o.id
+         ) al ON TRUE
+         WHERE o."paidAt" >= $1 AND o."paidAt" < $2 AND o."paymentProofStatus" = 'TERVERIFIKASI'
+        )
+        + (SELECT COALESCE(SUM(${sqlOfflineNominal}), 0) FROM "OfflineSale" s
+           WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2)
       )::int AS "pembayaranTerverifikasi",
-      (SELECT COALESCE(SUM(o."totalAmount"), 0) FROM "Order" o
-       WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      (
+        (SELECT COALESCE(SUM(o."totalAmount"), 0) FROM "Order" o
+         WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2)
+        + (SELECT COALESCE(SUM(${sqlOfflineNominal}), 0) FROM "OfflineSale" s
+           WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
+             AND s."soldAt" >= $1 AND s."soldAt" < $2)
       )::int AS "penjualanOnline",
       (SELECT COALESCE(SUM(${sqlOfflineNominal}), 0) FROM "OfflineSale" s
-       WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+       WHERE s.status = 'SELESAI' AND s.saluran = 'OFFLINE'
+         AND s."soldAt" >= $1 AND s."soldAt" < $2
       )::int AS "penjualanOffline",
-      (SELECT COALESCE(SUM(oi.quantity), 0) FROM "OrderItem" oi
-       JOIN "Order" o ON o.id = oi."orderId"
-       WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      (
+        (SELECT COALESCE(SUM(oi.quantity), 0) FROM "OrderItem" oi
+         JOIN "Order" o ON o.id = oi."orderId"
+         WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2)
+        + (SELECT COALESCE(SUM(si.quantity), 0) FROM "OfflineSaleItem" si
+           JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
+           WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
+             AND s."soldAt" >= $1 AND s."soldAt" < $2)
       )::int AS "unitOnline",
       (SELECT COALESCE(SUM(si.quantity), 0) FROM "OfflineSaleItem" si
        JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
-       WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+       WHERE s.status = 'SELESAI' AND s.saluran = 'OFFLINE'
+         AND s."soldAt" >= $1 AND s."soldAt" < $2
       )::int AS "unitOffline",
-      (SELECT COUNT(*) FROM "Order" o
-       WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      (
+        (SELECT COUNT(*) FROM "Order" o
+         WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2)
+        + (SELECT COUNT(*) FROM "OfflineSale" s
+           WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
+             AND s."soldAt" >= $1 AND s."soldAt" < $2)
       )::int AS "jumlahOrderSelesai",
       (SELECT COUNT(*) FROM "OfflineSale" s
-       WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+       WHERE s.status = 'SELESAI' AND s.saluran = 'OFFLINE'
+         AND s."soldAt" >= $1 AND s."soldAt" < $2
       )::int AS "jumlahPenjualanOffline",
       (SELECT COUNT(*) FROM "Order" o
        WHERE o."cancelledAt" >= $1 AND o."cancelledAt" < $2
@@ -405,46 +432,88 @@ export async function ringkasanLaporanKeuangan(
       )::int AS "nominalRefundMenunggu"
   `
 
-  const sqlLabaOnline = `
-    SELECT
-      COALESCE(SUM(oi.quantity * (oi."snapshotSellingPrice" - oi."snapshotCostPrice")), 0)::int AS "historis",
-      COALESCE(SUM(oi.quantity * (oi."snapshotSellingPrice" - COALESCE(b."costPrice", oi."snapshotCostPrice"))), 0)::int AS "hitungUlang",
-      COALESCE(SUM(oi.quantity), 0)::int AS "unit"
-    FROM "OrderItem" oi
-    JOIN "Order" o ON o.id = oi."orderId"
-    LEFT JOIN "Book" b ON b.id = oi."bookId"
-    WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
-  `
-
   // Item manual (bookId kosong) tidak dihitung laba karena modalnya tidak diketahui.
   // Diskon transaksi hanya mengurangi laba pada penjualan yang memuat item katalog.
-  const sqlDiskonOffline = `COALESCE((
+  const sqlDiskonSaluran = (saluran: 'OFFLINE' | 'ONLINE') => `COALESCE((
       SELECT SUM(s."nominalDiskonTransaksi") FROM "OfflineSale" s
-      WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+      WHERE s.status = 'SELESAI' AND s.saluran = '${saluran}'
+        AND s."soldAt" >= $1 AND s."soldAt" < $2
         AND EXISTS (SELECT 1 FROM "OfflineSaleItem" si2
                     WHERE si2."offlineSaleId" = s.id AND si2."bookId" <> '')
     ), 0)`
+
+  const sqlLabaOnline = `
+    SELECT
+      (
+        COALESCE((SELECT SUM(oi.quantity * (oi."snapshotSellingPrice" - oi."snapshotCostPrice"))
+          FROM "OrderItem" oi
+          JOIN "Order" o ON o.id = oi."orderId"
+          WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2), 0)
+        + COALESCE((SELECT SUM(si.quantity * (si."actualSellingPrice" - si."costPrice"))
+          FROM "OfflineSaleItem" si
+          JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
+          WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
+            AND s."soldAt" >= $1 AND s."soldAt" < $2 AND si."bookId" <> ''), 0)
+        - ${sqlDiskonSaluran('ONLINE')}
+      )::int AS "historis",
+      (
+        COALESCE((SELECT SUM(oi.quantity * (oi."snapshotSellingPrice" - COALESCE(b."costPrice", oi."snapshotCostPrice")))
+          FROM "OrderItem" oi
+          JOIN "Order" o ON o.id = oi."orderId"
+          LEFT JOIN "Book" b ON b.id = oi."bookId"
+          WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2), 0)
+        + COALESCE((SELECT SUM(si.quantity * (si."actualSellingPrice" - COALESCE(b."costPrice", si."costPrice")))
+          FROM "OfflineSaleItem" si
+          JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
+          LEFT JOIN "Book" b ON b.id = si."bookId"
+          WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
+            AND s."soldAt" >= $1 AND s."soldAt" < $2 AND si."bookId" <> ''), 0)
+        - ${sqlDiskonSaluran('ONLINE')}
+      )::int AS "hitungUlang",
+      (
+        COALESCE((SELECT SUM(oi.quantity) FROM "OrderItem" oi
+          JOIN "Order" o ON o.id = oi."orderId"
+          WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2), 0)
+        + COALESCE((SELECT SUM(si.quantity) FROM "OfflineSaleItem" si
+          JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
+          WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
+            AND s."soldAt" >= $1 AND s."soldAt" < $2), 0)
+      )::int AS "unit"
+  `
+
   const sqlLabaOffline = `
     SELECT
       (COALESCE(SUM(si.quantity * (si."actualSellingPrice" - si."costPrice")), 0)
-        - ${sqlDiskonOffline})::int AS "historis",
+        - ${sqlDiskonSaluran('OFFLINE')})::int AS "historis",
       (COALESCE(SUM(si.quantity * (si."actualSellingPrice" - COALESCE(b."costPrice", si."costPrice"))), 0)
-        - ${sqlDiskonOffline})::int AS "hitungUlang",
+        - ${sqlDiskonSaluran('OFFLINE')})::int AS "hitungUlang",
       COALESCE(SUM(si.quantity), 0)::int AS "unit"
     FROM "OfflineSaleItem" si
     JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
     LEFT JOIN "Book" b ON b.id = si."bookId"
-    WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+    WHERE s.status = 'SELESAI' AND s.saluran = 'OFFLINE'
+      AND s."soldAt" >= $1 AND s."soldAt" < $2
       AND si."bookId" <> ''
   `
 
   const sqlStatistikOnline = `
-    SELECT
-      to_char(date_trunc('${bucketSql.unit}', o."completedAt" + interval '7 hours'), '${bucketSql.format}') AS kunci,
-      COALESCE(SUM(o."totalAmount"), 0)::int AS nilai
-    FROM "Order" o
-    WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
-    GROUP BY 1
+    SELECT kunci, COALESCE(SUM(nilai), 0)::int AS nilai FROM (
+      SELECT
+        to_char(date_trunc('${bucketSql.unit}', o."completedAt" + interval '7 hours'), '${bucketSql.format}') AS kunci,
+        COALESCE(SUM(o."totalAmount"), 0) AS nilai
+      FROM "Order" o
+      WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
+      GROUP BY 1
+      UNION ALL
+      SELECT
+        to_char(date_trunc('${bucketSql.unit}', s."soldAt" + interval '7 hours'), '${bucketSql.format}') AS kunci,
+        COALESCE(SUM(${sqlOfflineNominal}), 0) AS nilai
+      FROM "OfflineSale" s
+      WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
+        AND s."soldAt" >= $1 AND s."soldAt" < $2
+      GROUP BY 1
+    ) gabungan
+    GROUP BY kunci
   `
 
   const sqlStatistikOffline = `
@@ -452,7 +521,8 @@ export async function ringkasanLaporanKeuangan(
       to_char(date_trunc('${bucketSql.unit}', s."soldAt" + interval '7 hours'), '${bucketSql.format}') AS kunci,
       COALESCE(SUM(${sqlOfflineNominal}), 0)::int AS nilai
     FROM "OfflineSale" s
-    WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+    WHERE s.status = 'SELESAI' AND s.saluran = 'OFFLINE'
+      AND s."soldAt" >= $1 AND s."soldAt" < $2
     GROUP BY 1
   `
 
@@ -501,10 +571,17 @@ export async function ringkasanLaporanKeuangan(
       FROM "Order" o
       WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
       UNION ALL
+      SELECT 'PENJUALAN_ONLINE', s.id, s."soldAt", ${sqlOfflineNominal},
+             COALESCE(s.catatan, 'Penjualan online')
+      FROM "OfflineSale" s
+      WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
+        AND s."soldAt" >= $1 AND s."soldAt" < $2
+      UNION ALL
       SELECT 'PENJUALAN_OFFLINE', s.id, s."soldAt", ${sqlOfflineNominal},
              COALESCE(s.catatan, 'Penjualan langsung di booth')
       FROM "OfflineSale" s
-      WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
+      WHERE s.status = 'SELESAI' AND s.saluran = 'OFFLINE'
+        AND s."soldAt" >= $1 AND s."soldAt" < $2
       UNION ALL
       SELECT 'PEMBATALAN', o."orderNumber", o."cancelledAt",
              COALESCE(o."refundNominal", o."totalAmount"),
@@ -632,6 +709,41 @@ export async function ringkasanLaporanKeuangan(
       total: totalRiwayat,
       totalHalaman,
     },
+  }
+}
+
+export type RingkasanPemasukanPenjualan = {
+  semua: number
+  offline: number
+  online: number
+}
+
+/**
+ * Total pemasukan riil seluruh penjualan (semua saluran) untuk ringkasan
+ * riwayat pada halaman Catat Penjualan. Hanya angka pendapatan, tanpa modal/laba.
+ */
+export async function ringkasanPemasukanPenjualan(
+  client: Klien
+): Promise<RingkasanPemasukanPenjualan> {
+  const sqlNominal = `CASE
+      WHEN s."totalSebelumDiskon" > 0 OR s."nominalDiskonTransaksi" > 0 OR s."totalAkhir" > 0
+        THEN s."totalAkhir"
+      ELSE COALESCE((SELECT SUM(COALESCE(NULLIF(si.subtotal, 0), si.quantity * si."actualSellingPrice"))
+                     FROM "OfflineSaleItem" si WHERE si."offlineSaleId" = s.id), 0)
+    END`
+  const rows = await client.$queryRawUnsafe(`
+    SELECT
+      COALESCE(SUM(${sqlNominal}), 0)::int AS semua,
+      COALESCE(SUM(CASE WHEN s.saluran = 'ONLINE' THEN ${sqlNominal} ELSE 0 END), 0)::int AS online,
+      COALESCE(SUM(CASE WHEN s.saluran = 'ONLINE' THEN 0 ELSE ${sqlNominal} END), 0)::int AS offline
+    FROM "OfflineSale" s
+    WHERE s.status = 'SELESAI'
+  `)
+  const baris = (rows as Array<any>)[0] ?? {}
+  return {
+    semua: Number(baris.semua || 0),
+    offline: Number(baris.offline || 0),
+    online: Number(baris.online || 0),
   }
 }
 

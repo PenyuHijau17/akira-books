@@ -2,6 +2,7 @@
 // Customer mengajukan perpanjangan tenggat. Pengajuan TIDAK menjeda timer (BR-016).
 
 import { NextResponse } from 'next/server'
+import { PESANAN_ONLINE_AKTIF, responsPemesananOnlineNonaktif } from '@/lib/fiturOnline'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { hitungTenggatPerpanjangan } from '@/lib/pembayaran'
@@ -12,6 +13,7 @@ function gagal(pesan: string, status: number) {
 }
 
 export async function POST(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {

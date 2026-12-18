@@ -1,5 +1,5 @@
 // src/app/api/notifikasi/akun/route.ts
-// Level 1 inbox Admin: daftar akun + kelompok Sistem Toko.
+// Ringkasan panel notifikasi Admin: hanya kelompok Sistem Toko.
 // GR-02: otorisasi sesi dan peran divalidasi di server, bukan di UI.
 
 import { NextResponse } from 'next/server'

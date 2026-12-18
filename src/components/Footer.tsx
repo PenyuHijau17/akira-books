@@ -61,7 +61,7 @@ export default function Footer() {
             </p>
             <p className="mt-2 max-w-xs text-xs leading-5 text-[var(--text-secondary)]">
               Toko buku independen dengan koleksi original dan bekas yang
-              terkurasi. Dipesan online, diambil langsung di booth CFD Klaten.
+              terkurasi. Lihat katalognya, lalu beli langsung di booth CFD Klaten.
             </p>
           </div>
 
@@ -73,16 +73,6 @@ export default function Footer() {
               <li>
                 <a href="/katalog" className="hover:text-[var(--accent-primary)]">
                   Katalog Buku
-                </a>
-              </li>
-              <li>
-                <a href="/keranjang" className="hover:text-[var(--accent-primary)]">
-                  Keranjang
-                </a>
-              </li>
-              <li>
-                <a href="/pesanan" className="hover:text-[var(--accent-primary)]">
-                  Pesanan Saya
                 </a>
               </li>
               <li>
@@ -102,9 +92,9 @@ export default function Footer() {
               Informasi Toko
             </h4>
             <ul className="mt-2 space-y-1.5 text-xs leading-5 text-[var(--text-secondary)]">
-              <li>Pengambilan: Minggu pagi di booth CFD Klaten</li>
+              <li>Pembelian langsung: Minggu pagi di booth CFD Klaten</li>
               <li>Buka sampai pukul 09.00 WIB</li>
-              <li>Pembayaran QRIS toko dan bayar langsung di booth</li>
+              <li>Pembayaran tunai atau QRIS di booth</li>
               {!memuat && !sudahLogin && (
                 <li>
                   <a href="/login" className="hover:text-[var(--accent-primary)]">

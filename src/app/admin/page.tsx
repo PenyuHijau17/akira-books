@@ -1,11 +1,11 @@
 // src/app/admin/page.tsx
-// Dashboard Utama Admin. Pengaman halaman dilakukan di server (GR-02):
-// tanpa sesi → /login; peran bukan admin → /katalog.
+// Dashboard Admin dihapus; /admin dialihkan ke Laporan Keuangan.
+// Pengaman halaman dilakukan di server (GR-02): tanpa sesi → /login;
+// peran bukan admin → /katalog.
 
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getSessionUser } from '@/lib/auth'
-import DashboardKlien from './DashboardKlien'
 
 // Next.js 16 Cache Components: halaman ini bergantung pada cookie sesi saat runtime.
 export const instant = false
@@ -26,5 +26,5 @@ export default async function HalamanDashboardAdmin() {
     redirect('/katalog')
   }
 
-  return <DashboardKlien role={pengguna.role} />
+  redirect('/admin/laporan')
 }

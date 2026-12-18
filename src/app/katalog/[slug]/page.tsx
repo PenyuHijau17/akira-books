@@ -13,7 +13,6 @@
 import { useEffect, useState } from 'react'
 import {
   Badge,
-  Button,
   Card,
   CardContent,
   CardFooter,
@@ -28,8 +27,9 @@ import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContex
 import { TombolTandaiBuku } from '@/components/TombolTandaiBuku'
 import { kondisiBukuTampilan } from '@/lib/kondisiBuku'
 import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja'
-import { beritahuKeranjangBerubah } from '@/lib/keranjangKlien'
 import { hitungDiskonSatuan, labelPersenDiskon } from '@/lib/diskon'
+import { TEKS_BOOTH_CFD } from '@/lib/jadwalBeranda'
+import { tautanWhatsappBuku } from '@/lib/whatsappToko'
 
 type StatusBadgeVariant = 'success' | 'warning' | 'danger' | 'neutral'
 
@@ -75,12 +75,12 @@ function DetailBukuKonten({
   const [book, setBook] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [nomorWhatsapp, setNomorWhatsapp] = useState<string | null>(null)
   // Satu slot umpan balik aksi: toast mengambang di bawah navbar.
   const [pesanAksi, setPesanAksi] = useState<{
     jenis: 'success' | 'error' | 'info'
     teks: string
   } | null>(null)
-  const [sedangMenambah, setSedangMenambah] = useState(false)
   // Waktu acuan diskon: deterministik saat prerender, lalu diperbarui di klien.
   const [waktuDiskon, setWaktuDiskon] = useState<Date>(() => new Date(0))
   useEffect(() => {
@@ -117,6 +117,22 @@ function DetailBukuKonten({
     waktuDiskon
   )
 
+  // Nomor WhatsApp toko diatur Admin Utama; bila kosong tombol WA disembunyikan.
+  useEffect(() => {
+    let aktif = true
+    fetch('/api/store-status', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (aktif) setNomorWhatsapp(data?.whatsappNumber || null)
+      })
+      .catch(() => {
+        if (aktif) setNomorWhatsapp(null)
+      })
+    return () => {
+      aktif = false
+    }
+  }, [])
+
   useEffect(() => {
     let aktif = true
     params
@@ -130,32 +146,6 @@ function DetailBukuKonten({
       aktif = false
     }
   }, [params])
-
-  async function tambahKeKeranjang() {
-    if (!book?.id) return
-    setSedangMenambah(true)
-    setPesanAksi(null)
-    try {
-      const res = await fetch('/api/keranjang', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookId: book.id, quantity: 1 }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data?.error || 'Gagal menambah ke keranjang')
-      beritahuKeranjangBerubah()
-      setPesanAksi({ jenis: 'success', teks: 'Buku berhasil ditambahkan ke keranjang.' })
-    } catch (e: any) {
-      setPesanAksi({
-        jenis: 'error',
-        teks: e?.message === 'Tidak diizinkan'
-          ? 'Silakan masuk sebagai pelanggan untuk menambah buku ke keranjang.'
-          : e?.message || 'Terjadi kesalahan saat menambah ke keranjang',
-      })
-    } finally {
-      setSedangMenambah(false)
-    }
-  }
 
   useEffect(() => {
     // Masih menunggu params dari Next.js; jangan mengubah status loading.
@@ -225,6 +215,14 @@ function DetailBukuKonten({
   const sampul = String(book.imageUrl || book.coverUrl || '').trim()
   const kondisi = kondisiBukuTampilan(book)
   const statusLabel = labelStatusBuku[book.status] || String(book.status || '')
+  const tautanWhatsapp = admin
+    ? null
+    : tautanWhatsappBuku({
+        nomor: nomorWhatsapp,
+        judul: book.title || '',
+        harga: hargaBuku.hargaFinal,
+        email: pengguna?.email ?? null,
+      })
 
   return (
     <Page>
@@ -350,6 +348,26 @@ function DetailBukuKonten({
                   {Number(book.stockTotal || 0)} eksemplar
                 </p>
               </div>
+              {!admin && (
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+                    Cara Membeli
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
+                    Pembelian dilakukan langsung di booth Akira Books. {TEKS_BOOTH_CFD}
+                  </p>
+                </div>
+              )}
+              {!admin && tautanWhatsapp && (
+                <a
+                  href={tautanWhatsapp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--status-success-text)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-success-text)]"
+                >
+                  Tanya via WhatsApp
+                </a>
+              )}
             </CardContent>
             <CardFooter>
               {!sedangMuatSesi && admin ? (
@@ -361,28 +379,14 @@ function DetailBukuKonten({
                 </a>
               ) : bolehAksiBelanja ? (
                 <div className="w-full space-y-2">
-                  <Button
-                    onClick={tambahKeKeranjang}
-                    isLoading={sedangMenambah}
-                    loadingText="Menambah..."
-                    disabled={!book.id || Number(book.stockTotal || 0) <= 0}
-                    className="w-full"
-                  >
-                    Tambah ke Keranjang
-                  </Button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <TombolTandaiBuku
-                      bookId={book.id || ''}
-                      judul={book.title || ''}
-                      className="w-full justify-center"
-                    />
-                    <a
-                      href="/keranjang"
-                      className="inline-flex items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-                    >
-                      Lihat Keranjang
-                    </a>
-                  </div>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Tandai buku incaran, lalu cek ketersediaannya di booth.
+                  </p>
+                  <TombolTandaiBuku
+                    bookId={book.id || ''}
+                    judul={book.title || ''}
+                    className="w-full justify-center"
+                  />
                 </div>
               ) : null}
             </CardFooter>

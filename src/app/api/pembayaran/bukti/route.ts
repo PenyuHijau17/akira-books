@@ -3,6 +3,7 @@
 // Race upload-vs-auto-cancel diselesaikan dengan FOR UPDATE pada baris Order yang sama (BR-015).
 
 import { NextResponse } from 'next/server'
+import { PESANAN_ONLINE_AKTIF, responsPemesananOnlineNonaktif } from '@/lib/fiturOnline'
 import crypto from 'crypto'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
@@ -37,6 +38,7 @@ function gagal(pesan: string, status: number) {
 }
 
 export async function POST(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {

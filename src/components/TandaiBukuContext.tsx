@@ -15,7 +15,7 @@ import {
 import type { ReactNode } from 'react'
 import { bukaModalAuth } from '@/lib/authKlien'
 
-type PenggunaTandai = { id?: string; role?: string } | null
+export type PenggunaTandai = { id?: string; role?: string; email?: string } | null
 
 type NilaiTandaiBuku = {
   pengguna: PenggunaTandai

@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { daftarPeranAkunTerlihat } from '@/lib/notifikasiServer'
 
 /**
- * Panel notifikasi Admin menampilkan kartu per akun. Admin Utama hanya perlu
- * memantau pelanggan + Sistem Toko, sedangkan notifikasi akun admin lain tetap
- * berada di akun masing-masing agar tidak tampil ganda (GR-02).
+ * Helper kompatibilitas daftar peran akun; panel notifikasi kini hanya
+ * menampilkan kelompok Sistem Toko sehingga daftar akun tidak digunakan lagi.
  */
 describe('Filter akun notifikasi per peran', () => {
   it('Admin Utama hanya melihat akun pelanggan', () => {

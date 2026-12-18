@@ -1,16 +1,17 @@
 // src/instrumentation.ts
-// Menjalankan pekerjaan terjadwal pembayaran sekali per proses server (BR-025).
-// Status pekerjaan disimpan di database, sehingga aman saat container di-restart.
+// Menjalankan pekerjaan terjadwal sekali per proses server.
+//
+// Mode Katalog + Penjualan Offline: penjadwal pembayaran online
+// (auto-cancel, no-show, pengingat 2 jam) sengaja TIDAK dijalankan agar tidak
+// membebani database, terutama pada lingkungan serverless Vercel. Seluruh kode
+// penjadwal tetap tersimpan di src/lib/penjadwal.ts sehingga mudah diaktifkan
+// kembali dengan memulihkan blok di bawah (lihat PESANAN_ONLINE_AKTIF).
+//
+// NFR-04: backup harian tetap berjalan karena bagian dari operasional toko.
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { mulaiPenjadwalPembayaran, jalankanTugasPembayaran, jalankanTugasBackup } = await import('./lib/penjadwal')
-    mulaiPenjadwalPembayaran()
-    // BR-025: kejar pekerjaan yang jatuh tempo saat server/container sedang mati.
-    // Dedup memakai kunci unik di database sehingga tidak mengirim dua kali.
-    jalankanTugasPembayaran().catch((error) => {
-      console.error('[PENJADWAL PEMBAYARAN] gagal mengejar tugas awal:', error)
-    })
+    const { jalankanTugasBackup } = await import('./lib/penjadwal')
     // NFR-04: kejar backup harian bila server mati pada jam yang terjadwal.
     jalankanTugasBackup()
   }

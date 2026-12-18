@@ -1,12 +1,14 @@
 // src/app/checkout/page.tsx
-// Checkout kini berupa modal di atas halaman keranjang.
-// Rute lama /checkout dialihkan ke /keranjang?checkout=1 agar tidak ada
-// dua tampilan checkout yang berbeda. Halaman ini hanya penjalan pengalihan.
+// Mode Katalog Publik + Pencatatan Penjualan Offline.
+//
+// Checkout adalah bagian alur pemesanan online yang dinonaktifkan sementara
+// (lihat src/lib/fiturOnline.ts). Rute ini dialihkan ke Beranda. Tampilan
+// lama tidak dihapus dari riwayat git agar mudah dipulihkan.
 
 import { redirect } from 'next/navigation'
 
 export const instant = false
 
 export default function HalamanCheckout() {
-  redirect('/keranjang?checkout=1')
+  redirect('/')
 }

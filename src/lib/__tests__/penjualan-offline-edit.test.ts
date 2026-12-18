@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest'
+import {
+  hitungPenyesuaianStokEdit,
+  validasiEditPenjualan,
+} from '@/lib/penjualanOffline'
+
+describe('Validasi Edit Transaksi penjualan (khusus Admin Utama)', () => {
+  it('menerima input lengkap OFFLINE dan mengembalikan nilai ternormalisasi', () => {
+    const hasil = validasiEditPenjualan({
+      saluran: 'offline',
+      quantity: '3',
+      actualSellingPrice: '80000',
+      diskonTipe: 'nominal',
+      diskonNilai: '10000',
+      catatan: '  Koreksi nota lapak  ',
+    })
+    expect(hasil).toEqual({
+      valid: true,
+      saluran: 'OFFLINE',
+      quantity: 3,
+      actualSellingPrice: 80000,
+      diskonTipe: 'NOMINAL',
+      diskonNilai: 10000,
+      catatan: 'Koreksi nota lapak',
+    })
+  })
+
+  it('menerima saluran ONLINE dan diskon persen', () => {
+    const hasil = validasiEditPenjualan({
+      saluran: 'ONLINE',
+      quantity: 1,
+      actualSellingPrice: 70000,
+      diskonTipe: 'persen',
+      diskonNilai: 10,
+      catatan: '',
+    })
+    expect(hasil.valid).toBe(true)
+    expect(hasil.saluran).toBe('ONLINE')
+    expect(hasil.diskonTipe).toBe('PERSEN')
+    expect(hasil.diskonNilai).toBe(10)
+    expect(hasil.catatan).toBeNull()
+  })
+
+  it('menganggap saluran kosong sebagai OFFLINE dan tanpa diskon', () => {
+    const hasil = validasiEditPenjualan({
+      saluran: '',
+      quantity: 2,
+      actualSellingPrice: 50000,
+    })
+    expect(hasil.valid).toBe(true)
+    expect(hasil.saluran).toBe('OFFLINE')
+    expect(hasil.diskonTipe).toBeNull()
+    expect(hasil.diskonNilai).toBe(0)
+  })
+
+  it('menolak saluran tidak dikenal', () => {
+    const hasil = validasiEditPenjualan({
+      saluran: 'TOKO_FISIK',
+      quantity: 1,
+      actualSellingPrice: 50000,
+    })
+    expect(hasil.valid).toBe(false)
+    expect(hasil.alasan).toContain('Saluran')
+  })
+
+  it('menolak kuantitas nol, negatif, atau desimal', () => {
+    for (const quantity of [0, -1, 1.5, 'abc']) {
+      const hasil = validasiEditPenjualan({
+        saluran: 'OFFLINE',
+        quantity,
+        actualSellingPrice: 50000,
+      })
+      expect(hasil.valid).toBe(false)
+      expect(hasil.alasan).toContain('Kuantitas')
+    }
+  })
+
+  it('menolak harga jual nol, negatif, atau desimal', () => {
+    for (const actualSellingPrice of [0, -500, 1000.5]) {
+      const hasil = validasiEditPenjualan({
+        saluran: 'OFFLINE',
+        quantity: 1,
+        actualSellingPrice,
+      })
+      expect(hasil.valid).toBe(false)
+      expect(hasil.alasan).toContain('Harga')
+    }
+  })
+
+  it('menolak diskon tidak valid (tipe asing, nilai nol/negatif, persen > 100)', () => {
+    expect(
+      validasiEditPenjualan({
+        saluran: 'OFFLINE',
+        quantity: 1,
+        actualSellingPrice: 50000,
+        diskonTipe: 'GRATIS',
+        diskonNilai: 10,
+      }).valid
+    ).toBe(false)
+
+    expect(
+      validasiEditPenjualan({
+        saluran: 'OFFLINE',
+        quantity: 1,
+        actualSellingPrice: 50000,
+        diskonTipe: 'NOMINAL',
+        diskonNilai: 0,
+      }).valid
+    ).toBe(false)
+
+    expect(
+      validasiEditPenjualan({
+        saluran: 'OFFLINE',
+        quantity: 1,
+        actualSellingPrice: 50000,
+        diskonTipe: 'PERSEN',
+        diskonNilai: 101,
+      }).valid
+    ).toBe(false)
+  })
+
+  it('memotong catatan maksimal 500 karakter', () => {
+    const hasil = validasiEditPenjualan({
+      saluran: 'OFFLINE',
+      quantity: 1,
+      actualSellingPrice: 50000,
+      catatan: 'a'.repeat(600),
+    })
+    expect(hasil.valid).toBe(true)
+    expect(hasil.catatan).toHaveLength(500)
+  })
+})
+
+describe('Penyesuaian stok saat edit kuantitas transaksi', () => {
+  it('kuantitas naik mengurangi stok sebesar selisih bila tersedia cukup', () => {
+    const hasil = hitungPenyesuaianStokEdit({
+      stokTotal: 5,
+      stokReserved: 1,
+      kuantitasLama: 2,
+      kuantitasBaru: 4,
+    })
+    expect(hasil).toEqual({ valid: true, selisih: 2, stokTotalBaru: 3 })
+  })
+
+  it('kuantitas naik ditolak bila stok tersedia (total - reserved) kurang', () => {
+    const hasil = hitungPenyesuaianStokEdit({
+      stokTotal: 3,
+      stokReserved: 1,
+      kuantitasLama: 1,
+      kuantitasBaru: 4,
+      judul: 'Buku Langka',
+    })
+    expect(hasil.valid).toBe(false)
+    expect(hasil.alasan).toContain('Buku Langka')
+    expect(hasil.alasan).toContain('tersedia 2')
+    expect(hasil.alasan).toContain('tambahan diminta 3')
+    expect(hasil.stokTotalBaru).toBe(3)
+  })
+
+  it('kuantitas turun mengembalikan selisih ke stok total', () => {
+    const hasil = hitungPenyesuaianStokEdit({
+      stokTotal: 2,
+      stokReserved: 0,
+      kuantitasLama: 3,
+      kuantitasBaru: 1,
+    })
+    expect(hasil).toEqual({ valid: true, selisih: -2, stokTotalBaru: 4 })
+  })
+
+  it('kuantitas tetap tidak mengubah stok', () => {
+    const hasil = hitungPenyesuaianStokEdit({
+      stokTotal: 7,
+      stokReserved: 2,
+      kuantitasLama: 2,
+      kuantitasBaru: 2,
+    })
+    expect(hasil).toEqual({ valid: true, selisih: 0, stokTotalBaru: 7 })
+  })
+})

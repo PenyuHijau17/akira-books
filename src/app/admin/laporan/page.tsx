@@ -17,11 +17,28 @@ import {
   CardFooter,
   CardHeader,
   Input,
+  Modal,
   NoticeBox,
   Page,
   PageHeader,
   Section,
 } from '@/components/ui'
+import { hitungDiskonTransaksi, labelPersenDiskon } from '@/lib/diskon'
+import {
+  EVENT_PENJUALAN_BERUBAH,
+  bukaModalCatatPenjualan,
+} from '@/lib/modalPenjualanKlien'
+import {
+  formatRupiahPenjualan as rupiahPenjualan,
+  labelPendekSaluranPenjualan,
+  labelSaluranPenjualan,
+  normalisasiFilterSaluran,
+  normalisasiSaluranPenjualan,
+  saringRiwayatPenjualan,
+  totalPemasukanPenjualan,
+  type FilterSaluranRiwayat,
+  type SaluranPenjualan,
+} from '@/lib/penjualanOffline'
 import {
   infoKanalRiwayat,
   saringLaporanUntukTampilan,
@@ -121,6 +138,88 @@ function GrafikTren({ titik }: { titik: TitikStatistikTampilan[] }) {
   )
 }
 
+// ---------------------------------------------------------------------------
+// Riwayat Penjualan (pindahan dari halaman Catat Penjualan) — data & tipe.
+// ---------------------------------------------------------------------------
+
+type ItemPenjualan = {
+  id: string
+  bookId: string
+  quantity: number
+  actualSellingPrice: number
+  snapshotTitle: string
+  subtotal: number
+  hargaNormal?: number | null
+  nominalDiskon?: number | null
+  hargaFinal?: number | null
+}
+
+type Penjualan = {
+  id: string
+  soldAt: string
+  status: string
+  saluran?: string | null
+  catatan: string | null
+  pendapatan: number
+  unit: number
+  items: ItemPenjualan[]
+  labaHistoris?: number
+  diskonTipe?: string | null
+  diskonNilai?: number | null
+  totalSebelumDiskon?: number | null
+  nominalDiskonTransaksi?: number | null
+  totalAkhir?: number | null
+}
+
+type FormEditTransaksi = {
+  sale: Penjualan
+  itemId: string
+  saluran: SaluranPenjualan
+  kuantitas: string
+  harga: string
+  diskonTipe: string
+  diskonNilai: string
+  catatan: string
+  kataSandi: string
+}
+
+type RingkasanPemasukan = {
+  semua: number
+  offline: number
+  online: number
+}
+
+type Koreksi = {
+  id: string
+  offlineSaleId: string
+  offlineSaleItemId: string
+  pengajuId: string
+  peranPengaju: string
+  hargaLama: number
+  hargaBaru: number
+  alasan: string
+  status: string
+  createdAt: string
+}
+
+type Detail = {
+  penjualan: {
+    id: string
+    soldAt: string
+    status: string
+    saluran?: string | null
+    catatan: string | null
+  }
+  items: ItemPenjualan[]
+  koreksi: Koreksi[]
+  hakAkses: { bisaMengusulkan: boolean; bisaMemutuskan: boolean }
+}
+
+const kunciBaru = () =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `offline-${Date.now()}-${Math.random().toString(36).slice(2)}`
+
 export default function HalamanLaporanKeuangan() {
   const [diizinkan, setDiizinkan] = useState<boolean | null>(null)
   const [jenis, setJenis] = useState('harian')
@@ -130,6 +229,25 @@ export default function HalamanLaporanKeuangan() {
   const [pesan, setPesan] = useState<{ jenis: 'error' | 'info'; teks: string } | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
 
+  // Riwayat Penjualan gabungan Offline/Online (pindahan halaman Catat Penjualan).
+  const [peran, setPeran] = useState<string | null>(null)
+  const [daftarPenjualan, setDaftarPenjualan] = useState<Penjualan[]>([])
+  const [filterSaluran, setFilterSaluran] = useState<FilterSaluranRiwayat>('SEMUA')
+  const [ringkasanPemasukan, setRingkasanPemasukan] = useState<RingkasanPemasukan | null>(null)
+  const [bisaLihatKeuangan, setBisaLihatKeuangan] = useState(false)
+  const [sedangMemuatRiwayat, setSedangMemuatRiwayat] = useState(true)
+  const [galatRiwayat, setGalatRiwayat] = useState<string | null>(null)
+  const [terpilih, setTerpilih] = useState<string | null>(null)
+  const [detail, setDetail] = useState<Detail | null>(null)
+  const [koreksiMenunggu, setKoreksiMenunggu] = useState<Koreksi[]>([])
+  const [itemKoreksiId, setItemKoreksiId] = useState('')
+  const [hargaKoreksi, setHargaKoreksi] = useState('')
+  const [alasanUsul, setAlasanUsul] = useState('')
+  const [alasanKeputusan, setAlasanKeputusan] = useState('')
+  const [edit, setEdit] = useState<FormEditTransaksi | null>(null)
+  const [galatEdit, setGalatEdit] = useState<string | null>(null)
+  const [sedangMemproses, setSedangMemproses] = useState(false)
+
   useEffect(() => {
     let aktif = true
     async function muat() {
@@ -137,8 +255,9 @@ export default function HalamanLaporanKeuangan() {
         const res = await fetch('/api/auth', { cache: 'no-store' })
         const isi = await res.json()
         if (!aktif) return
-        const peran = String(isi?.user?.role || '')
-        setDiizinkan(peran === 'ADMIN_UTAMA')
+        const peranPengguna = String(isi?.user?.role || '')
+        setPeran(peranPengguna)
+        setDiizinkan(peranPengguna === 'ADMIN_UTAMA')
         const hariIni = tanggalWIBHariIni()
         setTanggalFilter(hariIni)
       } catch {
@@ -177,6 +296,195 @@ export default function HalamanLaporanKeuangan() {
     if (diizinkan) void muatLaporan()
     else if (diizinkan === false) setSedangMemuat(false)
   }, [diizinkan, muatLaporan])
+
+  // Muat seluruh riwayat penjualan (Offline + Online) untuk Admin Utama.
+  const muatRiwayat = useCallback(async () => {
+    if (!diizinkan) return
+    setSedangMemuatRiwayat(true)
+    setGalatRiwayat(null)
+    try {
+      const res = await fetch('/api/admin/penjualan-offline', { cache: 'no-store' })
+      const isi = await res.json()
+      if (!res.ok) throw new Error(isi?.error || 'Gagal memuat riwayat penjualan')
+      setDaftarPenjualan(Array.isArray(isi.daftar) ? isi.daftar : [])
+      setKoreksiMenunggu(Array.isArray(isi.koreksiMenunggu) ? isi.koreksiMenunggu : [])
+      setBisaLihatKeuangan(Boolean(isi?.hakAkses?.bisaLihatKeuangan))
+      setRingkasanPemasukan(isi?.ringkasanPemasukan || null)
+    } catch (error: any) {
+      setDaftarPenjualan([])
+      setGalatRiwayat(error?.message || 'Gagal memuat riwayat penjualan')
+    } finally {
+      setSedangMemuatRiwayat(false)
+    }
+  }, [diizinkan])
+
+  useEffect(() => {
+    if (diizinkan) void muatRiwayat()
+    else if (diizinkan === false) setSedangMemuatRiwayat(false)
+  }, [diizinkan, muatRiwayat])
+
+  // Penjualan baru dari modal global atau perubahan data menyegarkan laporan.
+  useEffect(() => {
+    if (!diizinkan) return
+    function segarkan() {
+      void muatLaporan()
+      void muatRiwayat()
+    }
+    window.addEventListener(EVENT_PENJUALAN_BERUBAH, segarkan)
+    return () => window.removeEventListener(EVENT_PENJUALAN_BERUBAH, segarkan)
+  }, [diizinkan, muatLaporan, muatRiwayat])
+
+  const muatDetail = useCallback(async (id: string) => {
+    setSedangMemproses(true)
+    setGalatRiwayat(null)
+    try {
+      const res = await fetch(`/api/admin/penjualan-offline/${encodeURIComponent(id)}`, {
+        cache: 'no-store',
+      })
+      const isi = await res.json()
+      if (!res.ok) throw new Error(isi?.error || 'Gagal memuat detail penjualan')
+      setDetail(isi as Detail)
+      setTerpilih(id)
+      setItemKoreksiId(isi?.items?.[0]?.id || '')
+      setHargaKoreksi(String(isi?.items?.[0]?.actualSellingPrice || ''))
+      setAlasanUsul('')
+    } catch (error: any) {
+      setGalatRiwayat(error?.message || 'Gagal memuat detail penjualan')
+    } finally {
+      setSedangMemproses(false)
+    }
+  }, [])
+
+  async function kirimKoreksi(
+    action: 'USUL_KOREKSI' | 'SETUJUI_KOREKSI' | 'TOLAK_KOREKSI',
+    koreksiId?: string,
+    saleIdParam?: string
+  ) {
+    const target = saleIdParam || terpilih
+    if (!target) return
+    setSedangMemproses(true)
+    setGalatRiwayat(null)
+    try {
+      const res = await fetch(`/api/admin/penjualan-offline/${encodeURIComponent(target)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          itemId: action === 'USUL_KOREKSI' ? itemKoreksiId : undefined,
+          koreksiId,
+          hargaBaru: action === 'USUL_KOREKSI' ? Number(hargaKoreksi) : undefined,
+          alasan: action === 'USUL_KOREKSI' ? alasanUsul : alasanKeputusan,
+        }),
+      })
+      const isi = await res.json()
+      if (!res.ok) throw new Error(isi?.error || 'Koreksi gagal diproses')
+      setPesan({ jenis: 'info', teks: isi.pesan || 'Koreksi berhasil diproses.' })
+      setAlasanUsul('')
+      setAlasanKeputusan('')
+      await Promise.all([muatRiwayat(), muatDetail(target)])
+    } catch (error: any) {
+      setGalatRiwayat(error?.message || 'Koreksi gagal diproses')
+    } finally {
+      setSedangMemproses(false)
+    }
+  }
+
+  function bukaEditTransaksi(sale: Penjualan) {
+    const item = sale.items[0]
+    if (!item) return
+    setGalatEdit(null)
+    setEdit({
+      sale,
+      itemId: item.id,
+      saluran: normalisasiSaluranPenjualan(sale.saluran) ?? 'OFFLINE',
+      kuantitas: String(item.quantity),
+      harga: String(item.actualSellingPrice),
+      diskonTipe:
+        sale.diskonTipe === 'NOMINAL' || sale.diskonTipe === 'PERSEN'
+          ? sale.diskonTipe
+          : '',
+      diskonNilai: String(sale.diskonNilai ?? 0),
+      catatan: sale.catatan || '',
+      kataSandi: '',
+    })
+  }
+
+  async function simpanEditTransaksi() {
+    if (!edit) return
+    setGalatEdit(null)
+    const kuantitas = Number(edit.kuantitas)
+    const harga = Number(edit.harga)
+    if (!Number.isInteger(kuantitas) || kuantitas < 1) {
+      setGalatEdit('Kuantitas harus bilangan bulat minimal 1')
+      return
+    }
+    if (!Number.isFinite(harga) || !Number.isInteger(harga) || harga <= 0) {
+      setGalatEdit('Harga jual aktual per unit harus bilangan bulat lebih dari 0')
+      return
+    }
+    if (!edit.kataSandi.trim()) {
+      setGalatEdit('Kata Sandi Admin Utama wajib diisi')
+      return
+    }
+    setSedangMemproses(true)
+    try {
+      const idSale = edit.sale.id
+      const res = await fetch(`/api/admin/penjualan-offline/${encodeURIComponent(idSale)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminPassword: edit.kataSandi,
+          saluran: edit.saluran,
+          itemId: edit.itemId,
+          quantity: kuantitas,
+          actualSellingPrice: harga,
+          diskonTipe: edit.diskonTipe || null,
+          diskonNilai: edit.diskonTipe ? Number(edit.diskonNilai || 0) : 0,
+          catatan: edit.catatan,
+        }),
+      })
+      const isi = await res.json()
+      if (!res.ok) throw new Error(isi?.error || 'Gagal mengedit transaksi')
+      setEdit(null)
+      await Promise.all([muatRiwayat(), muatLaporan()])
+      if (terpilih === idSale) await muatDetail(idSale)
+      setPesan({
+        jenis: 'info',
+        teks: isi.pesan || 'Transaksi penjualan berhasil diperbarui.',
+      })
+    } catch (error: any) {
+      setGalatEdit(error?.message || 'Gagal mengedit transaksi')
+    } finally {
+      setSedangMemproses(false)
+    }
+  }
+
+  const daftarTampil = saringRiwayatPenjualan(daftarPenjualan, filterSaluran)
+  const totalTampil = ringkasanPemasukan
+    ? filterSaluran === 'OFFLINE'
+      ? ringkasanPemasukan.offline
+      : filterSaluran === 'ONLINE'
+        ? ringkasanPemasukan.online
+        : ringkasanPemasukan.semua
+    : totalPemasukanPenjualan(daftarTampil)
+
+  // Pratinjau total edit mengikuti seluruh item transaksi.
+  const editSubtotal = edit
+    ? edit.sale.items.reduce((jumlah, item) => {
+        if (item.id === edit.itemId) {
+          return (
+            jumlah + Math.max(1, Number(edit.kuantitas || 1)) * Number(edit.harga || 0)
+          )
+        }
+        return (
+          jumlah +
+          Number(item.quantity || 0) * Number(item.hargaFinal || item.actualSellingPrice || 0)
+        )
+      }, 0)
+    : 0
+  const editPratinjauDiskon = edit
+    ? hitungDiskonTransaksi(editSubtotal, edit.diskonTipe || null, Number(edit.diskonNilai || 0))
+    : null
 
   function gantiJenis(nilai: string) {
     setJenis(nilai)
@@ -583,6 +891,378 @@ export default function HalamanLaporanKeuangan() {
           </>
         </Section>
       )}
+
+      {/* Riwayat Penjualan gabungan Offline & Online (pindahan halaman Catat
+          Penjualan). Form pencatatan dibuka lewat modal global. */}
+      <Section
+        title="Riwayat Penjualan"
+        description="Seluruh transaksi penjualan Offline (Booth CFD Klaten) dan Online yang tercatat manual."
+      >
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    ['SEMUA', 'Semua'],
+                    ['OFFLINE', 'Offline'],
+                    ['ONLINE', 'Online'],
+                  ] as Array<[FilterSaluranRiwayat, string]>
+                ).map(([nilai, label]) => (
+                  <Button
+                    key={nilai}
+                    variant={filterSaluran === nilai ? 'primary' : 'secondary'}
+                    onClick={() => setFilterSaluran(normalisasiFilterSaluran(nilai))}
+                    className="px-3 py-1.5 text-xs"
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  onClick={() => bukaModalCatatPenjualan()}
+                  className="px-3 py-1.5 text-xs"
+                >
+                  Catat Penjualan
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void muatRiwayat()}
+                  isLoading={sedangMemuatRiwayat}
+                  className="px-3 py-1.5 text-xs"
+                >
+                  Muat Ulang
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent style={{ display: 'grid', gap: '0.6rem' }}>
+            <NoticeBox variant="muted" style={{ fontSize: '0.9rem' }}>
+              Total pemasukan ({filterSaluran === 'SEMUA' ? 'Semua' : labelSaluranPenjualan(filterSaluran)}):{' '}
+              <strong>{rupiahPenjualan(totalTampil)}</strong> · {daftarTampil.length} transaksi
+            </NoticeBox>
+
+            {galatRiwayat && (
+              <AlertBanner type="error" title="Gagal memuat riwayat" description={galatRiwayat} />
+            )}
+
+            {sedangMemuatRiwayat && daftarPenjualan.length === 0 ? (
+              <p className="py-4 text-center text-sm text-[var(--text-secondary)]">
+                Sedang memuat riwayat penjualan...
+              </p>
+            ) : daftarTampil.length === 0 ? (
+              <NoticeBox variant="muted">
+                Belum ada penjualan {filterSaluran === 'SEMUA' ? '' : filterSaluran.toLowerCase()}{' '}
+                yang tercatat.
+              </NoticeBox>
+            ) : (
+              daftarTampil.map((s) => {
+                const saluranSale = normalisasiSaluranPenjualan(s.saluran) ?? 'OFFLINE'
+                return (
+                  <div
+                    key={s.id}
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+                    style={{
+                      background: terpilih === s.id ? 'var(--bg-elevated)' : undefined,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void muatDetail(s.id)}
+                      className="min-w-0 flex-1 cursor-pointer text-left"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <div className="mb-1 flex flex-wrap items-center gap-2">
+                        <Badge variant={saluranSale === 'ONLINE' ? 'info' : 'neutral'}>
+                          {labelPendekSaluranPenjualan(saluranSale)}
+                        </Badge>
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          {tanggal(s.soldAt)} WIB
+                        </span>
+                      </div>
+                      <div className="font-semibold">
+                        {s.items.map((i) => i.snapshotTitle).join(', ') || 'Penjualan'}
+                      </div>
+                      <div className="text-sm text-[var(--text-secondary)]">
+                        {s.unit} eksemplar · {rupiahPenjualan(s.pendapatan)}
+                        {s.catatan ? ` · ${s.catatan}` : ''}
+                      </div>
+                      {bisaLihatKeuangan && typeof s.labaHistoris === 'number' && (
+                        <div className="text-xs text-[var(--text-secondary)]">
+                          Laba historis: {rupiahPenjualan(s.labaHistoris)}
+                        </div>
+                      )}
+                    </button>
+                    {peran === 'ADMIN_UTAMA' && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => bukaEditTransaksi(s)}
+                        className="px-3 py-1.5 text-xs"
+                      >
+                        Edit
+                      </Button>
+                    )}
+                  </div>
+                )
+              })
+            )}
+
+            {detail && (
+              <div className="mt-2 grid gap-3 rounded-lg border border-[var(--border-subtle)] p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="text-sm text-[var(--text-primary)]">
+                    Detail Penjualan &amp; Koreksi Harga
+                  </strong>
+                  <Badge variant="success">{detail.penjualan.status}</Badge>
+                  <Badge variant="neutral">
+                    {labelSaluranPenjualan(
+                      normalisasiSaluranPenjualan(detail.penjualan.saluran) ?? 'OFFLINE'
+                    )}
+                  </Badge>
+                </div>
+                {detail.items.map((item) => (
+                  <div key={item.id} className="text-sm text-[var(--text-secondary)]">
+                    {item.snapshotTitle} · {item.quantity} eksemplar ·{' '}
+                    {Number(item.nominalDiskon || 0) > 0 && (
+                      <Badge variant="danger" className="mr-1 rounded-full px-1.5 py-0 text-[9px]">
+                        {labelPersenDiskon({
+                          hargaNormal: item.hargaNormal || item.actualSellingPrice,
+                          nominalDiskon: item.nominalDiskon || 0,
+                        }) ?? 'Diskon'}
+                      </Badge>
+                    )}
+                    {rupiahPenjualan(item.actualSellingPrice)} per unit →{' '}
+                    {rupiahPenjualan(item.subtotal)}
+                  </div>
+                ))}
+
+                {detail.hakAkses.bisaMengusulkan && (
+                  <div className="grid gap-2 border-t border-[var(--border-subtle)] pt-3">
+                    <strong className="text-sm text-[var(--text-primary)]">
+                      Usul Koreksi Harga
+                    </strong>
+                    <Input
+                      as="select"
+                      label="Item yang dikoreksi"
+                      value={itemKoreksiId}
+                      onChange={(e) => setItemKoreksiId(e.target.value)}
+                      options={detail.items.map((i) => ({
+                        value: i.id,
+                        label: `${i.snapshotTitle} — ${rupiahPenjualan(i.actualSellingPrice)}`,
+                      }))}
+                    />
+                    <Input
+                      type="number"
+                      min={1}
+                      label="Harga baru per unit"
+                      value={hargaKoreksi}
+                      onChange={(e) => setHargaKoreksi(e.target.value)}
+                    />
+                    <Input
+                      as="textarea"
+                      rows={2}
+                      label="Alasan koreksi (wajib)"
+                      value={alasanUsul}
+                      onChange={(e) => setAlasanUsul(e.target.value)}
+                    />
+                    <div>
+                      <Button
+                        variant="secondary"
+                        onClick={() => void kirimKoreksi('USUL_KOREKSI')}
+                        isLoading={sedangMemproses}
+                      >
+                        Kirim Usul
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {koreksiMenunggu.length > 0 && (
+                  <div className="grid gap-1 border-t border-[var(--border-subtle)] pt-3">
+                    <strong className="text-sm text-[var(--text-primary)]">
+                      Usul Menunggu Persetujuan
+                    </strong>
+                    {koreksiMenunggu.map((k) => (
+                      <div key={k.id} className="text-xs text-[var(--text-secondary)]">
+                        {rupiahPenjualan(k.hargaLama)} → {rupiahPenjualan(k.hargaBaru)} ·{' '}
+                        {k.peranPengaju} · {k.alasan}
+                        {detail.hakAkses.bisaMemutuskan && (
+                          <span className="ml-2 inline-flex gap-1">
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                void kirimKoreksi('SETUJUI_KOREKSI', k.id, k.offlineSaleId)
+                              }
+                              className="px-2 py-0.5 text-[11px]"
+                            >
+                              Setujui
+                            </Button>
+                            <Button
+                              variant="danger"
+                              onClick={() =>
+                                void kirimKoreksi('TOLAK_KOREKSI', k.id, k.offlineSaleId)
+                              }
+                              className="px-2 py-0.5 text-[11px]"
+                            >
+                              Tolak
+                            </Button>
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                    {detail.hakAkses.bisaMemutuskan && (
+                      <Input
+                        as="textarea"
+                        rows={2}
+                        label="Alasan keputusan (wajib saat menolak)"
+                        value={alasanKeputusan}
+                        onChange={(e) => setAlasanKeputusan(e.target.value)}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </Section>
+
+      {/* Modal Edit Transaksi — khusus Admin Utama (verifikasi kata sandi di server). */}
+      <Modal
+        open={Boolean(edit)}
+        onOpenChange={(buka) => {
+          if (!buka) {
+            setEdit(null)
+            setGalatEdit(null)
+          }
+        }}
+        title="Edit Transaksi"
+        size="lg"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setEdit(null)
+                setGalatEdit(null)
+              }}
+              className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated-hover)]"
+            >
+              Batal
+            </button>
+            <Button onClick={() => void simpanEditTransaksi()} isLoading={sedangMemproses}>
+              Simpan Perubahan
+            </Button>
+          </>
+        }
+      >
+        {edit && (
+          <div className="grid gap-3">
+            {galatEdit && (
+              <AlertBanner type="error" title="Gagal menyimpan" description={galatEdit} />
+            )}
+            {edit.sale.items.length > 1 && (
+              <Input
+                as="select"
+                label="Item yang diedit"
+                value={edit.itemId}
+                onChange={(e) => {
+                  const itemId = e.target.value
+                  const item = edit.sale.items.find((i) => i.id === itemId)
+                  setEdit({
+                    ...edit,
+                    itemId,
+                    kuantitas: item ? String(item.quantity) : edit.kuantitas,
+                    harga: item ? String(item.actualSellingPrice) : edit.harga,
+                  })
+                }}
+                options={edit.sale.items.map((i) => ({
+                  value: i.id,
+                  label: `${i.snapshotTitle} — ${rupiahPenjualan(i.actualSellingPrice)}`,
+                }))}
+              />
+            )}
+            <Input
+              as="select"
+              label="Saluran"
+              value={edit.saluran}
+              onChange={(e) =>
+                setEdit({
+                  ...edit,
+                  saluran: e.target.value === 'ONLINE' ? 'ONLINE' : 'OFFLINE',
+                })
+              }
+              options={[
+                { value: 'OFFLINE', label: 'Offline (Booth CFD Klaten)' },
+                { value: 'ONLINE', label: 'Online' },
+              ]}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                type="number"
+                min={1}
+                label="Kuantitas"
+                value={edit.kuantitas}
+                onChange={(e) => setEdit({ ...edit, kuantitas: e.target.value })}
+              />
+              <Input
+                type="number"
+                min={1}
+                label="Harga jual aktual per unit"
+                value={edit.harga}
+                onChange={(e) => setEdit({ ...edit, harga: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                as="select"
+                label="Diskon Transaksi"
+                value={edit.diskonTipe}
+                onChange={(e) => setEdit({ ...edit, diskonTipe: e.target.value })}
+                options={[
+                  { value: '', label: 'Tanpa diskon' },
+                  { value: 'NOMINAL', label: 'Nominal (Rp)' },
+                  { value: 'PERSEN', label: 'Persen (%)' },
+                ]}
+              />
+              <Input
+                type="number"
+                min={0}
+                label={edit.diskonTipe === 'PERSEN' ? 'Nilai Diskon (%)' : 'Nilai Diskon (Rp)'}
+                value={edit.diskonNilai}
+                onChange={(e) => setEdit({ ...edit, diskonNilai: e.target.value })}
+                disabled={!edit.diskonTipe}
+              />
+            </div>
+            <Input
+              type="text"
+              label="Catatan (opsional)"
+              value={edit.catatan}
+              onChange={(e) => setEdit({ ...edit, catatan: e.target.value })}
+            />
+            {editPratinjauDiskon && (
+              <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                Subtotal: {rupiahPenjualan(editSubtotal)}
+                {editPratinjauDiskon.nominalDiskon > 0 && (
+                  <> · Diskon: -{rupiahPenjualan(editPratinjauDiskon.nominalDiskon)}</>
+                )}
+                <br />
+                <strong>
+                  Total dibayar: {rupiahPenjualan(editPratinjauDiskon.totalAkhir)}
+                </strong>
+              </NoticeBox>
+            )}
+            <Input
+              type="password"
+              label="Kata Sandi Admin Utama"
+              helperText="Wajib untuk memverifikasi perubahan transaksi."
+              value={edit.kataSandi}
+              onChange={(e) => setEdit({ ...edit, kataSandi: e.target.value })}
+            />
+          </div>
+        )}
+      </Modal>
     </Page>
   )
 }

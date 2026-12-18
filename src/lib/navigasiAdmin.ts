@@ -17,33 +17,21 @@ export type TautanAdmin = {
   hanyaUtama?: boolean
 }
 
-/** Modul transaksi yang dikelompokkan di bawah hub Penjualan. */
+/** Modul transaksi yang dikelompokkan di bawah hub Penjualan.
+ * Mencakup pencatatan penjualan Offline (Booth CFD Klaten) dan Online.
+ * "Proses Pesanan" dan "QRIS Toko" dinonaktifkan (lihat src/lib/fiturOnline.ts)
+ * sehingga tidak lagi ditawarkan di menu.
+ */
 export const MODUL_PENJUALAN: TautanAdmin[] = [
   {
-    href: '/admin/pesanan',
-    label: 'Proses Pesanan',
-    deskripsi: 'Verifikasi bayar, jadwal, pembatalan, dan refund dalam satu halaman.',
-  },
-  {
     href: '/admin/penjualan-offline',
-    label: 'Penjualan Offline',
-    deskripsi: 'Catat transaksi tunai atau QRIS langsung di booth CFD.',
-  },
-  {
-    href: '/admin/qris',
-    label: 'QRIS Toko',
-    deskripsi: 'Atur gambar QRIS aktif toko dan riwayatnya.',
-    hanyaUtama: true,
+    label: 'Catat Penjualan',
+    deskripsi: 'Catat penjualan Offline (Booth CFD Klaten) atau Online.',
   },
 ]
 
 /** Menu utama yang tampil di panel FAB Menu Admin. */
 export const MENU_ADMIN: TautanAdmin[] = [
-  {
-    href: '/admin',
-    label: 'Dashboard Admin',
-    deskripsi: 'Ringkasan operasional toko dalam satu halaman.',
-  },
   {
     href: '/admin/banner',
     label: 'Banner Promo',

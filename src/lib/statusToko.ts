@@ -58,6 +58,66 @@ export function pesanHasilStatusToko(isOpen: boolean): string {
   return isOpen ? 'Toko dibuka kembali' : 'Toko ditutup'
 }
 
+// ---------------------------------------------------------------------------
+// Nomor WhatsApp Toko (Admin Utama)
+// ---------------------------------------------------------------------------
+
+export const PANJANG_MAKSIMAL_NOMOR_WA = 20
+
+/** Bersihkan input nomor WhatsApp dari spasi berlebih. Non-string dianggap kosong. */
+export function bersihkanNomorWhatsapp(nilai: unknown): string {
+  return typeof nilai === 'string' ? nilai.trim() : ''
+}
+
+/**
+ * Normalisasi nomor WhatsApp Indonesia ke format internasional tanpa tanda '+':
+ * `0812...` / `+62 812...` / `812...` → `62812...`.
+ * Mengembalikan string kosong bila format tidak valid.
+ */
+export function normalisasiNomorWhatsapp(nilai: unknown): string {
+  const teks = bersihkanNomorWhatsapp(nilai)
+  if (!teks || teks.length > PANJANG_MAKSIMAL_NOMOR_WA + 4) return ''
+  if (!/^\+?[\d\s().-]+$/.test(teks)) return ''
+
+  const digit = teks.replace(/\D/g, '')
+  if (!digit) return ''
+
+  let nomor = digit
+  if (nomor.startsWith('0')) nomor = `62${nomor.slice(1)}`
+  else if (nomor.startsWith('8')) nomor = `62${nomor}`
+  else if (nomor.startsWith('620')) nomor = `62${nomor.slice(3)}`
+
+  if (!/^62\d{8,13}$/.test(nomor)) return ''
+  return nomor
+}
+
+export type HasilValidasiNomorWhatsapp = {
+  valid: boolean
+  nomor: string
+  kosong: boolean
+  pesan?: string
+}
+
+/**
+ * Validasi nomor WhatsApp toko. Nilai kosong diperbolehkan untuk menghapus
+ * nomor (tombol WhatsApp di detail buku otomatis disembunyikan).
+ */
+export function validasiNomorWhatsapp(nilai: unknown): HasilValidasiNomorWhatsapp {
+  const mentah = bersihkanNomorWhatsapp(nilai)
+  if (!mentah) return { valid: true, nomor: '', kosong: true }
+
+  const nomor = normalisasiNomorWhatsapp(mentah)
+  if (!nomor) {
+    return {
+      valid: false,
+      nomor: '',
+      kosong: false,
+      pesan: 'Nomor WhatsApp tidak valid. Gunakan format 08xxxxxxxxxx atau 628xxxxxxxxxx.',
+    }
+  }
+  return { valid: true, nomor, kosong: false }
+}
+
 export type BannerTokoLibur = {
   judul: string
   deskripsi: string

@@ -7,6 +7,7 @@
 // - Status awal: pesanan MENUNGGU_PEMBAYARAN, jadwal MENUNGGU_KONFIRMASI
 
 import { NextResponse } from 'next/server'
+import { PESANAN_ONLINE_AKTIF, responsPemesananOnlineNonaktif } from '@/lib/fiturOnline'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { muatKeranjang } from '@/lib/keranjangServer'
@@ -64,6 +65,7 @@ async function ambilPesananLama(idempotencyKey: string, customerId: string) {
 }
 
 export async function POST(request: Request) {
+  if (!PESANAN_ONLINE_AKTIF) return responsPemesananOnlineNonaktif()
   try {
     const user = await getSessionUser(request)
     if (!user || user.role !== 'CUSTOMER') {

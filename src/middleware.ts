@@ -12,10 +12,16 @@
 
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import {
+  PESANAN_ONLINE_AKTIF,
+  PESAN_NONAKTIF_ONLINE,
+  adalahApiPemesananOnline,
+  tujuanPengalihanHalamanOnline,
+} from '@/lib/fiturOnline';
 
 // Fungsi helper cek butuh login
 export function butuhLogin(path: string): boolean {
-  const halamanButuhLogin = ['/account', '/admin', '/order', '/checkout', '/keranjang', '/pesanan', '/profil', '/store-status'];
+  const halamanButuhLogin = ['/account', '/admin', '/notifikasi', '/order', '/checkout', '/keranjang', '/pesanan', '/profil', '/store-status'];
   return halamanButuhLogin.some(
     (awalan) => path === awalan || path.startsWith(`${awalan}/`)
   );
@@ -51,6 +57,24 @@ function tujuanSetelahLogin(request: NextRequest): '/admin' | '/katalog' {
 
 export function middleware(request: NextRequest): NextResponse | null {
   const path = request.nextUrl.pathname;
+
+  // Mode Katalog Publik + Penjualan Offline: seluruh API pemesanan online
+  // dihentikan di tepi jaringan, termasuk endpoint admin pemrosesannya.
+  // Mengembalikan 410 agar klien lama berhenti mencoba. Cukup ubah
+  // PESANAN_ONLINE_AKTIF menjadi true untuk mengaktifkan kembali.
+  if (!PESANAN_ONLINE_AKTIF && adalahApiPemesananOnline(path)) {
+    return NextResponse.json({ error: PESAN_NONAKTIF_ONLINE }, { status: 410 });
+  }
+
+  // Halaman alur online (keranjang/checkout/pesanan & halaman adminnya)
+  // dialihkan sebelum cek login: pelanggan/pengunjung → `/`, admin → `/admin`
+  // (redirect halaman per-route tetap ada sebagai lapis kedua).
+  if (!PESANAN_ONLINE_AKTIF) {
+    const tujuanHalaman = tujuanPengalihanHalamanOnline(path);
+    if (tujuanHalaman) {
+      return NextResponse.redirect(new URL(tujuanHalaman, request.url));
+    }
+  }
 
   if (butuhLogin(path) && !punyaSesi(request)) {
     const loginBaru = new URL('/login', request.url);

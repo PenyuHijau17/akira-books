@@ -55,6 +55,83 @@ export type ItemLaba = {
   costPrice: number
 }
 
+/** Saluran pencatatan penjualan pada halaman Catat Penjualan. */
+export type SaluranPenjualan = 'OFFLINE' | 'ONLINE'
+
+export type FilterSaluranRiwayat = 'SEMUA' | SaluranPenjualan
+
+/**
+ * Normalisasi saluran penjualan dari input bebas. Nilai tidak dikenal → null
+ * agar pemanggil dapat membedakan input kosong dari input salah.
+ */
+export function normalisasiSaluranPenjualan(nilai: unknown): SaluranPenjualan | null {
+  const teks = typeof nilai === 'string' ? nilai.trim().toUpperCase() : ''
+  if (teks === 'OFFLINE' || teks === 'ONLINE') return teks
+  return null
+}
+
+/**
+ * Validasi saluran transaksi baru. Nilai kosong dianggap OFFLINE (kompatibel
+ * dengan pemanggil lama dan data historis booth CFD).
+ */
+export function validasiSaluranPenjualan(nilai: unknown): {
+  valid: boolean
+  saluran: SaluranPenjualan
+  pesan?: string
+} {
+  const teks = typeof nilai === 'string' ? nilai.trim() : ''
+  if (nilai === undefined || nilai === null || teks === '') {
+    return { valid: true, saluran: 'OFFLINE' }
+  }
+  const saluran = normalisasiSaluranPenjualan(nilai)
+  if (!saluran) {
+    return {
+      valid: false,
+      saluran: 'OFFLINE',
+      pesan: 'Saluran penjualan harus Offline atau Online',
+    }
+  }
+  return { valid: true, saluran }
+}
+
+/** Label saluran untuk tampilan (badge, detail, pesan). */
+export function labelSaluranPenjualan(saluran: string | null | undefined): string {
+  return normalisasiSaluranPenjualan(saluran) === 'ONLINE'
+    ? 'Online'
+    : 'Offline (Booth CFD Klaten)'
+}
+
+/** Label pendek saluran untuk badge dan filter. */
+export function labelPendekSaluranPenjualan(saluran: string | null | undefined): 'Offline' | 'Online' {
+  return normalisasiSaluranPenjualan(saluran) === 'ONLINE' ? 'Online' : 'Offline'
+}
+
+/** Filter riwayat: nilai kosong/tidak dikenal berarti SEMUA. */
+export function normalisasiFilterSaluran(nilai: unknown): FilterSaluranRiwayat {
+  return normalisasiSaluranPenjualan(nilai) ?? 'SEMUA'
+}
+
+/** Saring riwayat penjualan gabungan sesuai filter saluran aktif. */
+export function saringRiwayatPenjualan<T extends { saluran?: string | null }>(
+  daftar: T[],
+  filter: FilterSaluranRiwayat
+): T[] {
+  if (filter === 'SEMUA') return daftar
+  return daftar.filter(
+    (sale) => (normalisasiSaluranPenjualan(sale?.saluran) ?? 'OFFLINE') === filter
+  )
+}
+
+/** Jumlahkan pendapatan riil dari daftar penjualan yang sudah difilter. */
+export function totalPemasukanPenjualan<
+  T extends { pendapatan?: number | string | null },
+>(daftar: T[]): number {
+  return daftar.reduce((jumlah, sale) => {
+    const nilai = Number(sale?.pendapatan ?? 0)
+    return jumlah + (Number.isFinite(nilai) ? nilai : 0)
+  }, 0)
+}
+
 /**
  * DTO buku yang boleh masuk ke form penjualan offline.
  * Sengaja hanya memuat data publik: tidak ada modal/laba (GR-03).
@@ -95,6 +172,123 @@ export function validasiHargaSatuan(harga: number): { valid: boolean; alasan?: s
     return { valid: false, alasan: 'Harga jual per unit harus bilangan bulat lebih dari 0' }
   }
   return { valid: true }
+}
+
+export type HasilValidasiEditPenjualan = {
+  valid: boolean
+  alasan?: string
+  saluran: SaluranPenjualan
+  quantity: number
+  actualSellingPrice: number
+  diskonTipe: 'NOMINAL' | 'PERSEN' | null
+  diskonNilai: number
+  catatan: string | null
+}
+
+/**
+ * Validasi input Edit Transaksi penjualan (khusus Admin Utama).
+ * Aturan sama dengan pencatatan baru: kuantitas bulat >= 1, harga bulat > 0,
+ * diskon transaksi valid, catatan maksimal 500 karakter.
+ */
+export function validasiEditPenjualan(input: {
+  saluran?: unknown
+  quantity?: unknown
+  actualSellingPrice?: unknown
+  diskonTipe?: unknown
+  diskonNilai?: unknown
+  catatan?: unknown
+}): HasilValidasiEditPenjualan {
+  const cekSaluran = validasiSaluranPenjualan(input?.saluran)
+  const gagal = (alasan: string): HasilValidasiEditPenjualan => ({
+    valid: false,
+    alasan,
+    saluran: cekSaluran.saluran,
+    quantity: 0,
+    actualSellingPrice: 0,
+    diskonTipe: null,
+    diskonNilai: 0,
+    catatan: null,
+  })
+
+  if (!cekSaluran.valid) {
+    return gagal(cekSaluran.pesan || 'Saluran penjualan tidak valid')
+  }
+
+  const quantity = Number(input?.quantity)
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return gagal('Kuantitas harus bilangan bulat minimal 1')
+  }
+
+  const actualSellingPrice = Number(input?.actualSellingPrice)
+  const cekHarga = validasiHargaSatuan(actualSellingPrice)
+  if (!cekHarga.valid) {
+    return gagal(cekHarga.alasan || 'Harga jual per unit tidak valid')
+  }
+
+  const tipeMentah = String(input?.diskonTipe ?? '').trim().toUpperCase()
+  const diskonTipe =
+    tipeMentah === 'NOMINAL' || tipeMentah === 'PERSEN'
+      ? (tipeMentah as 'NOMINAL' | 'PERSEN')
+      : null
+  if (tipeMentah && !diskonTipe) {
+    return gagal('Jenis diskon transaksi tidak valid')
+  }
+
+  const diskonNilai = diskonTipe ? Number(input?.diskonNilai ?? 0) : 0
+  if (diskonTipe && (!Number.isFinite(diskonNilai) || diskonNilai <= 0)) {
+    return gagal('Nilai diskon transaksi harus lebih dari 0')
+  }
+  if (diskonTipe === 'PERSEN' && diskonNilai > 100) {
+    return gagal('Persen diskon transaksi maksimal 100')
+  }
+
+  const catatan = String(input?.catatan ?? '').trim().slice(0, 500) || null
+
+  return {
+    valid: true,
+    saluran: cekSaluran.saluran,
+    quantity,
+    actualSellingPrice,
+    diskonTipe,
+    diskonNilai: diskonTipe ? Math.trunc(diskonNilai) : 0,
+    catatan,
+  }
+}
+
+/**
+ * Hitung penyesuaian stok katalog saat kuantitas transaksi diedit.
+ * Kuantitas naik membutuhkan stok tersedia (stockTotal - stockReserved) cukup;
+ * kuantitas turun mengembalikan selisih ke stockTotal. `selisih` negatif berarti
+ * stok bertambah.
+ */
+export function hitungPenyesuaianStokEdit(args: {
+  stokTotal: number
+  stokReserved: number
+  kuantitasLama: number
+  kuantitasBaru: number
+  judul?: string | null
+}): { valid: boolean; alasan?: string; selisih: number; stokTotalBaru: number } {
+  const stokTotal = Math.max(0, Math.trunc(Number(args.stokTotal) || 0))
+  const stokReserved = Math.max(0, Math.trunc(Number(args.stokReserved) || 0))
+  const lama = Math.max(0, Math.trunc(Number(args.kuantitasLama) || 0))
+  const baru = Math.max(0, Math.trunc(Number(args.kuantitasBaru) || 0))
+  const selisih = baru - lama
+
+  if (selisih > 0) {
+    const tersedia = Math.max(0, stokTotal - stokReserved)
+    if (tersedia < selisih) {
+      const nama = String(args.judul ?? '').trim()
+      const label = nama ? `Stok buku "${nama}"` : 'Stok buku'
+      return {
+        valid: false,
+        alasan: `${label} tidak mencukupi (tersedia ${tersedia}, tambahan diminta ${selisih})`,
+        selisih,
+        stokTotalBaru: stokTotal,
+      }
+    }
+  }
+
+  return { valid: true, selisih, stokTotalBaru: Math.max(0, stokTotal - selisih) }
 }
 
 /** Format rupiah untuk tampilan penjualan offline (tanpa desimal). */

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import prisma from '@/lib/prisma'
-import { catatPenjualanOffline, ringkasanLaporanKeuangan } from '@/lib/penjualanServer'
+import {
+  catatPenjualanOffline,
+  ringkasanLaporanKeuangan,
+  ringkasanPemasukanPenjualan,
+} from '@/lib/penjualanServer'
 import { parsePeriodeLaporan } from '@/lib/penjualanOffline'
 
 /**
@@ -342,6 +346,105 @@ describe('Tahap 11 — penjualan offline atomik & keranjang terdampak (database 
         await db.offlineSaleItem.deleteMany({ where: { offlineSaleId: s.id } })
         await db.offlineSale.delete({ where: { id: s.id } })
       }
+      await db.user.delete({ where: { id: admin.id } })
+    }
+  }, 60000)
+
+  it('mencatat saluran ONLINE ke laporan online, memotong stok, dan memisahkan dari offline', async () => {
+    const db = prisma()
+    const unik = Date.now().toString(36)
+    const kunci = `uji-online-${unik}`
+    const sekarang = new Date()
+    const hariWIB = sekarang.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
+
+    const admin = await db.user.create({
+      data: {
+        email: `online12-${unik}@example.test`,
+        passwordHash: 'x',
+        name: 'Admin Uji Online',
+        role: 'ADMIN_UTAMA',
+      },
+    })
+    const kategori = await db.category.create({ data: { name: `Online12-${unik}` } })
+    const buku = await db.book.create({
+      data: {
+        code: `ONL12-${unik}`,
+        title: 'Buku Uji Online',
+        author: 'Uji',
+        publisher: 'Uji',
+        publishYear: 2026,
+        sellingPrice: 70000,
+        costPrice: 30000,
+        stockTotal: 5,
+        stockReserved: 0,
+        status: 'TERSEDIA',
+        categoryId: kategori.id,
+      },
+    })
+
+    try {
+      const periode = parsePeriodeLaporan('harian', hariWIB, sekarang)
+      const baseline = await ringkasanLaporanKeuangan(db, periode)
+      const baselinePemasukan = await ringkasanPemasukanPenjualan(db)
+
+      const hasil = await db.$transaction(
+        async (tx: any) =>
+          catatPenjualanOffline({
+            client: tx,
+            user: { id: admin.id, role: 'ADMIN_UTAMA' },
+            items: [{ bookId: buku.id, quantity: 1, actualSellingPrice: 80000 }],
+            saluran: 'ONLINE',
+            catatan: 'Pembeli online via chat',
+            idempotencyKey: kunci,
+            sekarang,
+          }),
+        { maxWait: 20000, timeout: 30000, isolationLevel: 'Serializable' }
+      )
+
+      expect(hasil.sudahAda).toBe(false)
+      expect(hasil.penjualan.saluran).toBe('ONLINE')
+
+      const bukuSesudah = await db.book.findUnique({ where: { id: buku.id } })
+      expect(bukuSesudah?.stockTotal).toBe(4)
+
+      const movement = await db.stockMovement.findFirst({ where: { bookId: buku.id } })
+      expect(movement?.type).toBe('KELUAR')
+      expect(movement?.reason).toContain('Penjualan online')
+
+      const sesudah = await ringkasanLaporanKeuangan(db, periode)
+      expect(sesudah.ringkasan.penjualanOffline).toBe(baseline.ringkasan.penjualanOffline)
+      expect(sesudah.ringkasan.penjualanOnline).toBe(
+        baseline.ringkasan.penjualanOnline + 80000
+      )
+      expect(sesudah.ringkasan.jumlahPenjualanOffline).toBe(
+        baseline.ringkasan.jumlahPenjualanOffline
+      )
+      expect(sesudah.ringkasan.jumlahOrderSelesai).toBe(
+        baseline.ringkasan.jumlahOrderSelesai + 1
+      )
+      expect(sesudah.ringkasan.unitOnline).toBe(baseline.ringkasan.unitOnline + 1)
+      expect(sesudah.ringkasan.unitOffline).toBe(baseline.ringkasan.unitOffline)
+      expect(sesudah.laba.historisOnline).toBe(baseline.laba.historisOnline + 50000)
+      expect(sesudah.laba.hitungUlangOnline).toBe(baseline.laba.hitungUlangOnline + 50000)
+      expect(sesudah.laba.historisOffline).toBe(baseline.laba.historisOffline)
+
+      // Riwayat laporan memakai kanal Online dan referensi id penjualan.
+      const entri = sesudah.riwayat.find((r) => r.referensi === hasil.penjualan.id)
+      expect(entri?.jenis).toBe('PENJUALAN_ONLINE')
+
+      const pemasukan = await ringkasanPemasukanPenjualan(db)
+      expect(pemasukan.online).toBe(baselinePemasukan.online + 80000)
+      expect(pemasukan.offline).toBe(baselinePemasukan.offline)
+      expect(pemasukan.semua).toBe(baselinePemasukan.semua + 80000)
+    } finally {
+      await db.stockMovement.deleteMany({ where: { bookId: buku.id } })
+      const sales = await db.offlineSale.findMany({ where: { recordedById: admin.id } })
+      for (const s of sales) {
+        await db.offlineSaleItem.deleteMany({ where: { offlineSaleId: s.id } })
+        await db.offlineSale.delete({ where: { id: s.id } })
+      }
+      await db.book.delete({ where: { id: buku.id } })
+      await db.category.delete({ where: { id: kategori.id } })
       await db.user.delete({ where: { id: admin.id } })
     }
   }, 60000)

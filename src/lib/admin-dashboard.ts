@@ -60,10 +60,15 @@ export type RingkasanDashboard = {
   pembatalanRefundAktif: number
   judulTersedia: number
   stokMenipis: number
-  /** Empat angka inti Dashboard Admin: antrean kerja, serah terima, uang masuk, stok. */
+  /** Angka operasional Dashboard Admin mode Katalog + Penjualan Offline. */
   perluTindakan: number
   siapDiambil: number
+  /** Jumlah transaksi penjualan offline yang dicatat hari ini (WIB). */
+  penjualanHariIni: number
+  /** Uang masuk hari ini (WIB) dari penjualan offline setelah diskon. */
   pemasukanHariIni: number
+  /** Jumlah judul buku aktif di katalog (tanpa buku hasil merge, OD-02). */
+  totalJudulBuku: number
   tokoBuka: boolean
   alasanLibur: string | null
 }
@@ -90,7 +95,9 @@ export function saringRingkasanDashboardUntukPeran(
     stokMenipis: Number(aman.stokMenipis) || 0,
     perluTindakan: Number(aman.perluTindakan) || 0,
     siapDiambil: Number(aman.siapDiambil) || 0,
+    penjualanHariIni: Number(aman.penjualanHariIni) || 0,
     pemasukanHariIni: Number(aman.pemasukanHariIni) || 0,
+    totalJudulBuku: Number(aman.totalJudulBuku) || 0,
     tokoBuka: Boolean(aman.tokoBuka),
     alasanLibur: typeof aman.alasanLibur === 'string' ? aman.alasanLibur : null,
   }
@@ -261,7 +268,7 @@ export function susunDaftarStokMenipis(
 // Kartu KPI inti (tiga angka)
 // ==========================================
 
-export type KunciKpiDashboard = 'perlu-tindakan' | 'siap-diambil' | 'pemasukan-hari-ini'
+export type KunciKpiDashboard = 'penjualan-hari-ini' | 'pemasukan-hari-ini' | 'total-judul-buku'
 
 export type VarianKpiDashboard = 'warning' | 'info' | 'success' | 'danger'
 
@@ -270,17 +277,16 @@ export type KartuKpiDashboard = {
   label: string
   keterangan: string
   nilai: number
-  satuan: 'pesanan' | 'rupiah' | 'judul'
+  satuan: 'transaksi' | 'rupiah' | 'judul'
   href: string | null
   varian: VarianKpiDashboard
 }
 
 /**
- * Tiga KPI inti dashboard: antrean kerja, serah terima, dan uang masuk.
+ * Tiga KPI inti dashboard mode Katalog + Penjualan Offline:
+ * jumlah transaksi booth hari ini, uang masuk hari ini, dan jumlah judul buku.
  * Rincian pemasukan hanya dibuka untuk Admin Utama (halaman Laporan dijaga
  * GR-02), sedangkan Admin Biasa tetap melihat angkanya tanpa tautan.
- * Kartu stok menipis sengaja tidak ditampilkan karena koleksi buku bekas
- * memang wajar memiliki 1–3 eksemplar per judul.
  */
 export function susunKartuKpiDashboard(
   ringkasan: RingkasanDashboard,
@@ -288,21 +294,12 @@ export function susunKartuKpiDashboard(
 ): KartuKpiDashboard[] {
   return [
     {
-      kunci: 'perlu-tindakan',
-      label: 'Perlu Tindakan',
-      keterangan: 'Bayar, jadwal, atau pembatalan menunggu keputusan',
-      nilai: ringkasan.perluTindakan,
-      satuan: 'pesanan',
-      href: '/admin/pesanan?tab=perlu-tindakan',
-      varian: 'warning',
-    },
-    {
-      kunci: 'siap-diambil',
-      label: 'Siap Diambil',
-      keterangan: 'Sudah dibayar dan siap diserahkan di booth CFD',
-      nilai: ringkasan.siapDiambil,
-      satuan: 'pesanan',
-      href: '/admin/pesanan?tab=siap-diambil',
+      kunci: 'penjualan-hari-ini',
+      label: 'Penjualan Hari Ini',
+      keterangan: 'Transaksi yang dicatat hari ini (WIB)',
+      nilai: ringkasan.penjualanHariIni,
+      satuan: 'transaksi',
+      href: '/admin/penjualan-offline',
       varian: 'info',
     },
     {
@@ -310,12 +307,21 @@ export function susunKartuKpiDashboard(
       label: 'Pemasukan Hari Ini',
       keterangan:
         role === 'ADMIN_UTAMA'
-          ? 'Pembayaran terverifikasi hari ini (WIB)'
-          : 'Pembayaran terverifikasi hari ini · rincian hanya Admin Utama',
+          ? 'Uang masuk dari penjualan hari ini (WIB)'
+          : 'Uang masuk dari penjualan hari ini · rincian hanya Admin Utama',
       nilai: ringkasan.pemasukanHariIni,
       satuan: 'rupiah',
       href: role === 'ADMIN_UTAMA' ? '/admin/laporan' : null,
       varian: 'success',
+    },
+    {
+      kunci: 'total-judul-buku',
+      label: 'Total Judul Buku',
+      keterangan: 'Judul aktif yang tercatat di katalog toko',
+      nilai: ringkasan.totalJudulBuku,
+      satuan: 'judul',
+      href: '/admin/buku',
+      varian: 'warning',
     },
   ]
 }
@@ -345,24 +351,18 @@ export type PintasanAdmin = {
 }
 
 const PINTASAN_BERSAMA: PintasanAdmin[] = [
-  { href: '/katalog', label: 'Kelola Buku', deskripsi: 'Judul, stok, dan katalog toko' },
-  { href: '/admin/pesanan', label: 'Proses Pesanan', deskripsi: 'Bayar, jadwal, batal, dan refund' },
-  { href: '/admin/penjualan-offline', label: 'Penjualan Offline', deskripsi: 'Penjualan langsung di booth CFD' },
-  { href: '/admin/banner', label: 'Banner Promo', deskripsi: 'Pengajuan dan pengelolaan banner' },
-  { href: '/admin/qris', label: 'QRIS Toko', deskripsi: 'Gambar QRIS aktif dan riwayatnya' },
+  { href: '/admin/penjualan-offline', label: 'Catat Penjualan', deskripsi: 'Catat penjualan offline & online' },
+  { href: '/admin/buku', label: 'Kelola Buku', deskripsi: 'Judul, stok, dan katalog toko' },
 ]
 
 const PINTASAN_ADMIN_UTAMA: PintasanAdmin[] = [
   { href: '/admin/laporan', label: 'Laporan Keuangan', deskripsi: 'Ringkasan penjualan dan transaksi (Admin Utama)' },
-  { href: '/admin/backup', label: 'Backup & Pemulihan', deskripsi: 'Arsip terenkripsi dan uji pulihkan data' },
-  { href: '/admin/pengguna', label: 'Kelola Pengguna', deskripsi: 'Akun, peran, dan status seluruh pengguna' },
 ]
 
-/** Pintasan quick actions; laporan & backup hanya untuk Admin Utama. */
+/** Pintasan cepat tiga modul inti; laporan hanya untuk Admin Utama (GR-02). */
 export function daftarPintasanAdmin(role: RoleDashboard): PintasanAdmin[] {
   if (role !== 'ADMIN_BIASA' && role !== 'ADMIN_UTAMA') return []
   return [
-    { href: '/admin', label: 'Dashboard Admin', deskripsi: 'Ringkasan operasional toko' },
     ...PINTASAN_BERSAMA,
     ...(role === 'ADMIN_UTAMA' ? PINTASAN_ADMIN_UTAMA : []),
   ]

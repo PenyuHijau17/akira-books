@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { kelasTitikBanner } from "@/lib/carouselBanner"
+import { EVENT_BANNER_BERUBAH } from "@/lib/modalBannerKlien"
 
 type Banner = {
   id: string
@@ -29,7 +30,17 @@ export default function BannerCarousel() {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [versi, setVersi] = useState(0)
   const touchStartX = useRef<number | null>(null)
+
+  // Muat ulang banner setelah banner baru ditambahkan lewat modal di Beranda.
+  useEffect(() => {
+    function segarkan() {
+      setVersi((v) => v + 1)
+    }
+    window.addEventListener(EVENT_BANNER_BERUBAH, segarkan)
+    return () => window.removeEventListener(EVENT_BANNER_BERUBAH, segarkan)
+  }, [])
 
   // Ambil banner aktif dari API publik
   useEffect(() => {
@@ -54,7 +65,7 @@ export default function BannerCarousel() {
     return () => {
       aktif = false
     }
-  }, [])
+  }, [versi])
 
   // Autoplay hanya jika lebih dari 1 banner dan tidak sedang dijeda
   useEffect(() => {

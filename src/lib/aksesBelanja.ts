@@ -1,7 +1,8 @@
 // src/lib/aksesBelanja.ts
 // Aturan tampilan fitur belanja pelanggan. 100% Bahasa Indonesia.
 // GR-02: ini hanya pembatas antarmuka — otorisasi akhir tetap ada di API
-// (setiap endpoint keranjang/checkout/pesanan/tandai sudah menolak non-Customer).
+// (setiap endpoint menolak non-Customer atau mengembalikan 410 ketika mode
+// pemesanan online dinonaktifkan, lihat src/lib/fiturOnline.ts).
 // GR-03: helper ini tidak menyentuh data modal/laba.
 
 import { adalahRoleAdmin } from '@/lib/navigasiAdmin'
@@ -28,18 +29,20 @@ export type TautanNavigasi = {
   khususPelanggan: boolean
 }
 
-/** Menu navbar atas; Keranjang dan Pesanan khusus bukan admin. */
+/** Menu navbar atas.
+ * Mode Katalog Publik + Pencatatan Penjualan Offline: tautan Keranjang dan
+ * Pesanan dihapus dari navigasi karena alur pemesanan online dinonaktifkan
+ * (lihat src/lib/fiturOnline.ts). Katalog dan Akun tetap tampil.
+ */
 export const TAUTAN_NAVIGASI: TautanNavigasi[] = [
   { href: '/katalog', label: 'Katalog', khususPelanggan: false },
-  { href: '/keranjang', label: 'Keranjang', khususPelanggan: true },
-  { href: '/pesanan', label: 'Pesanan', khususPelanggan: true },
   { href: '/account', label: 'Akun', khususPelanggan: false },
 ]
 
 /**
  * Daftar menu navbar yang boleh tampil untuk suatu peran.
- * Saat sesi masih dimuat, tautan belanja sengaja disembunyikan agar akun admin
- * tidak sempat melihat Keranjang/Pesanan sebelum perannya diketahui (GR-02).
+ * Seluruh tautan saat ini bersifat umum (Katalog, Akun); penanda
+ * khususPelanggan dipertahankan agar alur belanja mudah diaktifkan kembali.
  */
 export function tautanNavigasiUntukPeran(
   peran: unknown,
@@ -52,8 +55,8 @@ export function tautanNavigasiUntukPeran(
 }
 
 /**
- * Tombol belanja (Tandai, + Keranjang, Lihat Keranjang) hanya tampil setelah
- * sesi diketahui dan bukan admin. Pengunjung tetap melihatnya seperti biasa.
+ * Tombol aksi belanja (Tandai) hanya tampil setelah sesi diketahui dan bukan
+ * admin. Pengunjung tetap melihatnya seperti biasa.
  */
 export function bolehTampilAksiBelanja(peran: unknown, sesiMuat: boolean): boolean {
   return !sesiMuat && !adminDilarangBelanja(peran)
