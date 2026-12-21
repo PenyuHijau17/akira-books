@@ -101,7 +101,7 @@ export const Modal = ({
         {/* Jangan bungkus elemen dalam array literal: React akan mengira itu
             daftar dan memberi peringatan "unique key prop" di dev overlay. */}
         {adaFooter && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-subtle)] px-5 py-4 sm:px-6">
+          <div className="sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4 sm:px-6">
             {footer ?? (
               <>
                 {onCancel && (

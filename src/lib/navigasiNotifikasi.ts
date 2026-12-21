@@ -1,14 +1,12 @@
 // src/lib/navigasiNotifikasi.ts
 // Aturan penempatan inbox notifikasi di navigasi atas.
-// - Notifikasi kini khusus Admin (ADMIN_BIASA/ADMIN_UTAMA) untuk peringatan
-//   Sistem Toko dan aktivitas penting admin. Pelanggan/pengunjung tidak
-//   memiliki lonceng maupun lencana notifikasi pesanan.
+// - Ikon lonceng, lencana angka, dan tautan /notifikasi telah dihapus dari
+//   Header untuk seluruh peran (pengunjung, Customer, Admin Biasa, Admin Utama).
+// Helper dipertahankan sebagai kompatibilitas agar tidak ada tautan/lencana
+// notifikasi yang muncul kembali di navigasi.
 // Logika murni agar dapat diuji unit (GR-10); tanpa data modal/laba (GR-03).
 
-import { formatBadgeBelumDibaca } from '@/lib/notifikasi'
-import { adalahRoleAdmin } from '@/lib/navigasiAdmin'
-
-/** Dipertahankan untuk kompatibilitas; pelanggan tidak memakai inbox ini lagi. */
+/** Nilai lama dipertahankan untuk kompatibilitas impor. */
 export const HREF_INBOX_PESANAN = '/pesanan'
 export const HREF_INBOX_NOTIFIKASI = '/notifikasi'
 
@@ -18,27 +16,26 @@ export function pelangganMemakaiInboxPesanan(peran: unknown): boolean {
   return false
 }
 
-/** Menu Notifikasi hanya dipertahankan untuk admin. */
+/** Menu notifikasi tidak lagi ditampilkan untuk peran mana pun. */
 export function bolehTampilMenuNotifikasi(peran: unknown): boolean {
-  return adalahRoleAdmin(peran)
+  void peran
+  return false
 }
 
-/** Href yang menerima lencana notifikasi belum dibaca untuk peran tersebut. */
+/** Tidak ada tautan navigasi yang menerima lencana notifikasi. */
 export function hrefLencanaNotifikasi(peran: unknown): string | null {
-  if (adalahRoleAdmin(peran)) return HREF_INBOX_NOTIFIKASI
+  void peran
   return null
 }
 
-/**
- * Teks lencana notifikasi untuk sebuah tautan navigasi. Hanya tautan yang
- * memang menjadi inbox peran tersebut yang mendapat angka, sehingga tidak ada
- * lencana ganda antara Pesanan dan Notifikasi.
- */
+/** Teks lencana notifikasi untuk tautan navigasi selalu kosong. */
 export function lencanaNotifikasiUntukHref(
   peran: unknown,
   href: string,
   jumlah: number
 ): string {
-  if (hrefLencanaNotifikasi(peran) !== href) return ''
-  return formatBadgeBelumDibaca(jumlah)
+  void peran
+  void href
+  void jumlah
+  return ''
 }

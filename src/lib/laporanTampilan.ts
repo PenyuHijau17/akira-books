@@ -5,6 +5,8 @@
 // modal, dan refund sengaja dibuang sebelum masuk state React.
 // Hak akses tetap diverifikasi server: ADMIN_UTAMA saja (GR-02/GR-03).
 
+import { normalisasiTopPembeli } from '@/lib/penjualanOffline'
+
 export type RingkasanTampilan = {
   pembayaranTerverifikasi: number
   penjualanOnline: number
@@ -35,10 +37,25 @@ export type TopBukuTampilan = {
   unit: number
 }
 
+export type TopPembeliTampilan = {
+  pembeliId: string
+  nama: string
+  email: string
+  jumlahTransaksi: number
+  totalUnit: number
+  totalNominal: number
+}
+
+export type TopPembeliLaporanTampilan = {
+  berdasarkanJumlah: TopPembeliTampilan[]
+  berdasarkanNominal: TopPembeliTampilan[]
+}
+
 export type StatistikTampilan = {
   saluran: { online: number; offline: number }
   titik: TitikStatistikTampilan[]
   topBuku: TopBukuTampilan[]
+  topPembeli: TopPembeliLaporanTampilan
 }
 
 export type RiwayatHalamanTampilan = {
@@ -110,9 +127,12 @@ export function saringLaporanUntukTampilan(laporan: any): LaporanTampilan {
   const statistik = laporan?.statistik ?? {}
   const saluran = statistik?.saluran ?? {}
   const halaman = laporan?.riwayatHalaman ?? {}
+  const topPembeliMentah = statistik?.topPembeli ?? {}
+  const topPembeliBersih = (daftar: unknown): TopPembeliTampilan[] =>
+    normalisasiTopPembeli(daftar).slice(0, 5)
   return {
     periode: {
-      jenis: String(periode.jenis ?? 'harian'),
+      jenis: String(periode.jenis ?? 'mingguan'),
       label: String(periode.label ?? ''),
       mulai: String(periode.mulai ?? ''),
       sampai: String(periode.sampai ?? ''),
@@ -147,6 +167,10 @@ export function saringLaporanUntukTampilan(laporan: any): LaporanTampilan {
             unit: Number(buku?.unit ?? 0),
           }))
         : [],
+      topPembeli: {
+        berdasarkanJumlah: topPembeliBersih(topPembeliMentah?.berdasarkanJumlah),
+        berdasarkanNominal: topPembeliBersih(topPembeliMentah?.berdasarkanNominal),
+      },
     },
     riwayat: saringRiwayatTampilan(laporan?.riwayat),
     riwayatHalaman: {

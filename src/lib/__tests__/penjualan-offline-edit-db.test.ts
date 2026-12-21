@@ -243,6 +243,18 @@ describe('Edit Transaksi penjualan — khusus Admin Utama + konfirmasi kata sand
     )
     expect(tidakAda.status).toBe(404)
 
+    // 7b) Admin Utama tidak dapat dipilih sebagai pembeli transaksi.
+    const pembeliAdminUtama = await kirimPatch(
+      saleId,
+      { ...bodyDasar, buyerUserId: adminUtama.id },
+      { peran: 'ADMIN_UTAMA', userId: adminUtama.id }
+    )
+    expect(pembeliAdminUtama.status).toBe(400)
+    expect(pembeliAdminUtama.isi.error).toContain('bukan akun pembeli')
+    expect(
+      (await db.offlineSale.findUnique({ where: { id: saleId } }))?.buyerUserId
+    ).toBeNull()
+
     // 8) GR-03: detail untuk Admin Biasa tidak memuat laba/modal.
     const detailBiasa = await kirimGet(saleId, 'ADMIN_BIASA', adminBiasa.id)
     expect(detailBiasa.status).toBe(200)

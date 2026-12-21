@@ -39,6 +39,7 @@ const PILIHAN_SALE = {
   saluran: true,
   catatan: true,
   recordedById: true,
+  buyerUserId: true,
   idempotencyKey: true,
   diskonTipe: true,
   diskonNilai: true,
@@ -107,6 +108,30 @@ export async function GET(request: Request) {
         })
       : []
 
+    const buyerIds = [
+      ...new Set(
+        (sales as Array<any>)
+          .map((s) => String(s.buyerUserId || '').trim())
+          .filter((id) => id !== '')
+      ),
+    ]
+    const pembeliRows = buyerIds.length
+      ? await db.user.findMany({
+          where: { id: { in: buyerIds } },
+          select: { id: true, name: true, email: true },
+        })
+      : []
+    const petaPembeli = new Map<string, { id: string; name: string; email: string }>(
+      (pembeliRows as Array<any>).map((u) => [
+        String(u.id),
+        {
+          id: String(u.id),
+          name: String(u.name ?? '').trim() || 'Tanpa nama',
+          email: String(u.email ?? '').trim(),
+        },
+      ])
+    )
+
     const daftar = (sales as Array<any>).map((s) => {
       const itemSale = (items as Array<any>).filter((i) => i.offlineSaleId === s.id)
       const pendapatan = pendapatanPenjualanOffline(
@@ -129,6 +154,7 @@ export async function GET(request: Request) {
       return {
         ...s,
         soldAt: new Date(s.soldAt).toISOString(),
+        pembeli: s.buyerUserId ? petaPembeli.get(String(s.buyerUserId)) ?? null : null,
         items: itemSale,
         pendapatan,
         unit: itemSale.reduce((jumlah, i) => jumlah + Number(i.quantity), 0),
@@ -182,16 +208,32 @@ export async function POST(request: Request) {
     if (items.length > 20) return gagal('Maksimal 20 judul per transaksi', 400)
 
     const catatan = String(body.catatan || '').trim().slice(0, 500) || null
-    const diskonTipe = String(body.diskonTipe || '').trim() || null
-    const diskonNilai = Number(body.diskonNilai || 0)
-    if (diskonTipe && diskonTipe !== 'NOMINAL' && diskonTipe !== 'PERSEN') {
+    const diskonTipeMentah = String(body.diskonTipe || '').trim().toUpperCase()
+    if (diskonTipeMentah === 'PERSEN') {
+      return gagal('Diskon persen sudah tidak didukung. Gunakan diskon nominal (Rp).', 400)
+    }
+    if (diskonTipeMentah && diskonTipeMentah !== 'NOMINAL') {
       return gagal('Jenis diskon transaksi tidak valid', 400)
     }
+    const diskonTipe = diskonTipeMentah || null
+    const diskonNilai = Number(body.diskonNilai || 0)
     if (diskonTipe && (!Number.isFinite(diskonNilai) || diskonNilai <= 0)) {
       return gagal('Nilai diskon transaksi harus lebih dari 0', 400)
     }
-    if (diskonTipe === 'PERSEN' && diskonNilai > 100) {
-      return gagal('Persen diskon transaksi maksimal 100', 400)
+    if (diskonTipe && !Number.isInteger(diskonNilai)) {
+      return gagal('Nilai diskon transaksi harus bilangan bulat', 400)
+    }
+    const buyerMentah = typeof body.buyerUserId === 'string' ? body.buyerUserId.trim() : ''
+    if (buyerMentah.length > 100) return gagal('Data pembeli tidak valid', 400)
+    const buyerUserId = buyerMentah || null
+    if (buyerUserId) {
+      const pembeli = await prisma().user.findFirst({
+        where: { id: buyerUserId, isActive: true, role: { not: 'ADMIN_UTAMA' } },
+        select: { id: true },
+      })
+      if (!pembeli) {
+        return gagal('Pembeli terdaftar tidak ditemukan, tidak aktif, atau bukan akun pembeli', 400)
+      }
     }
     const idempotencyKey = String(body.idempotencyKey || '').trim()
     if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
@@ -223,6 +265,7 @@ export async function POST(request: Request) {
           catatan,
           diskonTipe,
           diskonNilai,
+          buyerUserId,
           idempotencyKey,
           sekarang: new Date(),
         })
@@ -242,6 +285,7 @@ export async function POST(request: Request) {
             newValue: {
               status: 'SELESAI',
               saluran,
+              buyerUserId,
               nominal,
               unit: ditulis.items.reduce(
                 (jumlah: number, i: any) => jumlah + Number(i.quantity || 0),

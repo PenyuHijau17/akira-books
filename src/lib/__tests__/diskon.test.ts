@@ -121,11 +121,17 @@ describe('Diskon — validasi & normalisasi input', () => {
       valid: true,
     })
     expect(
+      validasiDiskonProduk({ hargaNormal: 50000, tipe: 'PERSEN', nilai: 10 })
+    ).toEqual({
+      valid: false,
+      alasan: 'Diskon persen sudah tidak didukung. Gunakan diskon nominal (Rp).',
+    })
+    expect(
       validasiDiskonProduk({ hargaNormal: 50000, tipe: 'PERSEN', nilai: 0 }).valid
     ).toBe(false)
     expect(
-      validasiDiskonProduk({ hargaNormal: 50000, tipe: 'PERSEN', nilai: 120 }).valid
-    ).toBe(false)
+      validasiDiskonProduk({ hargaNormal: 50000, tipe: 'NOMINAL', nilai: 5000 }).valid
+    ).toBe(true)
     expect(
       validasiDiskonProduk({ hargaNormal: 50000, tipe: 'NOMINAL', nilai: 60000 }).valid
     ).toBe(false)
@@ -155,16 +161,25 @@ describe('Diskon — validasi & normalisasi input', () => {
 
     const hasil = susunDataDiskon({
       hargaNormal: 50000,
-      tipe: 'PERSEN',
-      nilai: 10,
+      tipe: 'NOMINAL',
+      nilai: 5000,
       mulai: '2026-12-01',
       akhir: '2026-12-31',
     })
     expect(hasil.valid).toBe(true)
-    expect(hasil.data.discountType).toBe('PERSEN')
-    expect(hasil.data.discountValue).toBe(10)
+    expect(hasil.data.discountType).toBe('NOMINAL')
+    expect(hasil.data.discountValue).toBe(5000)
     expect(hasil.data.discountStartAt).toBeInstanceOf(Date)
     expect(hasil.data.discountEndAt).toBeInstanceOf(Date)
+
+    const persenDitolak = susunDataDiskon({
+      hargaNormal: 50000,
+      tipe: 'PERSEN',
+      nilai: 10,
+    })
+    expect(persenDitolak.valid).toBe(false)
+    expect(persenDitolak.alasan).toContain('nominal')
+    expect(persenDitolak.data.discountType).toBeNull()
   })
 
   it('menyusun label diskon untuk UI', () => {

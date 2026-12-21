@@ -22,23 +22,49 @@ describe('Validasi Edit Transaksi penjualan (khusus Admin Utama)', () => {
       diskonTipe: 'NOMINAL',
       diskonNilai: 10000,
       catatan: 'Koreksi nota lapak',
+      buyerUserId: null,
     })
   })
 
-  it('menerima saluran ONLINE dan diskon persen', () => {
+  it('menerima saluran ONLINE dan pembeli terdaftar opsional', () => {
+    const hasil = validasiEditPenjualan({
+      saluran: 'ONLINE',
+      quantity: 1,
+      actualSellingPrice: 70000,
+      diskonTipe: 'NOMINAL',
+      diskonNilai: 5000,
+      buyerUserId: '  user-pembeli-1  ',
+      catatan: '',
+    })
+    expect(hasil.valid).toBe(true)
+    expect(hasil.saluran).toBe('ONLINE')
+    expect(hasil.diskonTipe).toBe('NOMINAL')
+    expect(hasil.diskonNilai).toBe(5000)
+    expect(hasil.buyerUserId).toBe('user-pembeli-1')
+    expect(hasil.catatan).toBeNull()
+  })
+
+  it('menolak diskon persen pada input baru', () => {
     const hasil = validasiEditPenjualan({
       saluran: 'ONLINE',
       quantity: 1,
       actualSellingPrice: 70000,
       diskonTipe: 'persen',
       diskonNilai: 10,
-      catatan: '',
     })
-    expect(hasil.valid).toBe(true)
-    expect(hasil.saluran).toBe('ONLINE')
-    expect(hasil.diskonTipe).toBe('PERSEN')
-    expect(hasil.diskonNilai).toBe(10)
-    expect(hasil.catatan).toBeNull()
+    expect(hasil.valid).toBe(false)
+    expect(hasil.alasan).toContain('Diskon persen sudah tidak didukung')
+  })
+
+  it('menolak ID pembeli yang terlalu panjang', () => {
+    const hasil = validasiEditPenjualan({
+      saluran: 'OFFLINE',
+      quantity: 1,
+      actualSellingPrice: 50000,
+      buyerUserId: 'x'.repeat(101),
+    })
+    expect(hasil.valid).toBe(false)
+    expect(hasil.alasan).toContain('pembeli')
   })
 
   it('menganggap saluran kosong sebagai OFFLINE dan tanpa diskon', () => {
@@ -87,7 +113,7 @@ describe('Validasi Edit Transaksi penjualan (khusus Admin Utama)', () => {
     }
   })
 
-  it('menolak diskon tidak valid (tipe asing, nilai nol/negatif, persen > 100)', () => {
+  it('menolak diskon tidak valid (tipe asing, nilai nol/negatif, persen ditolak)', () => {
     expect(
       validasiEditPenjualan({
         saluran: 'OFFLINE',
@@ -114,7 +140,7 @@ describe('Validasi Edit Transaksi penjualan (khusus Admin Utama)', () => {
         quantity: 1,
         actualSellingPrice: 50000,
         diskonTipe: 'PERSEN',
-        diskonNilai: 101,
+        diskonNilai: 10,
       }).valid
     ).toBe(false)
   })

@@ -14,7 +14,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardFooter,
   CardHeader,
   Input,
   Modal,
@@ -23,6 +22,7 @@ import {
   PageHeader,
   Section,
 } from '@/components/ui'
+import { PilihPembeli } from '@/components/admin/PilihPembeli'
 import { hitungDiskonTransaksi, labelPersenDiskon } from '@/lib/diskon'
 import {
   EVENT_PENJUALAN_BERUBAH,
@@ -34,9 +34,12 @@ import {
   labelSaluranPenjualan,
   normalisasiFilterSaluran,
   normalisasiSaluranPenjualan,
+  OPSI_PERIODE_LAPORAN,
+  PERIODE_DEFAULT_LAPORAN,
   saringRiwayatPenjualan,
   totalPemasukanPenjualan,
   type FilterSaluranRiwayat,
+  type PembeliRingkas,
   type SaluranPenjualan,
 } from '@/lib/penjualanOffline'
 import {
@@ -93,45 +96,72 @@ function GrafikTren({ titik }: { titik: TitikStatistikTampilan[] }) {
     return <NoticeBox variant="muted">Belum ada data untuk digambarkan.</NoticeBox>
   }
 
+  // Tinggi batang minimal untuk nilai > 0; nilai Rp 0 tetap punya garis dasar
+  // tipis (placeholder) agar kedua slot Online (kiri) & Offline (kanan) selalu ada.
+  const tinggiBatang = (nilai: number) =>
+    nilai > 0 ? `${Math.max(4, (nilai / maks) * 100)}%` : '2px'
+
   return (
-    <div>
+    <div className="w-full min-w-0 max-w-full">
       <div className="flex items-end gap-1 overflow-x-auto pb-1">
         {titik.map((t, indeks) => {
           const total = t.online + t.offline
           return (
             <div
               key={`${t.label}-${indeks}`}
-              className="flex min-w-[16px] flex-1 flex-col items-center gap-1"
+              className="flex min-w-[24px] flex-1 flex-col items-center gap-1"
               title={`${t.label} — Online ${rupiah(t.online)}, Offline ${rupiah(t.offline)}`}
             >
-              <div className="flex h-36 w-full items-end justify-center gap-[2px]">
+              <div className="flex h-36 w-full items-end justify-center gap-[3px] border-b border-[var(--border-subtle)] px-[2px]">
                 <div
-                  className="w-1/2 rounded-t bg-[var(--accent-primary)]"
-                  style={{ height: `${Math.max(t.online > 0 ? 4 : 0, (t.online / maks) * 100)}%` }}
+                  role="img"
+                  aria-label={`Online ${t.label}: ${rupiah(t.online)}`}
+                  data-slot="bar-online"
+                  className="w-1/2 rounded-t"
+                  style={{
+                    height: tinggiBatang(t.online),
+                    minHeight: t.online > 0 ? 3 : 2,
+                    backgroundColor: '#3B82F6',
+                    opacity: t.online > 0 ? 1 : 0.35,
+                  }}
                 />
                 <div
-                  className="w-1/2 rounded-t bg-[var(--accent-soft)]"
+                  role="img"
+                  aria-label={`Offline ${t.label}: ${rupiah(t.offline)}`}
+                  data-slot="bar-offline"
+                  className="w-1/2 rounded-t"
                   style={{
-                    height: `${Math.max(t.offline > 0 ? 4 : 0, (t.offline / maks) * 100)}%`,
+                    height: tinggiBatang(t.offline),
+                    minHeight: t.offline > 0 ? 3 : 2,
+                    backgroundColor: '#F97316',
+                    opacity: t.offline > 0 ? 1 : 0.35,
                   }}
                 />
               </div>
-              <span className="whitespace-nowrap text-[9px] text-[var(--text-muted)]">
+              <span className="whitespace-nowrap text-[9px] font-medium text-[var(--text-secondary)]">
                 {t.label}
               </span>
               <span className="text-[9px] text-[var(--text-muted)]">
-                {total > 0 ? rupiah(total) : '—'}
+                {rupiah(total)}
               </span>
             </div>
           )
         })}
       </div>
-      <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[var(--accent-primary)]" /> Online
+      <div className="mt-3 flex flex-wrap gap-4 text-[11px] font-medium text-[var(--text-primary)]">
+        <span className="flex items-center gap-1.5">
+          <span
+            className="inline-block h-3 w-3 rounded-sm"
+            style={{ backgroundColor: '#3B82F6' }}
+          />{' '}
+          Online (kiri)
         </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[var(--accent-soft)]" /> Offline
+        <span className="flex items-center gap-1.5">
+          <span
+            className="inline-block h-3 w-3 rounded-sm"
+            style={{ backgroundColor: '#F97316' }}
+          />{' '}
+          Offline (kanan)
         </span>
       </div>
     </div>
@@ -160,6 +190,8 @@ type Penjualan = {
   status: string
   saluran?: string | null
   catatan: string | null
+  buyerUserId?: string | null
+  pembeli?: PembeliRingkas | null
   pendapatan: number
   unit: number
   items: ItemPenjualan[]
@@ -180,6 +212,7 @@ type FormEditTransaksi = {
   diskonTipe: string
   diskonNilai: string
   catatan: string
+  pembeli: PembeliRingkas | null
   kataSandi: string
 }
 
@@ -209,6 +242,7 @@ type Detail = {
     status: string
     saluran?: string | null
     catatan: string | null
+    pembeli?: PembeliRingkas | null
   }
   items: ItemPenjualan[]
   koreksi: Koreksi[]
@@ -222,7 +256,7 @@ const kunciBaru = () =>
 
 export default function HalamanLaporanKeuangan() {
   const [diizinkan, setDiizinkan] = useState<boolean | null>(null)
-  const [jenis, setJenis] = useState('harian')
+  const [jenis, setJenis] = useState<string>(PERIODE_DEFAULT_LAPORAN)
   const [tanggalFilter, setTanggalFilter] = useState('')
   const [halaman, setHalaman] = useState(1)
   const [laporan, setLaporan] = useState<LaporanTampilan | null>(null)
@@ -234,6 +268,7 @@ export default function HalamanLaporanKeuangan() {
   const [daftarPenjualan, setDaftarPenjualan] = useState<Penjualan[]>([])
   const [filterSaluran, setFilterSaluran] = useState<FilterSaluranRiwayat>('SEMUA')
   const [ringkasanPemasukan, setRingkasanPemasukan] = useState<RingkasanPemasukan | null>(null)
+  const [riwayatTransaksiTerbuka, setRiwayatTransaksiTerbuka] = useState(false)
   const [bisaLihatKeuangan, setBisaLihatKeuangan] = useState(false)
   const [sedangMemuatRiwayat, setSedangMemuatRiwayat] = useState(true)
   const [galatRiwayat, setGalatRiwayat] = useState<string | null>(null)
@@ -247,6 +282,29 @@ export default function HalamanLaporanKeuangan() {
   const [edit, setEdit] = useState<FormEditTransaksi | null>(null)
   const [galatEdit, setGalatEdit] = useState<string | null>(null)
   const [sedangMemproses, setSedangMemproses] = useState(false)
+  const [sesiBerakhir, setSesiBerakhir] = useState(false)
+  const [tabTopPembeli, setTabTopPembeli] = useState<'jumlah' | 'nominal'>('jumlah')
+
+  function galatDariRespons(res: Response, isi: any, cadangan: string): string {
+    if (res.status === 401) {
+      setSesiBerakhir(true)
+      return 'Sesi Anda telah berakhir. Silakan masuk kembali untuk melanjutkan.'
+    }
+    return isi?.error || cadangan
+  }
+
+  async function masukKembali() {
+    try {
+      await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      })
+    } catch {
+      // abaikan; cookie tetap dibersihkan saat pengguna masuk ulang
+    }
+    window.location.href = '/?auth=masuk&redirect=%2Fadmin%2Flaporan'
+  }
 
   useEffect(() => {
     let aktif = true
@@ -282,7 +340,8 @@ export default function HalamanLaporanKeuangan() {
         cache: 'no-store',
       })
       const isi = await res.json()
-      if (!res.ok) throw new Error(isi?.error || 'Gagal memuat laporan keuangan')
+      if (!res.ok) throw new Error(galatDariRespons(res, isi, 'Gagal memuat laporan keuangan'))
+      setSesiBerakhir(false)
       setLaporan(saringLaporanUntukTampilan(isi))
     } catch (error: any) {
       setLaporan(null)
@@ -305,7 +364,7 @@ export default function HalamanLaporanKeuangan() {
     try {
       const res = await fetch('/api/admin/penjualan-offline', { cache: 'no-store' })
       const isi = await res.json()
-      if (!res.ok) throw new Error(isi?.error || 'Gagal memuat riwayat penjualan')
+      if (!res.ok) throw new Error(galatDariRespons(res, isi, 'Gagal memuat riwayat penjualan'))
       setDaftarPenjualan(Array.isArray(isi.daftar) ? isi.daftar : [])
       setKoreksiMenunggu(Array.isArray(isi.koreksiMenunggu) ? isi.koreksiMenunggu : [])
       setBisaLihatKeuangan(Boolean(isi?.hakAkses?.bisaLihatKeuangan))
@@ -342,7 +401,7 @@ export default function HalamanLaporanKeuangan() {
         cache: 'no-store',
       })
       const isi = await res.json()
-      if (!res.ok) throw new Error(isi?.error || 'Gagal memuat detail penjualan')
+      if (!res.ok) throw new Error(galatDariRespons(res, isi, 'Gagal memuat detail penjualan'))
       setDetail(isi as Detail)
       setTerpilih(id)
       setItemKoreksiId(isi?.items?.[0]?.id || '')
@@ -377,7 +436,7 @@ export default function HalamanLaporanKeuangan() {
         }),
       })
       const isi = await res.json()
-      if (!res.ok) throw new Error(isi?.error || 'Koreksi gagal diproses')
+      if (!res.ok) throw new Error(galatDariRespons(res, isi, 'Koreksi gagal diproses'))
       setPesan({ jenis: 'info', teks: isi.pesan || 'Koreksi berhasil diproses.' })
       setAlasanUsul('')
       setAlasanKeputusan('')
@@ -393,6 +452,15 @@ export default function HalamanLaporanKeuangan() {
     const item = sale.items[0]
     if (!item) return
     setGalatEdit(null)
+    // Data historis PERSEN tetap bisa diedit: dikonversi ke nominal setara.
+    const diskonPersen = String(sale.diskonTipe || '').toUpperCase() === 'PERSEN'
+    const nominalPersen = diskonPersen
+      ? hitungDiskonTransaksi(
+          Number(sale.totalSebelumDiskon ?? sale.pendapatan ?? 0),
+          'PERSEN',
+          Number(sale.diskonNilai || 0)
+        ).nominalDiskon
+      : 0
     setEdit({
       sale,
       itemId: item.id,
@@ -400,11 +468,16 @@ export default function HalamanLaporanKeuangan() {
       kuantitas: String(item.quantity),
       harga: String(item.actualSellingPrice),
       diskonTipe:
-        sale.diskonTipe === 'NOMINAL' || sale.diskonTipe === 'PERSEN'
-          ? sale.diskonTipe
-          : '',
-      diskonNilai: String(sale.diskonNilai ?? 0),
+        String(sale.diskonTipe || '').toUpperCase() === 'NOMINAL'
+          ? 'NOMINAL'
+          : diskonPersen && nominalPersen > 0
+            ? 'NOMINAL'
+            : '',
+      diskonNilai: diskonPersen
+        ? String(nominalPersen)
+        : String(sale.diskonNilai ?? 0),
       catatan: sale.catatan || '',
+      pembeli: sale.pembeli ?? null,
       kataSandi: '',
     })
   }
@@ -441,10 +514,11 @@ export default function HalamanLaporanKeuangan() {
           diskonTipe: edit.diskonTipe || null,
           diskonNilai: edit.diskonTipe ? Number(edit.diskonNilai || 0) : 0,
           catatan: edit.catatan,
+          buyerUserId: edit.pembeli?.id || null,
         }),
       })
       const isi = await res.json()
-      if (!res.ok) throw new Error(isi?.error || 'Gagal mengedit transaksi')
+      if (!res.ok) throw new Error(galatDariRespons(res, isi, 'Gagal mengedit transaksi'))
       setEdit(null)
       await Promise.all([muatRiwayat(), muatLaporan()])
       if (terpilih === idSale) await muatDetail(idSale)
@@ -487,12 +561,14 @@ export default function HalamanLaporanKeuangan() {
     : null
 
   function gantiJenis(nilai: string) {
-    setJenis(nilai)
+    // Nilai tak dikenal jatuh ke default (Harian).
+    const valid = OPSI_PERIODE_LAPORAN.some((opsi) => opsi.value === nilai)
+    const terpilih = valid ? nilai : PERIODE_DEFAULT_LAPORAN
+    setJenis(terpilih)
     setHalaman(1)
     const hariIni = tanggalWIBHariIni()
-    if (nilai === 'harian' || nilai === 'mingguan') setTanggalFilter(hariIni)
-    if (nilai === 'bulanan') setTanggalFilter(hariIni.slice(0, 7))
-    if (nilai === 'tahunan') setTanggalFilter(hariIni.slice(0, 4))
+    if (terpilih === 'harian' || terpilih === 'mingguan') setTanggalFilter(hariIni)
+    if (terpilih === 'bulanan') setTanggalFilter(hariIni.slice(0, 7))
   }
 
   function terapkanFilter() {
@@ -519,24 +595,41 @@ export default function HalamanLaporanKeuangan() {
     )
   }
 
+  const daftarTopPembeli = laporan
+    ? tabTopPembeli === 'jumlah'
+      ? laporan.statistik.topPembeli.berdasarkanJumlah
+      : laporan.statistik.topPembeli.berdasarkanNominal
+    : []
+
   const pakaiTanggal = jenis === 'harian' || jenis === 'mingguan'
   const infoHalaman = laporan?.riwayatHalaman
   const petunjukPeriode =
-    jenis === 'mingguan'
-      ? 'Rentang Senin–Minggu dihitung dari tanggal yang dipilih.'
-      : jenis === 'harian'
-        ? 'Ringkasan transaksi pada tanggal yang dipilih (WIB).'
-        : jenis === 'bulanan'
-          ? 'Ringkasan seluruh hari pada bulan yang dipilih (WIB).'
-          : 'Ringkasan seluruh bulan pada tahun yang dipilih (WIB).'
+    jenis === 'harian'
+      ? 'Ringkasan satu hari penuh (WIB) pada tanggal yang dipilih.'
+      : jenis === 'mingguan'
+        ? 'Rentang Senin–Minggu dihitung dari tanggal yang dipilih.'
+        : 'Ringkasan seluruh hari pada bulan yang dipilih (WIB).'
 
   return (
     <Page>
       <PageHeader
         title="Laporan Keuangan"
-        notice="Ringkasan harian, mingguan, bulanan, atau tahunan dalam zona waktu WIB (Asia/Jakarta). Pemasukan berasal dari pembayaran terverifikasi; penjualan dihitung saat buku diserahkan atau penjualan offline dicatat."
+        notice="Ringkasan harian, mingguan, atau bulanan dalam zona waktu WIB (Asia/Jakarta). Pemasukan berasal dari pembayaran terverifikasi; penjualan dihitung saat buku diserahkan atau penjualan offline dicatat."
         noticeVariant="muted"
       />
+
+      {sesiBerakhir && (
+        <Section>
+          <AlertBanner
+            type="error"
+            title="Sesi berakhir"
+            description="Sesi Anda telah berakhir atau dicabut. Masuk kembali untuk melanjutkan mengelola laporan."
+          />
+          <div className="mt-3">
+            <Button onClick={() => void masukKembali()}>Masuk Kembali</Button>
+          </div>
+        </Section>
+      )}
 
       {pesan && (
         <Section>
@@ -556,28 +649,20 @@ export default function HalamanLaporanKeuangan() {
                 label="Periode"
                 value={jenis}
                 onChange={(e) => gantiJenis(e.target.value)}
-                options={[
-                  { value: 'harian', label: 'Harian' },
-                  { value: 'mingguan', label: 'Mingguan (Senin–Minggu)' },
-                  { value: 'bulanan', label: 'Bulanan' },
-                  { value: 'tahunan', label: 'Tahunan' },
-                ]}
+                options={OPSI_PERIODE_LAPORAN.map((opsi) => ({
+                  value: opsi.value,
+                  label: opsi.label,
+                }))}
               />
               <Input
-                type={
-                  pakaiTanggal ? 'date' : jenis === 'bulanan' ? 'month' : 'number'
-                }
+                type={pakaiTanggal ? 'date' : 'month'}
                 label={
-                  pakaiTanggal
-                    ? jenis === 'mingguan'
-                      ? 'Tanggal dalam minggu'
-                      : 'Tanggal'
+                  jenis === 'mingguan'
+                    ? 'Tanggal dalam minggu'
                     : jenis === 'bulanan'
                       ? 'Bulan'
-                      : 'Tahun'
+                      : 'Tanggal'
                 }
-                min={jenis === 'tahunan' ? 2000 : undefined}
-                max={jenis === 'tahunan' ? 2100 : undefined}
                 value={tanggalFilter}
                 onChange={(e) => setTanggalFilter(e.target.value)}
               />
@@ -637,6 +722,16 @@ export default function HalamanLaporanKeuangan() {
                     judul="Penjualan Offline"
                     nilai={rupiah(laporan.ringkasan.penjualanOffline)}
                   />
+                  <div className="pt-1">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setRiwayatTransaksiTerbuka(true)}
+                      className="h-[36px] px-3 text-xs"
+                    >
+                      Lihat Riwayat Transaksi
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
 
@@ -673,22 +768,14 @@ export default function HalamanLaporanKeuangan() {
               </Card>
             </div>
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr)',
-                gap: '1rem',
-                marginTop: '1rem',
-              }}
-              className="max-lg:grid-cols-1"
-            >
-              <Card>
+            <div className="mt-4 grid min-w-0 gap-4">
+              <Card className="min-w-0 overflow-hidden">
                 <CardHeader>
                   <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
                     Tren Pemasukan Online vs Offline
                   </h2>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="min-w-0">
                   <GrafikTren titik={laporan.statistik.titik} />
                   <div
                     style={{
@@ -709,7 +796,8 @@ export default function HalamanLaporanKeuangan() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+              <Card className="min-w-0 overflow-hidden">
                 <CardHeader>
                   <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
                     Top 5 Buku Terlaris
@@ -770,124 +858,130 @@ export default function HalamanLaporanKeuangan() {
                   )}
                 </CardContent>
               </Card>
+
+              <Card className="min-w-0 overflow-hidden">
+                <CardHeader>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
+                      Top Pembeli
+                    </h2>
+                    <div
+                      role="group"
+                      aria-label="Urutan Top Pembeli"
+                      className="flex flex-wrap items-center gap-1"
+                    >
+                      <Button
+                        variant={tabTopPembeli === 'jumlah' ? 'primary' : 'secondary'}
+                        aria-pressed={tabTopPembeli === 'jumlah'}
+                        onClick={() => setTabTopPembeli('jumlah')}
+                        className="px-2.5 py-1 text-[11px]"
+                      >
+                        Berdasarkan Jumlah
+                      </Button>
+                      <Button
+                        variant={tabTopPembeli === 'nominal' ? 'primary' : 'secondary'}
+                        aria-pressed={tabTopPembeli === 'nominal'}
+                        onClick={() => setTabTopPembeli('nominal')}
+                        className="px-2.5 py-1 text-[11px]"
+                      >
+                        Berdasarkan Nominal
+                      </Button>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent style={{ display: 'grid', gap: '0.5rem' }}>
+                  {daftarTopPembeli.length === 0 ? (
+                    <NoticeBox variant="muted">
+                      Belum ada pembelian dari pembeli terdaftar pada periode ini.
+                    </NoticeBox>
+                  ) : (
+                    daftarTopPembeli.map((pembeli, indeks) => (
+                      <div
+                        key={pembeli.pembeliId}
+                        style={{
+                          display: 'flex',
+                          gap: '0.6rem',
+                          alignItems: 'center',
+                          borderBottom: '1px solid var(--border-subtle)',
+                          paddingBottom: '0.45rem',
+                        }}
+                      >
+                        <span
+                          style={{
+                            flexShrink: 0,
+                            width: '1.4rem',
+                            height: '1.4rem',
+                            borderRadius: '9999px',
+                            display: 'grid',
+                            placeItems: 'center',
+                            background: 'var(--bg-surface-muted)',
+                            color: 'var(--accent-primary)',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {indeks + 1}
+                        </span>
+                        <span style={{ minWidth: 0, flex: 1 }}>
+                          <span
+                            style={{
+                              display: 'block',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              color: 'var(--text-primary)',
+                              fontSize: '0.9rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {pembeli.nama}
+                          </span>
+                          <span
+                            style={{
+                              display: 'block',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              fontSize: '0.78rem',
+                              color: 'var(--text-muted)',
+                            }}
+                          >
+                            {pembeli.email || 'Tanpa email'}
+                          </span>
+                        </span>
+                        <span
+                          style={{
+                            flexShrink: 0,
+                            textAlign: 'right',
+                            color: 'var(--text-primary)',
+                            fontSize: '0.82rem',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {tabTopPembeli === 'jumlah'
+                            ? `${pembeli.jumlahTransaksi} transaksi`
+                            : rupiah(pembeli.totalNominal)}
+                          <span
+                            style={{
+                              display: 'block',
+                              fontSize: '0.72rem',
+                              fontWeight: 400,
+                              color: 'var(--text-muted)',
+                            }}
+                          >
+                            {tabTopPembeli === 'jumlah'
+                              ? `${pembeli.totalUnit} unit · ${rupiah(pembeli.totalNominal)}`
+                              : `${pembeli.jumlahTransaksi} transaksi · ${pembeli.totalUnit} unit`}
+                          </span>
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </CardContent>
+              </Card>
+              </div>
             </div>
 
-            <Card style={{ marginTop: '1rem' }}>
-              <CardHeader>
-                <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)' }}>
-                  Riwayat Transaksi
-                </h2>
-              </CardHeader>
-              <CardContent>
-                {laporan.riwayat.length === 0 ? (
-                  <NoticeBox variant="muted">Tidak ada transaksi pada periode ini.</NoticeBox>
-                ) : (
-                  <div className={KELAS_WADAH_TABEL_GULIR}>
-                    <table
-                      style={{
-                        width: '100%',
-                        borderCollapse: 'collapse',
-                        fontSize: '0.9rem',
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      <thead>
-                        <tr>
-                          <th
-                            className={KELAS_KEPALA_TABEL_MENEMPEL}
-                            style={{ textAlign: 'left', padding: '0.4rem' }}
-                          >
-                            Waktu
-                          </th>
-                          <th
-                            className={KELAS_KEPALA_TABEL_MENEMPEL}
-                            style={{ textAlign: 'left', padding: '0.4rem' }}
-                          >
-                            Kanal
-                          </th>
-                          <th
-                            className={KELAS_KEPALA_TABEL_MENEMPEL}
-                            style={{ textAlign: 'left', padding: '0.4rem' }}
-                          >
-                            Kode Transaksi / Pesanan
-                          </th>
-                          <th
-                            className={KELAS_KEPALA_TABEL_MENEMPEL}
-                            style={{ textAlign: 'right', padding: '0.4rem' }}
-                          >
-                            Nominal
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {laporan.riwayat.map((entri, indeks) => {
-                          const info = infoKanalRiwayat(entri.jenis)
-                          return (
-                            <tr
-                              key={`${entri.jenis}-${entri.referensi}-${indeks}`}
-                              style={{ borderBottom: '1px solid var(--border-subtle)' }}
-                            >
-                              <td style={{ padding: '0.55rem 0.4rem', whiteSpace: 'nowrap' }}>
-                                {tanggal(entri.waktu)} WIB
-                              </td>
-                              <td style={{ padding: '0.55rem 0.4rem' }}>
-                                <Badge variant={info.kanal === 'Online' ? 'info' : 'neutral'}>
-                                  {info.kanal}
-                                </Badge>
-                              </td>
-                              <td style={{ padding: '0.55rem 0.4rem' }}>
-                                {info.label} · {entri.referensi}
-                              </td>
-                              <td style={{ padding: '0.55rem 0.4rem', textAlign: 'right' }}>
-                                <strong>{rupiah(entri.nominal)}</strong>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-              <CardFooter
-                style={{
-                  display: 'flex',
-                  gap: '0.6rem',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <Button variant="secondary" onClick={muatLaporan} isLoading={sedangMemuat}>
-                  Muat Ulang
-                </Button>
-                {infoHalaman && (
-                  <>
-                    <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                      Halaman {infoHalaman.halaman} dari {infoHalaman.totalHalaman} ·{' '}
-                      {infoHalaman.total} transaksi
-                    </span>
-                    <span style={{ display: 'flex', gap: '0.4rem' }}>
-                      <Button
-                        variant="secondary"
-                        onClick={() => gantiHalaman(infoHalaman.halaman - 1)}
-                        disabled={infoHalaman.halaman <= 1 || sedangMemuat}
-                      >
-                        Sebelumnya
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        onClick={() => gantiHalaman(infoHalaman.halaman + 1)}
-                        disabled={
-                          infoHalaman.halaman >= infoHalaman.totalHalaman || sedangMemuat
-                        }
-                      >
-                        Berikutnya
-                      </Button>
-                    </span>
-                  </>
-                )}
-              </CardFooter>
-            </Card>
           </>
         </Section>
       )}
@@ -900,40 +994,47 @@ export default function HalamanLaporanKeuangan() {
       >
         <Card>
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {(
-                  [
-                    ['SEMUA', 'Semua'],
-                    ['OFFLINE', 'Offline'],
-                    ['ONLINE', 'Online'],
-                  ] as Array<[FilterSaluranRiwayat, string]>
-                ).map(([nilai, label]) => (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div
+                  role="group"
+                  aria-label="Filter saluran penjualan"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {(
+                    [
+                      ['SEMUA', 'Semua'],
+                      ['OFFLINE', 'Offline'],
+                      ['ONLINE', 'Online'],
+                    ] as Array<[FilterSaluranRiwayat, string]>
+                  ).map(([nilai, label]) => (
+                    <Button
+                      key={nilai}
+                      variant={filterSaluran === nilai ? 'primary' : 'secondary'}
+                      aria-pressed={filterSaluran === nilai}
+                      onClick={() => setFilterSaluran(normalisasiFilterSaluran(nilai))}
+                      className="h-[38px] px-3 text-xs"
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
-                    key={nilai}
-                    variant={filterSaluran === nilai ? 'primary' : 'secondary'}
-                    onClick={() => setFilterSaluran(normalisasiFilterSaluran(nilai))}
-                    className="px-3 py-1.5 text-xs"
+                    variant="secondary"
+                    onClick={() => void muatRiwayat()}
+                    isLoading={sedangMemuatRiwayat}
+                    className="h-[38px] px-3 text-xs"
                   >
-                    {label}
+                    Muat Ulang
                   </Button>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  onClick={() => bukaModalCatatPenjualan()}
-                  className="px-3 py-1.5 text-xs"
-                >
-                  Catat Penjualan
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => void muatRiwayat()}
-                  isLoading={sedangMemuatRiwayat}
-                  className="px-3 py-1.5 text-xs"
-                >
-                  Muat Ulang
-                </Button>
+                  <Button
+                    onClick={() => bukaModalCatatPenjualan()}
+                    className="h-[38px] px-3 text-xs"
+                  >
+                    Catat Penjualan
+                  </Button>
+                </div>
               </div>
             </div>
           </CardHeader>
@@ -959,21 +1060,27 @@ export default function HalamanLaporanKeuangan() {
             ) : (
               daftarTampil.map((s) => {
                 const saluranSale = normalisasiSaluranPenjualan(s.saluran) ?? 'OFFLINE'
+                const judulBuku = s.items.map((i) => i.snapshotTitle).join(', ') || 'Penjualan'
+                const pembeliLabel = s.pembeli
+                  ? `${s.pembeli.name} (${s.pembeli.email})`
+                  : 'Pembeli umum'
                 return (
                   <div
                     key={s.id}
-                    className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
-                    style={{
-                      background: terpilih === s.id ? 'var(--bg-elevated)' : undefined,
-                    }}
+                    className={[
+                      'group flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-xl border p-3.5 transition',
+                      terpilih === s.id
+                        ? 'border-[var(--accent-soft)] bg-[var(--bg-elevated)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]',
+                    ].join(' ')}
                   >
                     <button
                       type="button"
                       onClick={() => void muatDetail(s.id)}
-                      className="min-w-0 flex-1 cursor-pointer text-left"
+                      className="min-w-[200px] flex-1 cursor-pointer text-left"
                       style={{ color: 'var(--text-primary)' }}
                     >
-                      <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <div className="mb-1.5 flex flex-wrap items-center gap-2">
                         <Badge variant={saluranSale === 'ONLINE' ? 'info' : 'neutral'}>
                           {labelPendekSaluranPenjualan(saluranSale)}
                         </Badge>
@@ -981,24 +1088,56 @@ export default function HalamanLaporanKeuangan() {
                           {tanggal(s.soldAt)} WIB
                         </span>
                       </div>
-                      <div className="font-semibold">
-                        {s.items.map((i) => i.snapshotTitle).join(', ') || 'Penjualan'}
+                      <div className="line-clamp-2 font-serif text-[0.95rem] font-semibold leading-snug text-[var(--text-primary)]">
+                        {judulBuku}
                       </div>
-                      <div className="text-sm text-[var(--text-secondary)]">
-                        {s.unit} eksemplar · {rupiahPenjualan(s.pendapatan)}
-                        {s.catatan ? ` · ${s.catatan}` : ''}
-                      </div>
-                      {bisaLihatKeuangan && typeof s.labaHistoris === 'number' && (
-                        <div className="text-xs text-[var(--text-secondary)]">
-                          Laba historis: {rupiahPenjualan(s.labaHistoris)}
+                      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:max-w-md">
+                        <div className="min-w-0">
+                          <span className="block text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                            Jumlah
+                          </span>
+                          <span className="font-medium text-[var(--text-primary)]">
+                            {s.unit} eksemplar
+                          </span>
                         </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                            Nominal
+                          </span>
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            {rupiahPenjualan(s.pendapatan)}
+                          </span>
+                        </div>
+                        <div className="col-span-2 min-w-0">
+                          <span className="block text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                            Pembeli
+                          </span>
+                          <span className="block truncate text-[var(--text-secondary)]">
+                            {pembeliLabel}
+                          </span>
+                        </div>
+                        {bisaLihatKeuangan && typeof s.labaHistoris === 'number' && (
+                          <div className="col-span-2 min-w-0">
+                            <span className="block text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                              Laba historis
+                            </span>
+                            <span className="font-medium text-[var(--text-secondary)]">
+                              {rupiahPenjualan(s.labaHistoris)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      {s.catatan && (
+                        <p className="mt-2 line-clamp-2 text-xs text-[var(--text-secondary)]">
+                          Catatan: {s.catatan}
+                        </p>
                       )}
                     </button>
                     {peran === 'ADMIN_UTAMA' && (
                       <Button
                         variant="secondary"
                         onClick={() => bukaEditTransaksi(s)}
-                        className="px-3 py-1.5 text-xs"
+                        className="shrink-0 px-3 py-1.5 text-xs"
                       >
                         Edit
                       </Button>
@@ -1020,6 +1159,12 @@ export default function HalamanLaporanKeuangan() {
                       normalisasiSaluranPenjualan(detail.penjualan.saluran) ?? 'OFFLINE'
                     )}
                   </Badge>
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    Pembeli:{' '}
+                    {detail.penjualan.pembeli
+                      ? `${detail.penjualan.pembeli.name} (${detail.penjualan.pembeli.email})`
+                      : 'Pembeli umum'}
+                  </span>
                 </div>
                 {detail.items.map((item) => (
                   <div key={item.id} className="text-sm text-[var(--text-secondary)]">
@@ -1223,13 +1368,12 @@ export default function HalamanLaporanKeuangan() {
                 options={[
                   { value: '', label: 'Tanpa diskon' },
                   { value: 'NOMINAL', label: 'Nominal (Rp)' },
-                  { value: 'PERSEN', label: 'Persen (%)' },
                 ]}
               />
               <Input
                 type="number"
                 min={0}
-                label={edit.diskonTipe === 'PERSEN' ? 'Nilai Diskon (%)' : 'Nilai Diskon (Rp)'}
+                label="Nilai Diskon (Rp)"
                 value={edit.diskonNilai}
                 onChange={(e) => setEdit({ ...edit, diskonNilai: e.target.value })}
                 disabled={!edit.diskonTipe}
@@ -1240,6 +1384,10 @@ export default function HalamanLaporanKeuangan() {
               label="Catatan (opsional)"
               value={edit.catatan}
               onChange={(e) => setEdit({ ...edit, catatan: e.target.value })}
+            />
+            <PilihPembeli
+              value={edit.pembeli}
+              onChange={(pembeli) => setEdit({ ...edit, pembeli })}
             />
             {editPratinjauDiskon && (
               <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
@@ -1260,6 +1408,118 @@ export default function HalamanLaporanKeuangan() {
               value={edit.kataSandi}
               onChange={(e) => setEdit({ ...edit, kataSandi: e.target.value })}
             />
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Riwayat Transaksi — tabel ringkas Waktu/Kanal/Kode/Nominal. */}
+      <Modal
+        open={riwayatTransaksiTerbuka}
+        onOpenChange={setRiwayatTransaksiTerbuka}
+        title="Riwayat Transaksi"
+        size="xl"
+        footer={
+          <>
+            <Button variant="secondary" onClick={muatLaporan} isLoading={sedangMemuat}>
+              Muat Ulang
+            </Button>
+            {infoHalaman && (
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                Halaman {infoHalaman.halaman} dari {infoHalaman.totalHalaman} ·{' '}
+                {infoHalaman.total} transaksi
+              </span>
+            )}
+            {infoHalaman && (
+              <span style={{ display: 'flex', gap: '0.4rem' }}>
+                <Button
+                  variant="secondary"
+                  onClick={() => gantiHalaman(infoHalaman.halaman - 1)}
+                  disabled={infoHalaman.halaman <= 1 || sedangMemuat}
+                >
+                  Sebelumnya
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => gantiHalaman(infoHalaman.halaman + 1)}
+                  disabled={infoHalaman.halaman >= infoHalaman.totalHalaman || sedangMemuat}
+                >
+                  Berikutnya
+                </Button>
+              </span>
+            )}
+            <Button variant="secondary" onClick={() => setRiwayatTransaksiTerbuka(false)}>
+              Tutup
+            </Button>
+          </>
+        }
+      >
+        {laporan && laporan.riwayat.length === 0 ? (
+          <NoticeBox variant="muted">Tidak ada transaksi pada periode ini.</NoticeBox>
+        ) : (
+          <div className={KELAS_WADAH_TABEL_GULIR}>
+            <table
+              style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                fontSize: '0.9rem',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <thead>
+                <tr>
+                  <th
+                    className={KELAS_KEPALA_TABEL_MENEMPEL}
+                    style={{ textAlign: 'left', padding: '0.4rem' }}
+                  >
+                    Waktu
+                  </th>
+                  <th
+                    className={KELAS_KEPALA_TABEL_MENEMPEL}
+                    style={{ textAlign: 'left', padding: '0.4rem' }}
+                  >
+                    Kanal
+                  </th>
+                  <th
+                    className={KELAS_KEPALA_TABEL_MENEMPEL}
+                    style={{ textAlign: 'left', padding: '0.4rem' }}
+                  >
+                    Kode Transaksi / Pesanan
+                  </th>
+                  <th
+                    className={KELAS_KEPALA_TABEL_MENEMPEL}
+                    style={{ textAlign: 'right', padding: '0.4rem' }}
+                  >
+                    Nominal
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {(laporan?.riwayat ?? []).map((entri, indeks) => {
+                  const info = infoKanalRiwayat(entri.jenis)
+                  return (
+                    <tr
+                      key={`${entri.jenis}-${entri.referensi}-${indeks}`}
+                      style={{ borderBottom: '1px solid var(--border-subtle)' }}
+                    >
+                      <td style={{ padding: '0.55rem 0.4rem', whiteSpace: 'nowrap' }}>
+                        {tanggal(entri.waktu)} WIB
+                      </td>
+                      <td style={{ padding: '0.55rem 0.4rem' }}>
+                        <Badge variant={info.kanal === 'Online' ? 'info' : 'neutral'}>
+                          {info.kanal}
+                        </Badge>
+                      </td>
+                      <td style={{ padding: '0.55rem 0.4rem' }}>
+                        {info.label} · {entri.referensi}
+                      </td>
+                      <td style={{ padding: '0.55rem 0.4rem', textAlign: 'right' }}>
+                        <strong>{rupiah(entri.nominal)}</strong>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </Modal>

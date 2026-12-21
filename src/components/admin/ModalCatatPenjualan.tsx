@@ -9,16 +9,19 @@
 import { useEffect, useState } from 'react'
 import { AlertBanner, Button, Input, Modal, NoticeBox } from '@/components/ui'
 import { PilihBukuCombobox } from '@/components/PilihBukuCombobox'
+import { PilihPembeli } from '@/components/admin/PilihPembeli'
 import { hitungDiskonTransaksi } from '@/lib/diskon'
 import {
   beritahuPenjualanBerubah,
 } from '@/lib/modalPenjualanKlien'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   formatRupiahPenjualan as rupiah,
   hargaAwalPenjualan,
   saringBukuFormPenjualan,
   teksHargaKatalog,
   type BukuFormPenjualan,
+  type PembeliRingkas,
   type SaluranPenjualan,
 } from '@/lib/penjualanOffline'
 
@@ -45,6 +48,7 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
   const [kuantitas, setKuantitas] = useState('1')
   const [hargaJual, setHargaJual] = useState('')
   const [catatan, setCatatan] = useState('')
+  const [pembeli, setPembeli] = useState<PembeliRingkas | null>(null)
   const [diskonTipe, setDiskonTipe] = useState('')
   const [diskonNilai, setDiskonNilai] = useState('0')
   const [idempotencyKey, setIdempotencyKey] = useState('')
@@ -124,6 +128,7 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
           idempotencyKey: idempotencyKey || kunciBaru(),
           saluran,
           catatan,
+          buyerUserId: pembeli?.id || null,
           diskonTipe: diskonTipe || null,
           diskonNilai: diskonTipe ? Number(diskonNilai || 0) : 0,
           items: [
@@ -145,17 +150,24 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       const isi = await res.json()
       if (!res.ok) throw new Error(isi?.error || 'Penjualan gagal dicatat')
       const teks = isi.pesan || 'Penjualan berhasil dicatat.'
-      setPesan({ jenis: 'success', teks })
+      // Sukses: reset form, segarkan laporan/riwayat, tampilkan toast global,
+      // lalu tutup modal otomatis. Pesan sukses tidak lagi di dalam modal.
+      setPesan(null)
+      setSaluran('OFFLINE')
+      setModeManual(false)
       setBookId('')
       setJudulManual('')
       setKuantitas('1')
       setHargaJual('')
       setCatatan('')
+      setPembeli(null)
       setDiskonTipe('')
       setDiskonNilai('0')
       setIdempotencyKey(kunciBaru())
       beritahuPenjualanBerubah()
+      tampilkanToastGlobal({ variant: 'success', teks, durasiMs: 3500 })
       onBerhasil?.(teks)
+      onTutup()
     } catch (error: unknown) {
       setPesan({
         jenis: 'error',
@@ -175,18 +187,43 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       title="Catat Penjualan"
       size="lg"
       footer={
-        <>
-          <button
-            type="button"
-            onClick={onTutup}
-            className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+        /* Footer berada di luar area gulir modal (sticky bottom): ringkasan
+           Subtotal & Total dibayar selalu terlihat bersama tombol aksi. */
+        <div className="w-full space-y-3">
+          <div
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2.5 text-sm"
+            aria-live="polite"
           >
-            Tutup
-          </button>
-          <Button onClick={catatPenjualan} isLoading={sedangMemproses}>
-            Simpan Penjualan
-          </Button>
-        </>
+            <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
+              <span>Subtotal</span>
+              <span className="tabular-nums">{rupiah(subtotalPratinjau)}</span>
+            </div>
+            {pratinjauDiskon.nominalDiskon > 0 && (
+              <div className="mt-0.5 flex items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
+                <span>Diskon</span>
+                <span className="tabular-nums">
+                  -{rupiah(pratinjauDiskon.nominalDiskon)}
+                </span>
+              </div>
+            )}
+            <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-1.5 font-semibold text-[var(--text-primary)]">
+              <span>Total dibayar</span>
+              <span className="tabular-nums">{rupiah(pratinjauDiskon.totalAkhir)}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onTutup}
+              className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-elevated-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+            >
+              Tutup
+            </button>
+            <Button onClick={catatPenjualan} isLoading={sedangMemproses}>
+              Simpan Penjualan
+            </Button>
+          </div>
+        </div>
       }
     >
       <div style={{ display: 'grid', gap: '0.65rem' }}>
@@ -309,6 +346,7 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
           value={catatan}
           onChange={(e) => setCatatan(e.target.value)}
         />
+        <PilihPembeli value={pembeli} onChange={setPembeli} />
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
           <Input
@@ -319,28 +357,17 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
             options={[
               { value: '', label: 'Tanpa diskon' },
               { value: 'NOMINAL', label: 'Nominal (Rp)' },
-              { value: 'PERSEN', label: 'Persen (%)' },
             ]}
           />
           <Input
             type="number"
             min={0}
-            label={diskonTipe === 'PERSEN' ? 'Nilai Diskon (%)' : 'Nilai Diskon (Rp)'}
+            label="Nilai Diskon (Rp)"
             value={diskonNilai}
             onChange={(e) => setDiskonNilai(e.target.value)}
             disabled={!diskonTipe}
           />
         </div>
-        <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
-          Subtotal: {rupiah(subtotalPratinjau)}
-          {pratinjauDiskon.nominalDiskon > 0 && (
-            <>
-              {' · '}Diskon: -{rupiah(pratinjauDiskon.nominalDiskon)}
-            </>
-          )}
-          <br />
-          <strong>Total dibayar: {rupiah(pratinjauDiskon.totalAkhir)}</strong>
-        </NoticeBox>
       </div>
     </Modal>
   )

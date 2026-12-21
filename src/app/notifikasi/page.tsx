@@ -1,12 +1,11 @@
 // src/app/notifikasi/page.tsx
-// Pusat Notifikasi khusus Admin (Admin Biasa & Admin Utama) untuk peringatan
-// Sistem Toko dan aktivitas penting admin. Pelanggan/pengunjung dialihkan.
-// Otorisasi dilakukan di server (GR-02), bukan sekadar menyembunyikan menu.
+// Halaman /notifikasi dihentikan: ikon lonceng & lencana notifikasi di Header
+// telah dihapus. Pengunjung/Customer diarahkan ke beranda, Admin ke area admin.
+// Otorisasi tetap divalidasi di server (GR-02).
 
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getSessionUser } from '@/lib/auth'
-import NotifikasiInboxKlien from './NotifikasiInboxKlien'
 
 // Next.js 16 Cache Components: halaman ini membaca cookie sesi saat runtime.
 export const instant = false
@@ -22,10 +21,8 @@ export default async function HalamanNotifikasi() {
   })
   const pengguna = await getSessionUser(permintaan)
 
-  if (!pengguna) redirect('/login?redirect=/notifikasi')
-  if (pengguna.role !== 'ADMIN_BIASA' && pengguna.role !== 'ADMIN_UTAMA') {
-    redirect('/katalog')
+  if (pengguna?.role === 'ADMIN_BIASA' || pengguna?.role === 'ADMIN_UTAMA') {
+    redirect('/admin')
   }
-
-  return <NotifikasiInboxKlien />
+  redirect('/')
 }

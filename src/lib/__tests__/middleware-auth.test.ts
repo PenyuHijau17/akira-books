@@ -30,7 +30,7 @@ describe('Middleware — halaman autentikasi', () => {
     expect(butuhLogin('/keranjang')).toBe(true)
     expect(butuhLogin('/pesanan/123')).toBe(true)
     expect(butuhLogin('/admin/laporan')).toBe(true)
-    expect(butuhLogin('/notifikasi')).toBe(true)
+    expect(butuhLogin('/notifikasi')).toBe(false)
     expect(butuhLogin('/katalog')).toBe(false)
   })
 })

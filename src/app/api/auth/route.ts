@@ -162,8 +162,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Akun dinonaktifkan' }, { status: 401 })
       }
 
-      // Hapus sesi lama milik user, lalu buat sesi baru
-      await client.session.deleteMany({ where: { userId: user.id } })
+      // Jangan mencabut sesi aktif lain milik user yang sama. Login dari perangkat
+      // atau tab lain tidak boleh membuat sesi admin yang sedang bekerja menjadi 401
+      // (mis. saat pencatatan penjualan/smoke test berjalan bersamaan). Hanya sesi
+      // kedaluwarsa milik user ini yang dibersihkan.
+      await client.session.deleteMany({
+        where: { userId: user.id, expiresAt: { lte: new Date() } },
+      })
 
       const token = generateSessionToken()
       const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)

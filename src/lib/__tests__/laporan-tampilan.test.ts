@@ -129,6 +129,10 @@ describe('Penyaringan tampilan Laporan Keuangan', () => {
     expect(hasil.riwayat).toEqual([])
     expect(hasil.statistik.titik).toEqual([])
     expect(hasil.statistik.topBuku).toEqual([])
+    expect(hasil.statistik.topPembeli).toEqual({
+      berdasarkanJumlah: [],
+      berdasarkanNominal: [],
+    })
     expect(hasil.riwayatHalaman).toEqual({
       halaman: 1,
       perHalaman: 20,
@@ -169,5 +173,63 @@ describe('Penyaringan tampilan Laporan Keuangan', () => {
       total: 41,
       totalHalaman: 3,
     })
+  })
+
+  it('menyaring Top Pembeli: field sensitif dibuang dan pembeli umum diabaikan', () => {
+    const hasil = saringLaporanUntukTampilan({
+      ...laporanMentah,
+      statistik: {
+        topPembeli: {
+          berdasarkanJumlah: [
+            {
+              pembeliId: 'u-1',
+              nama: 'Ani',
+              email: 'ani@example.com',
+              jumlahTransaksi: 3,
+              totalUnit: 4,
+              totalNominal: 150_000,
+              costPrice: 40_000,
+              labaHistoris: 90_000,
+            },
+            { pembeliId: '', nama: 'Pembeli Umum', jumlahTransaksi: 9, totalNominal: 900_000 },
+          ],
+          berdasarkanNominal: [
+            {
+              pembeliId: 'u-2',
+              nama: 'Budi',
+              email: 'budi@example.com',
+              jumlahTransaksi: 2,
+              totalUnit: 2,
+              totalNominal: 500_000,
+            },
+          ],
+        },
+      },
+    })
+
+    expect(hasil.statistik.topPembeli.berdasarkanJumlah).toEqual([
+      {
+        pembeliId: 'u-1',
+        nama: 'Ani',
+        email: 'ani@example.com',
+        jumlahTransaksi: 3,
+        totalUnit: 4,
+        totalNominal: 150_000,
+      },
+    ])
+    expect(hasil.statistik.topPembeli.berdasarkanNominal).toEqual([
+      {
+        pembeliId: 'u-2',
+        nama: 'Budi',
+        email: 'budi@example.com',
+        jumlahTransaksi: 2,
+        totalUnit: 2,
+        totalNominal: 500_000,
+      },
+    ])
+    const payload = JSON.stringify(hasil.statistik.topPembeli)
+    expect(payload).not.toContain('costPrice')
+    expect(payload).not.toContain('laba')
+    expect(payload).not.toContain('Pembeli Umum')
   })
 })

@@ -111,15 +111,99 @@ export function normalisasiFilterSaluran(nilai: unknown): FilterSaluranRiwayat {
   return normalisasiSaluranPenjualan(nilai) ?? 'SEMUA'
 }
 
-/** Saring riwayat penjualan gabungan sesuai filter saluran aktif. */
-export function saringRiwayatPenjualan<T extends { saluran?: string | null }>(
-  daftar: T[],
-  filter: FilterSaluranRiwayat
-): T[] {
-  if (filter === 'SEMUA') return daftar
-  return daftar.filter(
-    (sale) => (normalisasiSaluranPenjualan(sale?.saluran) ?? 'OFFLINE') === filter
+export type PembeliRingkas = {
+  id: string
+  name: string
+  email: string
+}
+
+/** Normalisasi ID pembeli opsional; kosong/tidak valid menjadi null (pembeli umum). */
+export function normalisasiIdPembeli(nilai: unknown): string | null {
+  if (typeof nilai !== 'string') return null
+  const teks = nilai.trim()
+  return teks ? teks : null
+}
+
+/** DTO pembeli daftar putih: hanya id, nama, email (tanpa data sensitif, GR-03). */
+export function normalisasiPembeliRingkas(baris: unknown): PembeliRingkas | null {
+  if (!baris || typeof baris !== 'object') return null
+  const data = baris as Record<string, unknown>
+  const id = String(data.id ?? '').trim()
+  if (!id) return null
+  return {
+    id,
+    name: String(data.name ?? data.nama ?? '').trim() || 'Tanpa nama',
+    email: String(data.email ?? '').trim(),
+  }
+}
+
+/** Saring pilihan pembeli berdasarkan nama atau email (maks. sejumlah batas). */
+export function saringPembeliPilihan(
+  daftar: PembeliRingkas[],
+  cari: string | null | undefined,
+  batas = 20
+): PembeliRingkas[] {
+  const batasAman = Math.max(0, Math.trunc(Number(batas) || 0))
+  const kata = String(cari ?? '').trim().toLocaleLowerCase('id-ID')
+  const tersaring = !kata
+    ? daftar
+    : daftar.filter(
+        (p) =>
+          p.name.toLocaleLowerCase('id-ID').includes(kata) ||
+          p.email.toLocaleLowerCase('id-ID').includes(kata)
+      )
+  return tersaring.slice(0, batasAman)
+}
+
+/** Daftar pembeli unik dari riwayat penjualan, urut nama untuk dropdown filter. */
+export function daftarPembeliUnik(
+  daftar: Array<{ buyerUserId?: string | null; pembeli?: PembeliRingkas | null }>
+): PembeliRingkas[] {
+  const peta = new Map<string, PembeliRingkas>()
+  for (const sale of daftar) {
+    const pembeli = sale?.pembeli
+    if (pembeli?.id) peta.set(pembeli.id, pembeli)
+  }
+  return Array.from(peta.values()).sort((a, b) =>
+    a.name.localeCompare(b.name, 'id-ID')
   )
+}
+
+export type OpsiFilterPembeliRiwayat = {
+  /** ID pembeli yang dipilih; null/'' berarti semua pembeli. */
+  pembeliId?: string | null
+  /** Pencarian bebas nama atau email pembeli. */
+  cariPembeli?: string | null
+}
+
+/** Saring riwayat penjualan gabungan sesuai filter saluran & pembeli aktif. */
+export function saringRiwayatPenjualan<
+  T extends {
+    saluran?: string | null
+    buyerUserId?: string | null
+    pembeli?: PembeliRingkas | null
+  },
+>(daftar: T[], filter: FilterSaluranRiwayat, opsi: OpsiFilterPembeliRiwayat = {}): T[] {
+  const berdasarkanSaluran =
+    filter === 'SEMUA'
+      ? daftar
+      : daftar.filter(
+          (sale) => (normalisasiSaluranPenjualan(sale?.saluran) ?? 'OFFLINE') === filter
+        )
+  const idPembeli = normalisasiIdPembeli(opsi.pembeliId)
+  const kata = String(opsi.cariPembeli ?? '').trim().toLocaleLowerCase('id-ID')
+  if (!idPembeli && !kata) return berdasarkanSaluran
+  return berdasarkanSaluran.filter((sale) => {
+    const idSale = sale.pembeli?.id || normalisasiIdPembeli(sale.buyerUserId)
+    if (idPembeli && idSale !== idPembeli) return false
+    if (kata) {
+      const teks = `${sale.pembeli?.name ?? ''} ${sale.pembeli?.email ?? ''}`.toLocaleLowerCase(
+        'id-ID'
+      )
+      if (!teks.includes(kata)) return false
+    }
+    return true
+  })
 }
 
 /** Jumlahkan pendapatan riil dari daftar penjualan yang sudah difilter. */
@@ -154,6 +238,16 @@ export type PeriodeLaporan = {
   label: string
 }
 
+/** Periode bawaan Laporan Keuangan (Harian). */
+export const PERIODE_DEFAULT_LAPORAN = 'harian' as const
+
+/** Opsi dropdown Periode: Harian (default), Mingguan, Bulanan. */
+export const OPSI_PERIODE_LAPORAN = [
+  { value: 'harian', label: 'Harian' },
+  { value: 'mingguan', label: 'Mingguan' },
+  { value: 'bulanan', label: 'Bulanan' },
+] as const
+
 const ROLE_ADMIN = new Set(['ADMIN_BIASA', 'ADMIN_UTAMA'])
 
 /** GR-03/BR-004: hanya Admin Utama yang boleh melihat modal & laba. */
@@ -180,15 +274,17 @@ export type HasilValidasiEditPenjualan = {
   saluran: SaluranPenjualan
   quantity: number
   actualSellingPrice: number
-  diskonTipe: 'NOMINAL' | 'PERSEN' | null
+  diskonTipe: 'NOMINAL' | null
   diskonNilai: number
   catatan: string | null
+  buyerUserId: string | null
 }
 
 /**
  * Validasi input Edit Transaksi penjualan (khusus Admin Utama).
  * Aturan sama dengan pencatatan baru: kuantitas bulat >= 1, harga bulat > 0,
- * diskon transaksi valid, catatan maksimal 500 karakter.
+ * diskon transaksi hanya nominal (Rp), catatan maksimal 500 karakter,
+ * pembeli opsional (boleh kosong untuk pembeli umum).
  */
 export function validasiEditPenjualan(input: {
   saluran?: unknown
@@ -197,6 +293,7 @@ export function validasiEditPenjualan(input: {
   diskonTipe?: unknown
   diskonNilai?: unknown
   catatan?: unknown
+  buyerUserId?: unknown
 }): HasilValidasiEditPenjualan {
   const cekSaluran = validasiSaluranPenjualan(input?.saluran)
   const gagal = (alasan: string): HasilValidasiEditPenjualan => ({
@@ -208,6 +305,7 @@ export function validasiEditPenjualan(input: {
     diskonTipe: null,
     diskonNilai: 0,
     catatan: null,
+    buyerUserId: null,
   })
 
   if (!cekSaluran.valid) {
@@ -226,21 +324,28 @@ export function validasiEditPenjualan(input: {
   }
 
   const tipeMentah = String(input?.diskonTipe ?? '').trim().toUpperCase()
-  const diskonTipe =
-    tipeMentah === 'NOMINAL' || tipeMentah === 'PERSEN'
-      ? (tipeMentah as 'NOMINAL' | 'PERSEN')
-      : null
-  if (tipeMentah && !diskonTipe) {
+  if (tipeMentah === 'PERSEN') {
+    return gagal('Diskon persen sudah tidak didukung. Gunakan diskon nominal (Rp).')
+  }
+  if (tipeMentah && tipeMentah !== 'NOMINAL') {
     return gagal('Jenis diskon transaksi tidak valid')
   }
+  const diskonTipe = tipeMentah === 'NOMINAL' ? 'NOMINAL' : null
 
   const diskonNilai = diskonTipe ? Number(input?.diskonNilai ?? 0) : 0
   if (diskonTipe && (!Number.isFinite(diskonNilai) || diskonNilai <= 0)) {
     return gagal('Nilai diskon transaksi harus lebih dari 0')
   }
-  if (diskonTipe === 'PERSEN' && diskonNilai > 100) {
-    return gagal('Persen diskon transaksi maksimal 100')
+  if (diskonTipe && !Number.isInteger(diskonNilai)) {
+    return gagal('Nilai diskon transaksi harus bilangan bulat')
   }
+
+  const buyerMentah =
+    typeof input?.buyerUserId === 'string' ? input.buyerUserId.trim() : ''
+  if (buyerMentah.length > 100) {
+    return gagal('Data pembeli tidak valid')
+  }
+  const buyerUserId = buyerMentah || null
 
   const catatan = String(input?.catatan ?? '').trim().slice(0, 500) || null
 
@@ -252,6 +357,7 @@ export function validasiEditPenjualan(input: {
     diskonTipe,
     diskonNilai: diskonTipe ? Math.trunc(diskonNilai) : 0,
     catatan,
+    buyerUserId,
   }
 }
 
@@ -618,7 +724,7 @@ export function parsePeriodeLaporan(
   nilai?: string | null,
   sekarang: Date = new Date()
 ): PeriodeLaporan {
-  const tipe = String(jenis || 'harian').toLowerCase()
+  const tipe = String(jenis || PERIODE_DEFAULT_LAPORAN).toLowerCase()
   const hariIni = bagianWIB(sekarang)
 
   if (tipe === 'harian') {
@@ -706,4 +812,80 @@ export function parsePeriodeLaporan(
   }
 
   throw new Error('Jenis periode tidak dikenali (harian/mingguan/bulanan/tahunan)')
+}
+
+// ---------------------------------------------------------------------------
+// Top Pembeli Laporan Keuangan — hanya transaksi ber-buyerUserId (pembeli umum
+// / walk-in diabaikan). Dua urutan: jumlah pembelian & nominal pembelian.
+// ---------------------------------------------------------------------------
+
+export type TopPembeli = {
+  pembeliId: string
+  nama: string
+  email: string
+  jumlahTransaksi: number
+  totalUnit: number
+  totalNominal: number
+}
+
+export type TopPembeliLaporan = {
+  berdasarkanJumlah: TopPembeli[]
+  berdasarkanNominal: TopPembeli[]
+}
+
+/**
+ * Bersihkan baris agregat Top Pembeli menjadi DTO daftar putih.
+ * Baris tanpa pembeliId (pembeli umum/walk-in) atau tanpa transaksi dibuang.
+ */
+export function normalisasiTopPembeli(daftar: unknown): TopPembeli[] {
+  if (!Array.isArray(daftar)) return []
+  const hasil: TopPembeli[] = []
+  for (const baris of daftar) {
+    if (!baris || typeof baris !== 'object') continue
+    const data = baris as Record<string, unknown>
+    const pembeliId = String(data.pembeliId ?? '').trim()
+    if (!pembeliId) continue
+    const jumlahTransaksi = Math.max(0, Math.trunc(Number(data.jumlahTransaksi) || 0))
+    if (jumlahTransaksi <= 0) continue
+    const totalUnit = Math.max(0, Math.trunc(Number(data.totalUnit) || 0))
+    const totalNominal = Math.max(0, Math.trunc(Number(data.totalNominal) || 0))
+    const nama = String(data.nama ?? '').trim() || 'Tanpa nama'
+    const email = String(data.email ?? '').trim()
+    hasil.push({ pembeliId, nama, email, jumlahTransaksi, totalUnit, totalNominal })
+  }
+  return hasil
+}
+
+/**
+ * Susun dua peringkat Top Pembeli (maks `batas` baris) tanpa memutasi input.
+ * - berdasarkanJumlah: jumlah transaksi, lalu total unit, lalu nominal, lalu nama.
+ * - berdasarkanNominal: total nominal, lalu jumlah transaksi, lalu total unit, lalu nama.
+ */
+export function susunTopPembeli(daftar: unknown, batas = 5): TopPembeliLaporan {
+  const baris = normalisasiTopPembeli(daftar)
+  const jumlahBatas = Math.max(1, Math.trunc(Number(batas) || 5))
+
+  const berdasarkanJumlah = [...baris]
+    .sort(
+      (a, b) =>
+        b.jumlahTransaksi - a.jumlahTransaksi ||
+        b.totalUnit - a.totalUnit ||
+        b.totalNominal - a.totalNominal ||
+        a.nama.localeCompare(b.nama, 'id') ||
+        a.pembeliId.localeCompare(b.pembeliId)
+    )
+    .slice(0, jumlahBatas)
+
+  const berdasarkanNominal = [...baris]
+    .sort(
+      (a, b) =>
+        b.totalNominal - a.totalNominal ||
+        b.jumlahTransaksi - a.jumlahTransaksi ||
+        b.totalUnit - a.totalUnit ||
+        a.nama.localeCompare(b.nama, 'id') ||
+        a.pembeliId.localeCompare(b.pembeliId)
+    )
+    .slice(0, jumlahBatas)
+
+  return { berdasarkanJumlah, berdasarkanNominal }
 }

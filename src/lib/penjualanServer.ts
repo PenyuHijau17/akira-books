@@ -12,9 +12,11 @@ import {
 import { saringFieldModal } from '@/lib/pesanan'
 import {
   bolehLihatModalLaba,
+  normalisasiIdPembeli,
   normalisasiSaluranPenjualan,
   pendapatanPenjualanOffline,
   rencanaPenjualanOffline,
+  susunTopPembeli,
   type BukuPenjualan,
   type ItemPenjualanMasuk,
   type PeriodeLaporan,
@@ -149,6 +151,8 @@ export async function catatPenjualanOffline(args: {
   catatan?: string | null
   diskonTipe?: string | null
   diskonNilai?: number | null
+  /** ID pembeli terdaftar (opsional, boleh kosong untuk pembeli umum). */
+  buyerUserId?: string | null
   idempotencyKey?: string | null
   sekarang?: Date
 }): Promise<{
@@ -165,10 +169,12 @@ export async function catatPenjualanOffline(args: {
     catatan = null,
     diskonTipe = null,
     diskonNilai = 0,
+    buyerUserId: buyerUserIdMasuk = null,
     idempotencyKey = null,
     sekarang = new Date(),
   } = args
   const saluran: SaluranPenjualan = normalisasiSaluranPenjualan(saluranMasuk) ?? 'OFFLINE'
+  const buyerUserId = normalisasiIdPembeli(buyerUserIdMasuk)
 
   if (idempotencyKey) {
     const lama = await client.offlineSale.findUnique({ where: { idempotencyKey } })
@@ -232,6 +238,7 @@ export async function catatPenjualanOffline(args: {
     data: {
       recordedById: user.id,
       userUserId: user.id,
+      buyerUserId,
       soldAt: sekarang,
       status: 'SELESAI',
       saluran,
@@ -550,6 +557,28 @@ export async function ringkasanLaporanKeuangan(
     LIMIT 5
   `
 
+  // Top Pembeli: hanya transaksi yang memiliki buyerUserId terdaftar.
+  // Pembeli umum / walk-in (buyerUserId kosong) tidak ikut diklasifikasikan.
+  const sqlTopPembeli = `
+    SELECT
+      s."buyerUserId" AS "pembeliId",
+      COALESCE(u.name, '') AS nama,
+      COALESCE(u.email, '') AS email,
+      COUNT(*)::int AS "jumlahTransaksi",
+      COALESCE(SUM(COALESCE((
+        SELECT SUM(si.quantity) FROM "OfflineSaleItem" si
+        WHERE si."offlineSaleId" = s.id
+      ), 0)), 0)::int AS "totalUnit",
+      COALESCE(SUM(${sqlOfflineNominal}), 0)::int AS "totalNominal"
+    FROM "OfflineSale" s
+    LEFT JOIN "User" u ON u.id = s."buyerUserId"
+    WHERE s.status = 'SELESAI'
+      AND s."soldAt" >= $1 AND s."soldAt" < $2
+      AND s."buyerUserId" IS NOT NULL
+      AND btrim(s."buyerUserId") <> ''
+    GROUP BY s."buyerUserId", u.name, u.email
+  `
+
   const cteRiwayat = `
     WITH entri AS (
       SELECT 'PEMBAYARAN_TERVERIFIKASI'::text AS jenis,
@@ -591,16 +620,25 @@ export async function ringkasanLaporanKeuangan(
     )
   `
 
-  const [agregatRows, labaOnlineRows, labaOfflineRows, statOnlineRows, statOfflineRows, topBukuRows, totalRows] =
-    await Promise.all([
-      client.$queryRawUnsafe(sqlAgregat, mulai, sampai),
-      client.$queryRawUnsafe(sqlLabaOnline, mulai, sampai),
-      client.$queryRawUnsafe(sqlLabaOffline, mulai, sampai),
-      client.$queryRawUnsafe(sqlStatistikOnline, mulai, sampai),
-      client.$queryRawUnsafe(sqlStatistikOffline, mulai, sampai),
-      client.$queryRawUnsafe(sqlTopBuku, mulai, sampai),
-      client.$queryRawUnsafe(`${cteRiwayat} SELECT COUNT(*)::int AS total FROM entri`, mulai, sampai),
-    ])
+  const [
+    agregatRows,
+    labaOnlineRows,
+    labaOfflineRows,
+    statOnlineRows,
+    statOfflineRows,
+    topBukuRows,
+    topPembeliRows,
+    totalRows,
+  ] = await Promise.all([
+    client.$queryRawUnsafe(sqlAgregat, mulai, sampai),
+    client.$queryRawUnsafe(sqlLabaOnline, mulai, sampai),
+    client.$queryRawUnsafe(sqlLabaOffline, mulai, sampai),
+    client.$queryRawUnsafe(sqlStatistikOnline, mulai, sampai),
+    client.$queryRawUnsafe(sqlStatistikOffline, mulai, sampai),
+    client.$queryRawUnsafe(sqlTopBuku, mulai, sampai),
+    client.$queryRawUnsafe(sqlTopPembeli, mulai, sampai),
+    client.$queryRawUnsafe(`${cteRiwayat} SELECT COUNT(*)::int AS total FROM entri`, mulai, sampai),
+  ])
 
   const agregat = (agregatRows as Array<any>)[0] ?? {}
   const labaOnline = (labaOnlineRows as Array<any>)[0] ?? {}
@@ -648,6 +686,8 @@ export async function ringkasanLaporanKeuangan(
     kode: String(baris.kode ?? ''),
     unit: Number(baris.unit || 0),
   }))
+
+  const topPembeli = susunTopPembeli(topPembeliRows, 5)
 
   const totalRiwayat = Number((totalRows as Array<any>)[0]?.total || 0)
   const totalHalaman = Math.max(1, Math.ceil(totalRiwayat / perHalaman))
@@ -701,6 +741,7 @@ export async function ringkasanLaporanKeuangan(
       },
       titik,
       topBuku,
+      topPembeli,
     },
     riwayat,
     riwayatHalaman: {

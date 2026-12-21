@@ -5,11 +5,13 @@ import {
   WARNA_KARTU_NETRAL,
   gelapkanHinggaKontras,
   gradienSampul,
+  harmonkanWarnaSampul,
   kontrasTerhadapPutih,
   luminansiRelatif,
   rgbKeHex,
   rgba,
   warnaDominanDariPiksel,
+  warnaFallbackDariTeks,
 } from '@/lib/warnabuku'
 
 /** Bangun data piksel RGBA dari daftar warna. */
@@ -79,5 +81,29 @@ describe('Warna dominan sampul buku', () => {
   it('memakai warna netral saat sampul tidak tersedia', () => {
     expect(gradienSampul(null)).toContain(WARNA_KARTU_NETRAL)
     expect(GRADIEN_TANPA_SAMPUL).toContain('#241b16')
+  })
+
+  it('menghangatkan sampul dominan putih/abu-abu agar gradien tidak pucat', () => {
+    const putih = harmonkanWarnaSampul({ r: 250, g: 250, b: 250 })
+    expect(putih.r - putih.b).toBeGreaterThan(20)
+    const abu = harmonkanWarnaSampul({ r: 128, g: 128, b: 128 })
+    expect(abu.r - abu.b).toBeGreaterThan(15)
+    // Warna berwarna (merah) dipertahankan apa adanya.
+    expect(harmonkanWarnaSampul({ r: 200, g: 30, b: 40 })).toEqual({
+      r: 200,
+      g: 30,
+      b: 40,
+    })
+  })
+
+  it('memberi warna cadangan hangat deterministik saat sampul gagal dibaca', () => {
+    const a = warnaFallbackDariTeks('Bumi Manusia|BK-1')
+    const b = warnaFallbackDariTeks('Bumi Manusia|BK-1')
+    expect(a).toEqual(b)
+    const c = warnaFallbackDariTeks('Laskar Pelangi|BK-2')
+    expect(a.r + a.g + a.b).toBeGreaterThan(0)
+    expect(c.r + c.g + c.b).toBeGreaterThan(0)
+    // Bukan abu-abu polos (ada selisih kanal).
+    expect(Math.max(a.r, a.g, a.b) - Math.min(a.r, a.g, a.b)).toBeGreaterThan(15)
   })
 })

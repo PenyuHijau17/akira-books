@@ -21,7 +21,7 @@ import {
 
 // Fungsi helper cek butuh login
 export function butuhLogin(path: string): boolean {
-  const halamanButuhLogin = ['/account', '/admin', '/notifikasi', '/order', '/checkout', '/keranjang', '/pesanan', '/profil', '/store-status'];
+  const halamanButuhLogin = ['/account', '/admin', '/order', '/checkout', '/keranjang', '/pesanan', '/profil', '/store-status'];
   return halamanButuhLogin.some(
     (awalan) => path === awalan || path.startsWith(`${awalan}/`)
   );

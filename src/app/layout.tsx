@@ -8,6 +8,7 @@ import type { Metadata } from 'next';
 
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import { ToastGlobal } from '@/components/ToastGlobal';
 import { SKRIP_INISIALISASI_TEMA } from '@/lib/tema';
 
 export const metadata: Metadata = {
@@ -38,6 +39,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Suspense fallback={null}>
           <Footer />
         </Suspense>
+        {/* Notifikasi mengambang global (toast sukses/gagal) lintas halaman. */}
+        <ToastGlobal />
       </body>
     </html>
   );

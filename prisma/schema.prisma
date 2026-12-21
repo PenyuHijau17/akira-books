@@ -508,11 +508,14 @@ model OfflineSale {
   totalSebelumDiskon Int    @default(0)  // Jumlah subtotal item setelah diskon produk
   totalAkhir     Int        @default(0)  // Uang riil yang dibayar setelah semua diskon
 
-  // FK ke User
+  // FK ke User (pencatat/admin)
   userUserId    String
+  // FK opsional ke User terdaftar yang menjadi pembeli (boleh kosong = pembeli umum)
+  buyerUserId   String?
 
   @@index([soldAt])
   @@index([saluran])
+  @@index([buyerUserId])
 }
 
 // OfflineSaleItem: item dalam penjualan offline (BR-012, BR-OFF-001)

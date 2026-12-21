@@ -98,6 +98,19 @@ function formKosong(): FormState {
 
 function dariBuku(buku?: BukuModalData | null): FormState {
   if (!buku) return formKosong()
+  const tipeAsal = String(buku.discountType ?? "").toUpperCase()
+  // Opsi Persen (%) sudah dihapus dari form. Data PERSEN historis dikonversi
+  // ke nominal rupiah yang setara agar tetap tampil & aman saat disimpan ulang.
+  const konversiPersen = tipeAsal === "PERSEN"
+  const nominalKonversi = konversiPersen
+    ? hitungNominalDiskon(
+        Number(buku.sellingPrice ?? 0),
+        "PERSEN",
+        Number(buku.discountValue ?? 0)
+      )
+    : 0
+  const tipeForm =
+    konversiPersen ? (nominalKonversi > 0 ? "NOMINAL" : "") : tipeAsal === "NOMINAL" ? "NOMINAL" : ""
   return {
     title: String(buku.title ?? ""),
     author: String(buku.author ?? ""),
@@ -109,8 +122,12 @@ function dariBuku(buku?: BukuModalData | null): FormState {
     costPrice: String(buku.costPrice ?? 0),
     stockTotal: String(buku.stockTotal ?? 0),
     categoryId: String(buku.categoryId ?? ""),
-    discountType: String(buku.discountType ?? ""),
-    discountValue: String(buku.discountValue ?? 0),
+    discountType: tipeForm,
+    discountValue: konversiPersen
+      ? String(nominalKonversi)
+      : tipeForm
+        ? String(buku.discountValue ?? 0)
+        : "0",
     discountStartAt: keTanggalInput(buku.discountStartAt),
     discountEndAt: keTanggalInput(buku.discountEndAt),
   }
@@ -658,21 +675,15 @@ export function BookFormModal({
               options={[
                 { value: "", label: "Tanpa diskon" },
                 { value: "NOMINAL", label: "Nominal (Rp)" },
-                { value: "PERSEN", label: "Persen (%)" },
               ]}
               value={form.discountType}
               onChange={(e) => ubah("discountType", e.target.value)}
             />
             <Input
-              label={
-                form.discountType === "PERSEN"
-                  ? "Nilai Diskon (%)"
-                  : "Nilai Diskon (Rp)"
-              }
+              label="Nilai Diskon (Rp)"
               type="number"
               inputMode="numeric"
               min={0}
-              max={form.discountType === "PERSEN" ? 100 : undefined}
               value={form.discountValue}
               onChange={(e) => ubah("discountValue", e.target.value)}
               onFocus={pilihSemua}

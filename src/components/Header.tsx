@@ -7,13 +7,8 @@
 
 import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
-import { Menu, User, X, BookOpen, Sun, Moon, Bell } from "lucide-react"
-import { EVENT_NOTIFIKASI_BERUBAH, formatBadgeBelumDibaca } from "@/lib/notifikasi"
+import { Menu, User, X, BookOpen, Sun, Moon } from "lucide-react"
 import { EVENT_PROFIL_BERUBAH, EVENT_PROFIL_BUKA } from "@/lib/avatar"
-import {
-  bolehTampilMenuNotifikasi,
-  lencanaNotifikasiUntukHref,
-} from "@/lib/navigasiNotifikasi"
 import { ModalProfilAkun } from "@/components/profil/ModalProfilAkun"
 import { AvatarPengguna } from "@/components/AvatarPengguna"
 import { cropAvatarPengguna } from "@/lib/cropAvatar"
@@ -64,8 +59,6 @@ const KELAS_TOMBOL_IKON =
   "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition"
 const KELAS_TOMBOL_TEKS =
   "inline-flex items-center gap-2 whitespace-nowrap px-3.5 py-2 rounded-md border transition"
-const KELAS_LENCANA_MENGAMBANG =
-  "absolute -top-1.5 -right-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[var(--bg-surface)] px-1 text-center text-[10px] font-bold leading-none shadow-sm"
 
 /** Ikon untuk tautan navbar yang diminta tampil sebagai tombol ikon. */
 function ikonUntukHref(href: string) {
@@ -81,7 +74,6 @@ function ikonUntukHref(href: string) {
 export default function Header() {
   const pathname = usePathname()
   const [user, setUser] = useState<User | null>(null)
-  const [belumDibaca, setBelumDibaca] = useState(0)
   const [memuat, setMemuat] = useState(true)
   const [panelAdminTerbuka, setPanelAdminTerbuka] = useState(false)
   const [profilTerbuka, setProfilTerbuka] = useState(false)
@@ -98,25 +90,9 @@ export default function Header() {
       try {
         const res = await fetch("/api/auth", { cache: "no-store" })
         const data = await res.json()
-        const pengguna = data?.user ?? null
-        if (aktif) setUser(pengguna)
-
-        if (pengguna && bolehTampilMenuNotifikasi(pengguna.role)) {
-          try {
-            const notifRes = await fetch("/api/notifikasi?ringkas=1", { cache: "no-store" })
-            const notifData = await notifRes.json()
-            if (aktif) setBelumDibaca(Number(notifData?.belumDibaca) || 0)
-          } catch {
-            if (aktif) setBelumDibaca(0)
-          }
-        } else if (aktif) {
-          setBelumDibaca(0)
-        }
+        if (aktif) setUser(data?.user ?? null)
       } catch {
-        if (aktif) {
-          setUser(null)
-          setBelumDibaca(0)
-        }
+        if (aktif) setUser(null)
       } finally {
         if (aktif) setMemuat(false)
       }
@@ -127,28 +103,6 @@ export default function Header() {
       aktif = false
     }
   }, [pathname])
-
-  // Sinkronkan penghitung notifikasi saat status baca berubah di halaman /notifikasi.
-  useEffect(() => {
-    if (!user || !bolehTampilMenuNotifikasi(user.role)) return
-
-    let aktif = true
-    async function segarkanBelumDibaca() {
-      try {
-        const res = await fetch("/api/notifikasi?ringkas=1", { cache: "no-store" })
-        const data = await res.json()
-        if (aktif) setBelumDibaca(Number(data?.belumDibaca) || 0)
-      } catch {
-        // Biarkan angka lama; pemuatan ulang halaman akan menyinkronkan kembali.
-      }
-    }
-
-    window.addEventListener(EVENT_NOTIFIKASI_BERUBAH, segarkanBelumDibaca)
-    return () => {
-      aktif = false
-      window.removeEventListener(EVENT_NOTIFIKASI_BERUBAH, segarkanBelumDibaca)
-    }
-  }, [user])
 
   // Segarkan identitas Header setelah profil/foto diubah lewat modal profil.
   useEffect(() => {
@@ -288,7 +242,6 @@ export default function Header() {
   }
 
   const adalahAdmin = adalahRoleAdmin(user?.role)
-  const badge = formatBadgeBelumDibaca(belumDibaca)
   const menuAdmin = daftarMenuAdmin(user?.role)
   const tautanTampil = tautanNavigasiUntukPeran(user?.role, memuat)
 
@@ -348,24 +301,16 @@ export default function Header() {
             {tautanTampil
               .filter((t) => t.label !== "Akun")
               .map((tautan) => {
-                const badgeNotifikasi = lencanaNotifikasiUntukHref(
-                  user?.role,
-                  tautan.href,
-                  belumDibaca
-                )
                 const aktif = pathname === tautan.href
                 const label = labelUntukHref(tautan.href)
                 const ikon = ikonUntukHref(tautan.href)
-                const keteranganAkses = badgeNotifikasi
-                  ? `${label}, ${belumDibaca} notifikasi belum dibaca`
-                  : label
                 return (
                   <a
                     key={tautan.href}
                     href={tautan.href}
                     title={label}
                     aria-current={aktif ? "page" : undefined}
-                    aria-label={keteranganAkses}
+                    aria-label={label}
                     className={[
                       ikon ? KELAS_TOMBOL_IKON : KELAS_TOMBOL_TEKS,
                       aktif
@@ -375,51 +320,9 @@ export default function Header() {
                     ].join(" ")}
                   >
                     {ikon ?? label}
-                    {badgeNotifikasi && (
-                      <span
-                        aria-hidden="true"
-                        className={[
-                          KELAS_LENCANA_MENGAMBANG,
-                          "bg-[var(--status-warning-text)] text-[var(--bg-surface)]",
-                        ].join(" ")}
-                      >
-                        {badgeNotifikasi}
-                      </span>
-                    )}
                   </a>
                 )
               })}
-
-            {/* Notifikasi — tombol ikon lonceng khusus Admin (Admin Biasa &
-                Admin Utama). Pelanggan dan pengunjung tidak melihatnya. */}
-            {!memuat && user && bolehTampilMenuNotifikasi(user.role) && (
-              <a
-                href="/notifikasi"
-                title={badge ? `Notifikasi (${belumDibaca} belum dibaca)` : "Notifikasi"}
-                aria-label={`Notifikasi${badge ? `, ${belumDibaca} belum dibaca` : ""}`}
-                aria-current={pathname === "/notifikasi" ? "page" : undefined}
-                className={[
-                  KELAS_TOMBOL_IKON,
-                  pathname === "/notifikasi"
-                    ? "border-[var(--accent-soft)] bg-[var(--accent-primary)]/20 text-[var(--accent-soft)]"
-                    : "border-[var(--border-strong)]/60 text-[var(--text-primary)]/90 hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)]",
-                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]",
-                ].join(" ")}
-              >
-                <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
-                {badge && (
-                  <span
-                    aria-hidden="true"
-                    className={[
-                      KELAS_LENCANA_MENGAMBANG,
-                      "bg-[var(--status-warning-text)] text-[var(--bg-surface)]",
-                    ].join(" ")}
-                  >
-                    {badge}
-                  </span>
-                )}
-              </a>
-            )}
 
             {/* Tombol Keluar */}
             {!memuat && user && (

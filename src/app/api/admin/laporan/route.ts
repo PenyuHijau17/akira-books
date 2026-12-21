@@ -5,7 +5,11 @@
 import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
-import { bolehAksesLaporanKeuangan, parsePeriodeLaporan } from '@/lib/penjualanOffline'
+import {
+  PERIODE_DEFAULT_LAPORAN,
+  bolehAksesLaporanKeuangan,
+  parsePeriodeLaporan,
+} from '@/lib/penjualanOffline'
 import { ringkasanLaporanKeuangan } from '@/lib/penjualanServer'
 
 function gagal(pesan: string, status: number) {
@@ -24,7 +28,7 @@ export async function GET(request: Request) {
     let periode
     try {
       periode = parsePeriodeLaporan(
-        searchParams.get('jenis') || 'harian',
+        searchParams.get('jenis') || PERIODE_DEFAULT_LAPORAN,
         searchParams.get('tanggal')
       )
     } catch (error: any) {

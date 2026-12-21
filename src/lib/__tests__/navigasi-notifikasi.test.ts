@@ -16,10 +16,10 @@ describe('Penempatan notifikasi di navigasi', () => {
   })
 
   it.each(['ADMIN_BIASA', 'ADMIN_UTAMA'])(
-    '%s tetap memakai inbox notifikasi terpisah',
+    '%s tidak lagi memiliki menu atau lencana notifikasi di Header',
     (peran) => {
-      expect(bolehTampilMenuNotifikasi(peran)).toBe(true)
-      expect(hrefLencanaNotifikasi(peran)).toBe(HREF_INBOX_NOTIFIKASI)
+      expect(bolehTampilMenuNotifikasi(peran)).toBe(false)
+      expect(hrefLencanaNotifikasi(peran)).toBeNull()
     }
   )
 
@@ -29,14 +29,11 @@ describe('Penempatan notifikasi di navigasi', () => {
     expect(lencanaNotifikasiUntukHref(null, HREF_INBOX_PESANAN, 3)).toBe('')
   })
 
-  it('pelanggan tidak mendapat lencana pada tautan mana pun', () => {
+  it('tidak ada lencana pada tautan mana pun untuk semua peran', () => {
     expect(lencanaNotifikasiUntukHref('CUSTOMER', HREF_INBOX_PESANAN, 3)).toBe('')
     expect(lencanaNotifikasiUntukHref('CUSTOMER', HREF_INBOX_NOTIFIKASI, 3)).toBe('')
     expect(lencanaNotifikasiUntukHref('CUSTOMER', '/katalog', 3)).toBe('')
-  })
-
-  it('lencana admin hanya menempel pada Notifikasi dan dibatasi 99+', () => {
-    expect(lencanaNotifikasiUntukHref('ADMIN_UTAMA', HREF_INBOX_NOTIFIKASI, 120)).toBe('99+')
+    expect(lencanaNotifikasiUntukHref('ADMIN_UTAMA', HREF_INBOX_NOTIFIKASI, 120)).toBe('')
     expect(lencanaNotifikasiUntukHref('ADMIN_BIASA', HREF_INBOX_PESANAN, 4)).toBe('')
   })
 

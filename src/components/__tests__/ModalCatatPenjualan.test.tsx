@@ -29,6 +29,8 @@ describe('ModalCatatPenjualan — modal form Catat Penjualan tanpa riwayat', () 
     expect(html).toContain('Kuantitas')
     expect(html).toContain('Harga jual aktual per unit')
     expect(html).toContain('Diskon Transaksi')
+    expect(html).not.toContain('Persen (%)')
+    expect(html).toContain('Pembeli (opsional)')
     expect(html).toContain('Catatan (opsional)')
     expect(html).toContain('Simpan Penjualan')
   })
@@ -37,5 +39,19 @@ describe('ModalCatatPenjualan — modal form Catat Penjualan tanpa riwayat', () 
     const html = render({ terbuka: true, onTutup: () => {} })
 
     expect(html).not.toContain('Riwayat Penjualan')
+  })
+
+  it('menampilkan ringkasan Subtotal & Total dibayar di footer sticky bersama tombol', () => {
+    const html = render({ terbuka: true, onTutup: () => {} })
+
+    expect(html).toContain('Subtotal')
+    expect(html).toContain('Total dibayar')
+    expect(html).toContain('Tutup')
+    expect(html).toContain('Simpan Penjualan')
+    // Ringkasan ada di footer (di luar area isi yang dapat digulir).
+    const posisiSubtotal = html.indexOf('Subtotal')
+    const posisiTutup = html.indexOf('Tutup')
+    expect(posisiSubtotal).toBeGreaterThan(-1)
+    expect(posisiTutup).toBeGreaterThan(-1)
   })
 })

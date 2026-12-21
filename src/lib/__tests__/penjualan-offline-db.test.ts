@@ -193,6 +193,10 @@ describe('Tahap 11 — penjualan offline atomik & keranjang terdampak (database 
         categoryId: kategori.id,
       },
     })
+    // Basis agregat hari ini agar pengujian tidak bergantung pada transaksi lain
+    // yang sudah tercatat pada tanggal WIB yang sama.
+    const periode = parsePeriodeLaporan('harian', hariWIB, sekarang)
+    const baseline = await ringkasanLaporanKeuangan(db, periode)
     const sale = await db.offlineSale.create({
       data: { recordedById: admin.id, userUserId: admin.id, soldAt: sekarang, status: 'SELESAI' },
     })
@@ -243,19 +247,20 @@ describe('Tahap 11 — penjualan offline atomik & keranjang terdampak (database 
     })
 
     try {
-      const laporan = await ringkasanLaporanKeuangan(
-        db,
-        parsePeriodeLaporan('harian', hariWIB, sekarang)
+      const laporan = await ringkasanLaporanKeuangan(db, periode)
+      expect(
+        laporan.ringkasan.penjualanOffline - baseline.ringkasan.penjualanOffline
+      ).toBe(150000)
+      expect(laporan.ringkasan.penjualanOnline - baseline.ringkasan.penjualanOnline).toBe(
+        60000
       )
-      expect(laporan.ringkasan.penjualanOffline).toBe(150000)
-      expect(laporan.ringkasan.penjualanOnline).toBe(60000)
-      expect(laporan.ringkasan.totalUnit).toBe(3)
-      expect(laporan.laba.historisOffline).toBe(90000)
-      expect(laporan.laba.hitungUlangOffline).toBe(70000)
-      expect(laporan.laba.historisOnline).toBe(30000)
-      expect(laporan.laba.hitungUlangOnline).toBe(20000)
-      expect(laporan.laba.historisTotal).toBe(120000)
-      expect(laporan.laba.hitungUlangTotal).toBe(90000)
+      expect(laporan.ringkasan.totalUnit - baseline.ringkasan.totalUnit).toBe(3)
+      expect(laporan.laba.historisOffline - baseline.laba.historisOffline).toBe(90000)
+      expect(laporan.laba.hitungUlangOffline - baseline.laba.hitungUlangOffline).toBe(70000)
+      expect(laporan.laba.historisOnline - baseline.laba.historisOnline).toBe(30000)
+      expect(laporan.laba.hitungUlangOnline - baseline.laba.hitungUlangOnline).toBe(20000)
+      expect(laporan.laba.historisTotal - baseline.laba.historisTotal).toBe(120000)
+      expect(laporan.laba.hitungUlangTotal - baseline.laba.hitungUlangTotal).toBe(90000)
     } finally {
       await db.orderItem.deleteMany({ where: { orderId: order.id } })
       await db.orderStatusHistory.deleteMany({ where: { orderId: order.id } })

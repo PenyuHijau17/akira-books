@@ -16,6 +16,7 @@ import {
   CardHeader,
   Input,
   KepalaTabel,
+  Modal,
   NoticeBox,
   Page,
   PageHeader,
@@ -32,6 +33,7 @@ import {
   type AkunPengguna,
   type RingkasanPeran,
 } from '@/lib/kelolaPengguna'
+import { formatRupiah } from '@/lib/timezone'
 
 type PeranTampilan = AkunPengguna['peran']
 
@@ -66,6 +68,40 @@ const inisialNama = (nama: string) =>
     .map((bagian) => bagian.charAt(0).toUpperCase())
     .join('') || 'A'
 
+type RiwayatPembelianAkun = {
+  pengguna: {
+    id: string
+    nama: string
+    email: string
+    peran: string
+    isActive: boolean
+  }
+  riwayat: Array<{
+    id: string
+    soldAt: string
+    status: string
+    saluran: 'OFFLINE' | 'ONLINE'
+    catatan: string | null
+    pendapatan: number
+    unit: number
+    items: Array<{
+      id: string
+      judul: string
+      kode: string
+      kuantitas: number
+      hargaNormal: number
+      nominalDiskon: number
+      hargaFinal: number
+      subtotal: number
+    }>
+  }>
+  ringkasan: {
+    totalTransaksi: number
+    totalUnit: number
+    totalPembelian: number
+  }
+}
+
 const varianPeran: Record<PeranTampilan, 'neutral' | 'info' | 'warning'> = {
   CUSTOMER: 'neutral',
   ADMIN_BIASA: 'info',
@@ -81,6 +117,8 @@ export default function PanelPengguna() {
   const [memproses, setMemproses] = useState<string | null>(null)
   const [kataSandi, setKataSandi] = useState('')
   const [pesan, setPesan] = useState<{ teks: string; sukses: boolean } | null>(null)
+  const [riwayatPembelian, setRiwayatPembelian] = useState<RiwayatPembelianAkun | null>(null)
+  const [memuatRiwayat, setMemuatRiwayat] = useState<string | null>(null)
 
   const muat = useCallback(async () => {
     setMemuat(true)
@@ -194,6 +232,23 @@ export default function PanelPengguna() {
     }
   }
 
+  async function bukaRiwayatPembelian(akun: AkunPengguna) {
+    setMemuatRiwayat(akun.id)
+    try {
+      const res = await fetch(
+        `/api/admin/pengguna/${encodeURIComponent(akun.id)}/pembelian`,
+        { cache: 'no-store' }
+      )
+      const hasil = await res.json()
+      if (!res.ok) throw new Error(hasil?.error || 'Gagal memuat riwayat pembelian')
+      setRiwayatPembelian(hasil as RiwayatPembelianAkun)
+    } catch (error: unknown) {
+      setPesan({ teks: pesanDari(error, 'Gagal memuat riwayat pembelian'), sukses: false })
+    } finally {
+      setMemuatRiwayat(null)
+    }
+  }
+
   // Pertahanan lapis kedua: API sudah membuang ADMIN_UTAMA, panel pun tidak merendernya.
   const daftarTerkelola = daftar.filter((akun) => akun.peran !== 'ADMIN_UTAMA')
   const daftarAdmin = daftarTerkelola.filter((akun) => akun.peran === 'ADMIN_BIASA')
@@ -255,6 +310,16 @@ export default function PanelPengguna() {
               disabled={memproses !== null}
             >
               {akun.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-3 py-1 text-xs"
+              onClick={() => void bukaRiwayatPembelian(akun)}
+              isLoading={memuatRiwayat === akun.id}
+              loadingText="Memuat..."
+              disabled={memproses !== null || memuatRiwayat !== null}
+            >
+              Riwayat Pembelian
             </Button>
           </div>
         </SelTabel>
@@ -417,6 +482,68 @@ export default function PanelPengguna() {
           </Card>
         </Section>
       )}
+
+      <Modal
+        open={Boolean(riwayatPembelian)}
+        onOpenChange={(buka) => {
+          if (!buka) setRiwayatPembelian(null)
+        }}
+        title={
+          riwayatPembelian
+            ? `Riwayat Pembelian — ${riwayatPembelian.pengguna.nama}`
+            : 'Riwayat Pembelian'
+        }
+        size="lg"
+        footer={
+          <Button variant="secondary" onClick={() => setRiwayatPembelian(null)}>
+            Tutup
+          </Button>
+        }
+      >
+        {riwayatPembelian && (
+          <div className="grid gap-3">
+            <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+              {riwayatPembelian.pengguna.email} · {riwayatPembelian.ringkasan.totalTransaksi}{' '}
+              transaksi selesai · {riwayatPembelian.ringkasan.totalUnit} eksemplar · total{' '}
+              <strong>{formatRupiah(riwayatPembelian.ringkasan.totalPembelian)}</strong>
+            </NoticeBox>
+            {riwayatPembelian.riwayat.length === 0 ? (
+              <NoticeBox variant="muted">
+                Belum ada transaksi yang tercatat untuk akun ini.
+              </NoticeBox>
+            ) : (
+              riwayatPembelian.riwayat.map((sale) => (
+                <div
+                  key={sale.id}
+                  className="grid gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={sale.saluran === 'ONLINE' ? 'info' : 'neutral'}>
+                      {sale.saluran === 'ONLINE' ? 'Online' : 'Offline'}
+                    </Badge>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      {formatTanggal(sale.soldAt)}
+                    </span>
+                    <strong className="ml-auto text-[var(--text-primary)]">
+                      {formatRupiah(sale.pendapatan)}
+                    </strong>
+                  </div>
+                  {sale.items.map((item) => (
+                    <div key={item.id} className="text-xs text-[var(--text-secondary)]">
+                      {item.judul}
+                      {item.kode ? ` (${item.kode})` : ''} · {item.kuantitas} x{' '}
+                      {formatRupiah(item.hargaFinal)} · subtotal {formatRupiah(item.subtotal)}
+                    </div>
+                  ))}
+                  {sale.catatan && (
+                    <div className="text-xs text-[var(--text-muted)]">Catatan: {sale.catatan}</div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </Modal>
     </Page>
   )
 }

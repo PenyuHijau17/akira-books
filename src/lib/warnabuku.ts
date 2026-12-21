@@ -15,6 +15,21 @@ export const BATAS_LUMINANSI_TEKS = 0.16
 
 export type WarnaRgb = { r: number; g: number; b: number }
 
+/** Warna hangat netral untuk menyelaraskan sampul yang dominan putih/hitam-putih. */
+const HANGAT_NETRAL: WarnaRgb = { r: 107, g: 74, b: 51 }
+
+/** Palet cadangan hangat-deterministik bila warna sampul tidak bisa dibaca (CORS). */
+const PALET_CADANGAN: WarnaRgb[] = [
+  { r: 120, g: 53, b: 45 },
+  { r: 45, g: 78, b: 94 },
+  { r: 84, g: 62, b: 96 },
+  { r: 70, g: 88, b: 52 },
+  { r: 112, g: 82, b: 40 },
+  { r: 58, g: 72, b: 110 },
+  { r: 104, g: 58, b: 74 },
+  { r: 52, g: 86, b: 74 },
+]
+
 const WARNA_NETRAL_RGB: WarnaRgb = { r: 36, g: 27, b: 22 }
 
 function bulatkanKanal(nilai: number): number {
@@ -154,12 +169,52 @@ export function rgba(warna: WarnaRgb, alfa: number): string {
 }
 
 /**
- * Gradien horizonal sisi kiri kartu: warna dasar solid di kiri, memudar ke
+ * Haluskan warna sampul yang dominan putih, hitam, atau abu-abu (hitam-putih)
+ * dengan mencampurnya ke warna hangat netral. Tujuannya agar gradien kartu
+ * tidak tampak pucat/polos dan tetap nyaman dipadukan dengan teks putih.
+ */
+export function harmonkanWarnaSampul(warna: WarnaRgb): WarnaRgb {
+  const bersih = bulatkanWarna(warna)
+  const maks = Math.max(bersih.r, bersih.g, bersih.b)
+  const min = Math.min(bersih.r, bersih.g, bersih.b)
+  const selisih = maks - min
+  const luminansi = luminansiRelatif(bersih)
+  const hampirAbu = selisih < 18
+  const hampirPutih = luminansi > 0.72
+  const hampirHitam = luminansi < 0.025
+  if (!hampirAbu && !hampirPutih && !hampirHitam) return bersih
+
+  const porsiHangat = hampirPutih ? 0.55 : hampirAbu ? 0.4 : 0.35
+  return bulatkanWarna({
+    r: bersih.r * (1 - porsiHangat) + HANGAT_NETRAL.r * porsiHangat,
+    g: bersih.g * (1 - porsiHangat) + HANGAT_NETRAL.g * porsiHangat,
+    b: bersih.b * (1 - porsiHangat) + HANGAT_NETRAL.b * porsiHangat,
+  })
+}
+
+/**
+ * Warna cadangan deterministik dari judul/kode buku. Dipakai bila sampul
+ * lintas asal tidak menyertakan header CORS sehingga kanvas tidak dapat
+ * dibaca; hasilnya selalu berwarna hangat (tidak pernah abu-abu polos).
+ */
+export function warnaFallbackDariTeks(teks: string): WarnaRgb {
+  const sumber = String(teks || 'akira-books')
+  let hash = 0
+  for (let i = 0; i < sumber.length; i += 1) {
+    hash = (hash * 31 + sumber.charCodeAt(i)) >>> 0
+  }
+  return { ...PALET_CADANGAN[hash % PALET_CADANGAN.length] }
+}
+
+/**
+ * Gradien horizontal sisi kiri kartu: warna dasar solid di kiri, memudar ke
  * transparan di kanan agar sampul menyatu mulus. Warna null memakai warna
  * netral gelap sebagai cadangan.
  */
 export function gradienSampul(warna: WarnaRgb | null): string {
-  const dasar = warna ? gelapkanHinggaKontras(warna) : WARNA_NETRAL_RGB
+  const dasar = warna
+    ? gelapkanHinggaKontras(harmonkanWarnaSampul(warna))
+    : WARNA_NETRAL_RGB
   const hex = rgbKeHex(dasar)
-  return `linear-gradient(to right, ${hex} 0%, ${hex} 30%, ${rgba(dasar, 0.85)} 55%, ${rgba(dasar, 0)} 100%)`
+  return `linear-gradient(to right, ${hex} 0%, ${hex} 32%, ${rgba(dasar, 0.9)} 54%, ${rgba(dasar, 0.55)} 74%, ${rgba(dasar, 0)} 100%)`
 }

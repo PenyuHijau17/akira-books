@@ -52,7 +52,7 @@ export async function GET(
     const sale = await db.offlineSale.findUnique({ where: { id: saleId } })
     if (!sale) return gagal('Penjualan tidak ditemukan', 404)
 
-    const [items, koreksi] = await Promise.all([
+    const [items, koreksi, pembeli] = await Promise.all([
       db.offlineSaleItem.findMany({
         where: { offlineSaleId: saleId },
         orderBy: { id: 'asc' },
@@ -61,12 +61,28 @@ export async function GET(
         where: { offlineSaleId: saleId },
         orderBy: { createdAt: 'desc' },
       }),
+      sale.buyerUserId
+        ? db.user.findUnique({
+            where: { id: String(sale.buyerUserId) },
+            select: { id: true, name: true, email: true },
+          })
+        : Promise.resolve(null),
     ])
 
     return NextResponse.json(
       saringPenjualanUntukPeran(
         {
-          penjualan: { ...sale, soldAt: new Date(sale.soldAt).toISOString() },
+          penjualan: {
+            ...sale,
+            soldAt: new Date(sale.soldAt).toISOString(),
+            pembeli: pembeli
+              ? {
+                  id: String(pembeli.id),
+                  name: String(pembeli.name ?? '').trim() || 'Tanpa nama',
+                  email: String(pembeli.email ?? '').trim(),
+                }
+              : null,
+          },
           items,
           koreksi,
           hakAkses: {
@@ -294,6 +310,7 @@ export async function PATCH(
       diskonTipe: body.diskonTipe,
       diskonNilai: body.diskonNilai,
       catatan: body.catatan,
+      buyerUserId: body.buyerUserId,
     })
     if (!cek.valid) return gagal(cek.alasan || 'Data edit penjualan tidak valid', 400)
     const data = cek
@@ -321,6 +338,19 @@ export async function PATCH(
               orderBy: { id: 'asc' },
             })
         if (!item) throw galat('Item penjualan tidak ditemukan', 404)
+
+        if (data.buyerUserId) {
+          const pembeli = await tx.user.findFirst({
+            where: { id: data.buyerUserId, isActive: true, role: { not: 'ADMIN_UTAMA' } },
+            select: { id: true },
+          })
+          if (!pembeli) {
+            throw galat(
+              'Pembeli terdaftar tidak ditemukan, tidak aktif, atau bukan akun pembeli',
+              400
+            )
+          }
+        }
 
         const bookId = String(item.bookId || '').trim()
         const quantityLama = Number(item.quantity)
@@ -424,6 +454,7 @@ export async function PATCH(
           where: { id: saleId },
           data: {
             saluran: data.saluran,
+            buyerUserId: data.buyerUserId,
             catatan: data.catatan,
             diskonTipe: diskonTransaksi.tipe,
             diskonNilai: diskonTransaksi.nilai,
@@ -441,6 +472,7 @@ export async function PATCH(
           targetId: saleId,
           oldValue: {
             saluran: sale.saluran,
+            buyerUserId: sale.buyerUserId ?? null,
             catatan: sale.catatan,
             itemId: item.id,
             quantity: quantityLama,
@@ -451,6 +483,7 @@ export async function PATCH(
           },
           newValue: {
             saluran: data.saluran,
+            buyerUserId: data.buyerUserId,
             catatan: data.catatan,
             itemId: item.id,
             quantity: data.quantity,

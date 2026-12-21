@@ -10,7 +10,7 @@
 // (tanpa pindah rute) dan kartu diperbarui setelah simpan.
 // 100% Bahasa Indonesia, tanpa data modal/laba (GR-03).
 
-import { useEffect, useMemo, useState, type MouseEvent, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { Badge, Toast } from '@/components/ui'
@@ -23,8 +23,10 @@ import {
   WARNA_KARTU_NETRAL,
   gelapkanHinggaKontras,
   gradienSampul,
+  harmonkanWarnaSampul,
   rgbKeHex,
   warnaDominanDariPiksel,
+  warnaFallbackDariTeks,
   type WarnaRgb,
 } from '@/lib/warnabuku'
 
@@ -146,6 +148,11 @@ export function BookCard({
   const [pesanSunting, setPesanSunting] = useState<string | null>(null)
   const [sedangAksi, setSedangAksi] = useState(false)
   const [warnaSampul, setWarnaSampul] = useState<WarnaRgb | null>(null)
+  // Sampul lintas asal dicoba dengan crossOrigin="anonymous" agar kanvas bisa
+  // dibaca. Bila host gambar tidak mengirim header CORS, gambar dimuat ulang
+  // tanpa crossOrigin supaya tetap tampil (warna memakai cadangan hangat).
+  const [pakaiCors, setPakaiCors] = useState(true)
+  const gambarRef = useRef<HTMLImageElement | null>(null)
   const [pesanPropTertutup, setPesanPropTertutup] = useState(false)
   // Waktu acuan diskon dibuat deterministik saat pratinjau/prerender, lalu
   // diperbarui sekali di klien agar Next.js Cache Components tidak menganggap
@@ -163,6 +170,7 @@ export function BookCard({
   // Warna sampul lama tidak boleh dipakai untuk gambar baru.
   useEffect(() => {
     setWarnaSampul(null)
+    setPakaiCors(true)
   }, [dataBuku.imageUrl])
 
   // Pesan baru dari halaman induk selalu ditampilkan lagi setelah ditutup.
@@ -172,7 +180,10 @@ export function BookCard({
 
   // Warna dominan digelapkan sebelum dipakai agar teks putih tetap kontras.
   const warnaDasar = useMemo(
-    () => (warnaSampul ? gelapkanHinggaKontras(warnaSampul) : null),
+    () =>
+      warnaSampul
+        ? gelapkanHinggaKontras(harmonkanWarnaSampul(warnaSampul))
+        : null,
     [warnaSampul]
   )
   const warnaKartu = warnaDasar ? rgbKeHex(warnaDasar) : WARNA_KARTU_NETRAL
@@ -212,10 +223,45 @@ export function BookCard({
     ]
   )
 
-  /** Baca warna dominan begitu sampul selesai dimuat (fallback: warna netral). */
-  function saatSampulDimuat(event: SyntheticEvent<HTMLImageElement>) {
-    setWarnaSampul(ekstrakWarnaDominan(event.currentTarget))
-  }
+  /**
+   * Baca warna dominan begitu sampul selesai dimuat. Bila kanvas tidak dapat
+   * dibaca (sampul lintas asal tanpa CORS), pakai warna hangat deterministik
+   * dari judul/kode agar kartu tidak pernah jatuh ke abu-abu polos.
+   */
+  const bacaWarnaSampul = useCallback(
+    (gambar: HTMLImageElement | null) => {
+      if (!gambar || !gambar.complete || gambar.naturalWidth === 0) return
+      const warna = ekstrakWarnaDominan(gambar)
+      if (warna) {
+        // Pemanggil (gradien/warna kartu) yang menghaluskan warna dominan.
+        setWarnaSampul(warna)
+      } else {
+        setWarnaSampul(
+          warnaFallbackDariTeks(
+            `${dataBuku.title || ''}|${dataBuku.code || dataBuku.id || ''}`
+          )
+        )
+      }
+    },
+    [dataBuku.title, dataBuku.code, dataBuku.id]
+  )
+
+  /**
+   * Gambar dari cache browser bisa sudah selesai dimuat sebelum onLoad
+   * terpasang (img.complete === true). Ref callback memeriksanya ulang agar
+   * ekstraksi warna tidak "kadang hidup kadang tidak".
+   */
+  const pasangRefGambar = useCallback(
+    (el: HTMLImageElement | null) => {
+      gambarRef.current = el
+      if (el && el.complete && el.naturalWidth > 0) {
+        queueMicrotask(() => {
+          if (gambarRef.current === el) bacaWarnaSampul(el)
+        })
+      }
+    },
+    [bacaWarnaSampul]
+  )
 
   const pesanGalat = (error: unknown, cadangan: string) =>
     error instanceof Error && error.message ? error.message : cadangan
@@ -346,10 +392,26 @@ export function BookCard({
         <>
           {/* Sampul tajam di sisi kanan kartu */}
           <img
+            key={`${imageUrl}|${pakaiCors ? 'cors' : 'plain'}`}
+            ref={pasangRefGambar}
             src={imageUrl}
             alt={`Sampul ${dataBuku.title}`}
             loading="lazy"
-            onLoad={saatSampulDimuat}
+            decoding="async"
+            crossOrigin={pakaiCors ? 'anonymous' : undefined}
+            onLoad={(event) => bacaWarnaSampul(event.currentTarget)}
+            onError={(event) => {
+              if (pakaiCors) {
+                setPakaiCors(false)
+                return
+              }
+              setWarnaSampul(
+                warnaFallbackDariTeks(
+                  `${dataBuku.title || ''}|${dataBuku.code || dataBuku.id || ''}`
+                )
+              )
+              event.currentTarget.style.visibility = 'hidden'
+            }}
             className="pointer-events-none absolute inset-y-0 right-0 z-0 h-full w-3/5 object-cover object-center sm:w-2/3"
           />
 

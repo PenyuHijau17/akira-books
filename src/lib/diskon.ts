@@ -148,19 +148,21 @@ export function validasiDiskonProduk(args: {
     // Tanpa diskon: semua nilai lain diabaikan.
     return { valid: true }
   }
-  const nilai = keAngka(args.nilai)
   if (jenis === 'PERSEN') {
-    if (!Number.isFinite(nilai) || nilai <= 0 || nilai > 100) {
-      return { valid: false, alasan: 'Persen diskon harus lebih dari 0 dan maksimal 100' }
+    // Keputusan pemilik: input baru hanya mendukung diskon nominal (Rp).
+    // Data PERSEN historis tetap dibaca untuk tampilan & perhitungan lama.
+    return {
+      valid: false,
+      alasan: 'Diskon persen sudah tidak didukung. Gunakan diskon nominal (Rp).',
     }
-  } else {
-    const harga = keBilanganBulatPositif(args.hargaNormal)
-    if (!Number.isInteger(nilai) || nilai <= 0) {
-      return { valid: false, alasan: 'Nominal diskon harus bilangan bulat lebih dari 0' }
-    }
-    if (harga > 0 && nilai > harga) {
-      return { valid: false, alasan: 'Nominal diskon tidak boleh melebihi harga jual' }
-    }
+  }
+  const nilai = keAngka(args.nilai)
+  const harga = keBilanganBulatPositif(args.hargaNormal)
+  if (!Number.isInteger(nilai) || nilai <= 0) {
+    return { valid: false, alasan: 'Nominal diskon harus bilangan bulat lebih dari 0' }
+  }
+  if (harga > 0 && nilai > harga) {
+    return { valid: false, alasan: 'Nominal diskon tidak boleh melebihi harga jual' }
   }
   const mulai = keTanggal(args.mulai ?? null)
   const akhir = keTanggal(args.akhir ?? null)

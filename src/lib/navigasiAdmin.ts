@@ -44,11 +44,6 @@ export const MENU_ADMIN: TautanAdmin[] = [
     hanyaUtama: true,
   },
   {
-    href: '/admin/notifikasi',
-    label: 'Peringatan Notifikasi',
-    deskripsi: 'Inbox peringatan dan antrean pengiriman notifikasi.',
-  },
-  {
     href: '/admin/backup',
     label: 'Backup & Pemulihan',
     deskripsi: 'Arsip terenkripsi dan uji pemulihan data.',
