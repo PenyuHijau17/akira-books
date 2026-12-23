@@ -155,6 +155,103 @@ describe('Validasi Edit Transaksi penjualan (khusus Admin Utama)', () => {
     expect(hasil.valid).toBe(true)
     expect(hasil.catatan).toHaveLength(500)
   })
+
+  it('menerima bentuk multi-item dan mengembalikan daftar item ternormalisasi', () => {
+    const hasil = validasiEditPenjualan({
+      saluran: 'offline',
+      items: [
+        {
+          itemId: 'item-1',
+          bookId: 'buku-1',
+          quantity: '2',
+          actualSellingPrice: '65000',
+        },
+        {
+          bookId: '',
+          manualTitle: '  Buku Catatan Komunitas  ',
+          quantity: 1,
+          actualSellingPrice: 25000,
+        },
+      ],
+      diskonTipe: 'nominal',
+      diskonNilai: 5000,
+    })
+    expect(hasil.valid).toBe(true)
+    expect(hasil.items).toEqual([
+      {
+        itemId: 'item-1',
+        bookId: 'buku-1',
+        manualTitle: '',
+        quantity: 2,
+        actualSellingPrice: 65000,
+      },
+      {
+        itemId: null,
+        bookId: '',
+        manualTitle: 'Buku Catatan Komunitas',
+        quantity: 1,
+        actualSellingPrice: 25000,
+      },
+    ])
+    expect(hasil.quantity).toBe(2)
+    expect(hasil.actualSellingPrice).toBe(65000)
+    expect(hasil.diskonTipe).toBe('NOMINAL')
+  })
+
+  it('menolak daftar item kosong, duplikat item/buku, dan judul manual pendek', () => {
+    const dasar = { saluran: 'OFFLINE' }
+
+    expect(validasiEditPenjualan({ ...dasar, items: [] }).valid).toBe(false)
+    expect(
+      validasiEditPenjualan({
+        ...dasar,
+        items: [
+          { itemId: 'a', bookId: 'b1', quantity: 1, actualSellingPrice: 1000 },
+          { itemId: 'a', bookId: 'b2', quantity: 1, actualSellingPrice: 1000 },
+        ],
+      }).alasan
+    ).toContain('duplikat')
+    expect(
+      validasiEditPenjualan({
+        ...dasar,
+        items: [
+          { bookId: 'b1', quantity: 1, actualSellingPrice: 1000 },
+          { bookId: 'b1', quantity: 2, actualSellingPrice: 1000 },
+        ],
+      }).alasan
+    ).toContain('tidak boleh dimasukkan dua kali')
+    expect(
+      validasiEditPenjualan({
+        ...dasar,
+        items: [{ bookId: '', manualTitle: 'A', quantity: 1, actualSellingPrice: 1000 }],
+      }).alasan
+    ).toContain('minimal 2 karakter')
+    expect(
+      validasiEditPenjualan({
+        ...dasar,
+        items: [{ bookId: 'b1', quantity: 0, actualSellingPrice: 1000 }],
+      }).alasan
+    ).toContain('Item #1')
+    expect(
+      validasiEditPenjualan({
+        ...dasar,
+        items: [{ bookId: 'b1', quantity: 1, actualSellingPrice: 1000 }],
+        diskonTipe: 'PERSEN',
+        diskonNilai: 10,
+      }).alasan
+    ).toContain('Diskon persen')
+  })
+
+  it('menolak lebih dari 20 item dalam satu transaksi', () => {
+    const items = Array.from({ length: 21 }, (_, i) => ({
+      bookId: `b-${i}`,
+      quantity: 1,
+      actualSellingPrice: 10000,
+    }))
+    const hasil = validasiEditPenjualan({ saluran: 'OFFLINE', items })
+    expect(hasil.valid).toBe(false)
+    expect(hasil.alasan).toContain('Maksimal 20 item')
+  })
 })
 
 describe('Penyesuaian stok saat edit kuantitas transaksi', () => {

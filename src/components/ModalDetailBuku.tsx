@@ -29,6 +29,7 @@ export type BukuDetailModal = {
   stockTotal?: number | null
   status?: string | null
   kategori?: string | null
+  kategoriList?: string[] | null
   discountType?: string | null
   discountValue?: number | null
   discountStartAt?: string | Date | null
@@ -180,6 +181,13 @@ export function ModalDetailBuku({
   const judul = String(tampil.title || "").trim() || "Detail Buku"
   const sampul = String(tampil.imageUrl || "").trim()
   const kondisi = kondisiBukuTampilan(tampil)
+  const daftarKategoriTampil: string[] = []
+  const tambahKategori = (nilai: unknown) => {
+    const nama = String(nilai ?? "").trim()
+    if (nama && !daftarKategoriTampil.includes(nama)) daftarKategoriTampil.push(nama)
+  }
+  if (Array.isArray(tampil.kategoriList)) tampil.kategoriList.forEach(tambahKategori)
+  tambahKategori(tampil.kategori)
   const statusLabel = labelStatusBuku[String(tampil.status || "")] || String(tampil.status || "")
   const harga = hitungDiskonSatuan(
     Number(tampil.sellingPrice || 0),
@@ -252,7 +260,11 @@ export function ModalDetailBuku({
         {/* Informasi buku */}
         <div className="min-w-0 space-y-4">
           <div aria-label="Kategori dan kondisi buku" className="flex flex-wrap gap-2">
-            {tampil.kategori && <Badge variant="info">{tampil.kategori}</Badge>}
+            {daftarKategoriTampil.map((nama) => (
+              <Badge key={nama} variant="info">
+                {nama}
+              </Badge>
+            ))}
             <Badge variant={kondisi === "Bekas" ? "warning" : "success"}>
               Kondisi: {kondisi}
             </Badge>

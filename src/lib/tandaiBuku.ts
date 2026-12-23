@@ -29,14 +29,15 @@ export type BukuTandaan = {
   slug: string
   title: string
   author: string
-  publisher: string
-  publishYear: number
+  publisher: string | null
+  publishYear: number | null
   imageUrl: string | null
   description: string | null
   sellingPrice: number
   stockTotal: number
   status: string
   kategori: string
+  kategoriList: string[]
   discountType?: string | null
   discountValue?: number | null
   discountStartAt?: string | Date | null
@@ -48,21 +49,41 @@ export type BukuTandaan = {
  * Hanya field aman yang disalin satu per satu — costPrice/laba tidak pernah
  * ikut terkirim, bahkan jika objek sumber membawa field tersebut (GR-03).
  */
-export function dtoBukuTandaan(book: any, namaKategori = ''): BukuTandaan {
+export function dtoBukuTandaan(
+  book: any,
+  namaKategori = '',
+  daftarKategori?: string[]
+): BukuTandaan {
+  const utama = String(namaKategori ?? '').trim()
+  const kategoriUnik: string[] = []
+  const terlihat = new Set<string>()
+  // Kategori utama selalu berada di urutan pertama.
+  if (utama) {
+    terlihat.add(utama)
+    kategoriUnik.push(utama)
+  }
+  for (const nama of Array.isArray(daftarKategori) ? daftarKategori : []) {
+    const rapi = String(nama ?? '').trim()
+    if (!rapi || terlihat.has(rapi)) continue
+    terlihat.add(rapi)
+    kategoriUnik.push(rapi)
+  }
+
   return {
     id: book.id,
     code: book.code,
     slug: slugBuku(book.title, book.code),
     title: book.title,
     author: book.author,
-    publisher: book.publisher,
-    publishYear: book.publishYear,
+    publisher: book.publisher ?? null,
+    publishYear: book.publishYear ?? null,
     imageUrl: book.imageUrl ?? null,
     description: book.description ?? null,
     sellingPrice: book.sellingPrice,
     stockTotal: book.stockTotal,
     status: book.status,
-    kategori: namaKategori || '',
+    kategori: utama || kategoriUnik[0] || '',
+    kategoriList: kategoriUnik,
     discountType: book.discountType ?? null,
     discountValue: book.discountValue ?? null,
     discountStartAt: book.discountStartAt ?? null,

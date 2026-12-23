@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       if (bookIds.length === 0) {
         respons.books = []
       } else {
-        const [books, daftarKategori] = await Promise.all([
+        const [books, daftarKategori, relasiKategori] = await Promise.all([
           prisma().book.findMany({
             where: { id: { in: bookIds } },
             select: pilihanBukuTandaan,
@@ -57,14 +57,30 @@ export async function GET(request: Request) {
           prisma().category.findMany({
             select: { id: true, name: true },
           }),
+          prisma().bookCategory.findMany({
+            where: { bookId: { in: bookIds } },
+            select: { bookId: true, categoryId: true },
+          }),
         ])
         const petaKategori = new Map(
           daftarKategori.map((item) => [item.id, item.name])
         )
+        const petaKategoriBuku = new Map<string, string[]>()
+        for (const relasi of relasiKategori as Array<any>) {
+          const nama = petaKategori.get(relasi.categoryId)
+          if (!nama) continue
+          const daftar = petaKategoriBuku.get(relasi.bookId) || []
+          if (!daftar.includes(nama)) daftar.push(nama)
+          petaKategoriBuku.set(relasi.bookId, daftar)
+        }
         const petaBuku = new Map(
           books.map((book) => [
             book.id,
-            dtoBukuTandaan(book, petaKategori.get(book.categoryId) || ''),
+            dtoBukuTandaan(
+              book,
+              petaKategori.get(book.categoryId) || '',
+              petaKategoriBuku.get(book.id)
+            ),
           ])
         )
         // Urutan mengikuti tandaan terbaru, bukan urutan query database.

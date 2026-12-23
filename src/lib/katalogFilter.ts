@@ -10,7 +10,15 @@ export type KatalogFilter = {
   sort?: string
 }
 
-export function bangunWhereKatalog(filter: KatalogFilter): Record<string, unknown> {
+export type OpsiWhereKatalog = {
+  /** ID buku yang memiliki kategori terpilih pada tabel BookCategory. */
+  idBukuKategori?: string[]
+}
+
+export function bangunWhereKatalog(
+  filter: KatalogFilter,
+  opsi?: OpsiWhereKatalog
+): Record<string, unknown> {
   const where: Record<string, unknown> = {
     status: filter.status || 'TERSEDIA',
   }
@@ -22,7 +30,26 @@ export function bangunWhereKatalog(filter: KatalogFilter): Record<string, unknow
       { code: { contains: filter.q, mode: 'insensitive' } },
     ]
   }
-  if (filter.kategori) where.categoryId = filter.kategori
+  if (filter.kategori) {
+    if (opsi) {
+      // Multi-kategori: cocokkan kategori utama (Book.categoryId) maupun
+      // kategori tambahan pada tabel BookCategory.
+      const idKategori = Array.from(
+        new Set((opsi.idBukuKategori || []).map((id) => String(id || '').trim()).filter(Boolean))
+      )
+      where.AND = [
+        {
+          OR: [
+            { categoryId: filter.kategori },
+            ...(idKategori.length ? [{ id: { in: idKategori } }] : []),
+          ],
+        },
+      ]
+    } else {
+      // Kompatibilitas pemanggil lama tanpa data BookCategory.
+      where.categoryId = filter.kategori
+    }
+  }
   if (filter.penulis) where.author = { equals: filter.penulis, mode: 'insensitive' }
   if (filter.penerbit) where.publisher = { equals: filter.penerbit, mode: 'insensitive' }
 

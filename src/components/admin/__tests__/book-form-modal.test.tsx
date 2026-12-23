@@ -115,4 +115,115 @@ describe('BookFormModal', () => {
     expect(terbuka).toContain('Batal')
     expect(terbuka).toContain('Simpan Buku')
   })
+
+  it('menempelkan footer aksi (Batal & Simpan Buku) di dasar modal (sticky footer)', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal open mode="tambah" peran="ADMIN_UTAMA" onClose={() => {}} />
+    )
+
+    expect(html).toContain('sticky bottom-0')
+    expect(html).toContain('id="form-buku-modal"')
+    expect(html).toContain('form="form-buku-modal"')
+    expect(html).toContain('type="submit"')
+  })
+
+  it('menandai Tahun Terbit & Penerbit sebagai field opsional', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal open mode="tambah" peran="ADMIN_UTAMA" onClose={() => {}} />
+    )
+
+    expect(html).toContain('Tahun Terbit (opsional)')
+    expect(html).toContain('Penerbit (opsional)')
+  })
+
+  it('mendukung multi-pilih kategori dengan chip aria-pressed', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="edit"
+        peran="ADMIN_UTAMA"
+        buku={{ ...bukuContoh, categoryId: 'kat-1', categoryIds: ['kat-1', 'kat-2'] }}
+        kategoriAwal={[
+          { id: 'kat-1', name: 'Novel' },
+          { id: 'kat-2', name: 'Fiksi' },
+        ]}
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).toContain('role="group"')
+    expect(html).toContain('aria-label="Pilih kategori buku"')
+    expect(html).toContain('boleh lebih dari satu')
+    expect(html.match(/aria-pressed="true"/g)?.length).toBe(2)
+    expect(html).toContain('>Novel</button>')
+    expect(html).toContain('>Fiksi</button>')
+  })
+
+  it('mode tambah menampilkan peringatan "Data buku ada" untuk judul persis sama', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="tambah"
+        peran="ADMIN_UTAMA"
+        buku={{ title: 'janji di ujung senja!' }}
+        daftarBukuAwal={[
+          {
+            id: 'buku-1',
+            code: 'BK-0001',
+            title: 'Janji di Ujung Senja',
+            author: 'Nadia Rahma',
+          },
+        ]}
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).toContain('Data buku ada')
+    expect(html).toContain('BK-0001')
+    expect(html).toContain('Nadia Rahma')
+    expect(html).not.toContain('Judul serupa')
+  })
+
+  it('mode tambah menampilkan peringatan "Judul serupa" untuk judul mirip', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="tambah"
+        peran="ADMIN_UTAMA"
+        buku={{ title: 'Janji di Ujung Senj' }}
+        daftarBukuAwal={[
+          {
+            id: 'buku-1',
+            code: 'BK-0001',
+            title: 'Janji di Ujung Senja',
+            author: 'Nadia Rahma',
+          },
+        ]}
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).toContain('Judul serupa')
+    expect(html).toContain('Janji di Ujung Senja')
+    expect(html).toContain('BK-0001')
+    expect(html).not.toContain('Data buku ada')
+  })
+
+  it('mode edit tidak menampilkan peringatan duplikat judul', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="edit"
+        peran="ADMIN_UTAMA"
+        buku={bukuContoh}
+        daftarBukuAwal={[
+          { id: 'buku-1', code: 'BK-0001', title: 'Janji di Ujung Senja' },
+        ]}
+        onClose={() => {}}
+      />
+    )
+
+    expect(html).not.toContain('Data buku ada')
+    expect(html).not.toContain('Judul serupa')
+  })
 })

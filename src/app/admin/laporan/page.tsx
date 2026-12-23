@@ -4,7 +4,7 @@
 // Dashboard laporan keuangan khusus Admin Utama (FR-REP-001).
 // GR-02/GR-03: akses divalidasi server; halaman ini tidak merender rincian laba,
 // modal, atau refund. Penyaringan payload dilakukan di src/lib/laporanTampilan.ts.
-// Tahap 14 lanjutan: periode Mingguan, panel statistik (tren Online vs Offline +
+// Tahap 14 lanjutan: periode Mingguan/Bulanan, panel statistik (tren Online vs Offline +
 // Top 5 buku), dan riwayat transaksi dipaginasi 20 per halaman.
 
 import { useCallback, useEffect, useState } from 'react'
@@ -23,6 +23,7 @@ import {
   Section,
 } from '@/components/ui'
 import { PilihPembeli } from '@/components/admin/PilihPembeli'
+import { PilihBukuCombobox } from '@/components/PilihBukuCombobox'
 import { hitungDiskonTransaksi, labelPersenDiskon } from '@/lib/diskon'
 import {
   EVENT_PENJUALAN_BERUBAH,
@@ -30,14 +31,18 @@ import {
 } from '@/lib/modalPenjualanKlien'
 import {
   formatRupiahPenjualan as rupiahPenjualan,
+  hargaAwalPenjualan,
   labelPendekSaluranPenjualan,
   labelSaluranPenjualan,
   normalisasiFilterSaluran,
   normalisasiSaluranPenjualan,
   OPSI_PERIODE_LAPORAN,
   PERIODE_DEFAULT_LAPORAN,
+  saringBukuFormPenjualan,
   saringRiwayatPenjualan,
+  teksHargaKatalog,
   totalPemasukanPenjualan,
+  type BukuFormPenjualan,
   type FilterSaluranRiwayat,
   type PembeliRingkas,
   type SaluranPenjualan,
@@ -88,7 +93,7 @@ function BarisRingkasan({ judul, nilai }: { judul: string; nilai: string }) {
   )
 }
 
-/** Tren pemasukan Online vs Offline per titik periode (jam/hari/bulan). */
+/** Tren pemasukan Online vs Offline per titik periode (hari/bulan). */
 function GrafikTren({ titik }: { titik: TitikStatistikTampilan[] }) {
   const maks = Math.max(1, ...titik.map((t) => Math.max(t.online, t.offline)))
 
@@ -174,7 +179,8 @@ function GrafikTren({ titik }: { titik: TitikStatistikTampilan[] }) {
 
 type ItemPenjualan = {
   id: string
-  bookId: string
+  /** null = buku sudah dihapus dari database; '' = item manual non-katalog. */
+  bookId: string | null
   quantity: number
   actualSellingPrice: number
   snapshotTitle: string
@@ -203,12 +209,22 @@ type Penjualan = {
   totalAkhir?: number | null
 }
 
-type FormEditTransaksi = {
-  sale: Penjualan
-  itemId: string
-  saluran: SaluranPenjualan
+type BarisEditTransaksi = {
+  kunci: string
+  /** null untuk item baru yang belum tersimpan. */
+  itemId: string | null
+  /** null = buku sudah dihapus dari database; '' = manual non-katalog. */
+  bookId: string | null
+  modeManual: boolean
+  judul: string
   kuantitas: string
   harga: string
+}
+
+type FormEditTransaksi = {
+  sale: Penjualan
+  saluran: SaluranPenjualan
+  items: BarisEditTransaksi[]
   diskonTipe: string
   diskonNilai: string
   catatan: string
@@ -266,6 +282,7 @@ export default function HalamanLaporanKeuangan() {
   // Riwayat Penjualan gabungan Offline/Online (pindahan halaman Catat Penjualan).
   const [peran, setPeran] = useState<string | null>(null)
   const [daftarPenjualan, setDaftarPenjualan] = useState<Penjualan[]>([])
+  const [daftarBukuPenjualan, setDaftarBukuPenjualan] = useState<BukuFormPenjualan[]>([])
   const [filterSaluran, setFilterSaluran] = useState<FilterSaluranRiwayat>('SEMUA')
   const [ringkasanPemasukan, setRingkasanPemasukan] = useState<RingkasanPemasukan | null>(null)
   const [riwayatTransaksiTerbuka, setRiwayatTransaksiTerbuka] = useState(false)
@@ -366,6 +383,7 @@ export default function HalamanLaporanKeuangan() {
       const isi = await res.json()
       if (!res.ok) throw new Error(galatDariRespons(res, isi, 'Gagal memuat riwayat penjualan'))
       setDaftarPenjualan(Array.isArray(isi.daftar) ? isi.daftar : [])
+      setDaftarBukuPenjualan(saringBukuFormPenjualan(isi.daftarBuku))
       setKoreksiMenunggu(Array.isArray(isi.koreksiMenunggu) ? isi.koreksiMenunggu : [])
       setBisaLihatKeuangan(Boolean(isi?.hakAkses?.bisaLihatKeuangan))
       setRingkasanPemasukan(isi?.ringkasanPemasukan || null)
@@ -448,9 +466,46 @@ export default function HalamanLaporanKeuangan() {
     }
   }
 
+  function barisEditBaru(): BarisEditTransaksi {
+    return {
+      kunci: kunciBaru(),
+      itemId: null,
+      bookId: '',
+      modeManual: false,
+      judul: '',
+      kuantitas: '1',
+      harga: '',
+    }
+  }
+
+  function ubahBarisEdit(kunci: string, patch: Partial<BarisEditTransaksi>) {
+    setEdit((sebelum) =>
+      sebelum
+        ? {
+            ...sebelum,
+            items: sebelum.items.map((baris) =>
+              baris.kunci === kunci ? { ...baris, ...patch } : baris
+            ),
+          }
+        : sebelum
+    )
+  }
+
+  function tambahBarisEdit() {
+    setEdit((sebelum) =>
+      sebelum ? { ...sebelum, items: [...sebelum.items, barisEditBaru()] } : sebelum
+    )
+  }
+
+  function hapusBarisEdit(kunci: string) {
+    setEdit((sebelum) => {
+      if (!sebelum || sebelum.items.length <= 1) return sebelum
+      return { ...sebelum, items: sebelum.items.filter((baris) => baris.kunci !== kunci) }
+    })
+  }
+
   function bukaEditTransaksi(sale: Penjualan) {
-    const item = sale.items[0]
-    if (!item) return
+    if (sale.items.length === 0) return
     setGalatEdit(null)
     // Data historis PERSEN tetap bisa diedit: dikonversi ke nominal setara.
     const diskonPersen = String(sale.diskonTipe || '').toUpperCase() === 'PERSEN'
@@ -463,10 +518,20 @@ export default function HalamanLaporanKeuangan() {
       : 0
     setEdit({
       sale,
-      itemId: item.id,
       saluran: normalisasiSaluranPenjualan(sale.saluran) ?? 'OFFLINE',
-      kuantitas: String(item.quantity),
-      harga: String(item.actualSellingPrice),
+      items: sale.items.map((item) => {
+        const bookId =
+          item.bookId === null || item.bookId === undefined ? null : item.bookId
+        return {
+          kunci: kunciBaru(),
+          itemId: item.id,
+          bookId,
+          modeManual: !bookId,
+          judul: item.snapshotTitle || '',
+          kuantitas: String(item.quantity),
+          harga: String(item.actualSellingPrice),
+        }
+      }),
       diskonTipe:
         String(sale.diskonTipe || '').toUpperCase() === 'NOMINAL'
           ? 'NOMINAL'
@@ -485,16 +550,62 @@ export default function HalamanLaporanKeuangan() {
   async function simpanEditTransaksi() {
     if (!edit) return
     setGalatEdit(null)
-    const kuantitas = Number(edit.kuantitas)
-    const harga = Number(edit.harga)
-    if (!Number.isInteger(kuantitas) || kuantitas < 1) {
-      setGalatEdit('Kuantitas harus bilangan bulat minimal 1')
+    if (edit.items.length === 0) {
+      setGalatEdit('Minimal satu item penjualan wajib diisi')
       return
     }
-    if (!Number.isFinite(harga) || !Number.isInteger(harga) || harga <= 0) {
-      setGalatEdit('Harga jual aktual per unit harus bilangan bulat lebih dari 0')
-      return
+
+    const itemsPayload: Array<{
+      itemId?: string
+      bookId: string
+      manualTitle?: string
+      quantity: number
+      actualSellingPrice: number
+    }> = []
+
+    for (let i = 0; i < edit.items.length; i++) {
+      const baris = edit.items[i]
+      const nomor = i + 1
+      const kuantitas = Number(baris.kuantitas)
+      const harga = Number(baris.harga)
+      if (!Number.isInteger(kuantitas) || kuantitas < 1) {
+        setGalatEdit(`Item #${nomor}: kuantitas harus bilangan bulat minimal 1`)
+        return
+      }
+      if (!Number.isFinite(harga) || !Number.isInteger(harga) || harga <= 0) {
+        setGalatEdit(
+          `Item #${nomor}: harga jual aktual per unit harus bilangan bulat lebih dari 0`
+        )
+        return
+      }
+      if (baris.modeManual) {
+        const judul = baris.judul.trim()
+        if (judul.length < 2) {
+          setGalatEdit(`Item #${nomor}: judul buku manual wajib diisi minimal 2 karakter`)
+          return
+        }
+        itemsPayload.push({
+          ...(baris.itemId ? { itemId: baris.itemId } : {}),
+          bookId: '',
+          manualTitle: judul,
+          quantity: kuantitas,
+          actualSellingPrice: harga,
+        })
+      } else {
+        const bookId = String(baris.bookId || '').trim()
+        if (!bookId) {
+          setGalatEdit(`Item #${nomor}: pilih judul buku terlebih dahulu`)
+          return
+        }
+        itemsPayload.push({
+          ...(baris.itemId ? { itemId: baris.itemId } : {}),
+          bookId,
+          quantity: kuantitas,
+          actualSellingPrice: harga,
+        })
+      }
     }
+
     if (!edit.kataSandi.trim()) {
       setGalatEdit('Kata Sandi Admin Utama wajib diisi')
       return
@@ -508,9 +619,7 @@ export default function HalamanLaporanKeuangan() {
         body: JSON.stringify({
           adminPassword: edit.kataSandi,
           saluran: edit.saluran,
-          itemId: edit.itemId,
-          quantity: kuantitas,
-          actualSellingPrice: harga,
+          items: itemsPayload,
           diskonTipe: edit.diskonTipe || null,
           diskonNilai: edit.diskonTipe ? Number(edit.diskonNilai || 0) : 0,
           catatan: edit.catatan,
@@ -544,30 +653,25 @@ export default function HalamanLaporanKeuangan() {
 
   // Pratinjau total edit mengikuti seluruh item transaksi.
   const editSubtotal = edit
-    ? edit.sale.items.reduce((jumlah, item) => {
-        if (item.id === edit.itemId) {
-          return (
-            jumlah + Math.max(1, Number(edit.kuantitas || 1)) * Number(edit.harga || 0)
-          )
-        }
-        return (
+    ? edit.items.reduce(
+        (jumlah, baris) =>
           jumlah +
-          Number(item.quantity || 0) * Number(item.hargaFinal || item.actualSellingPrice || 0)
-        )
-      }, 0)
+          Math.max(1, Number(baris.kuantitas || 1)) * Number(baris.harga || 0),
+        0
+      )
     : 0
   const editPratinjauDiskon = edit
     ? hitungDiskonTransaksi(editSubtotal, edit.diskonTipe || null, Number(edit.diskonNilai || 0))
     : null
 
   function gantiJenis(nilai: string) {
-    // Nilai tak dikenal jatuh ke default (Harian).
+    // Nilai tak dikenal jatuh ke default (Mingguan).
     const valid = OPSI_PERIODE_LAPORAN.some((opsi) => opsi.value === nilai)
     const terpilih = valid ? nilai : PERIODE_DEFAULT_LAPORAN
     setJenis(terpilih)
     setHalaman(1)
     const hariIni = tanggalWIBHariIni()
-    if (terpilih === 'harian' || terpilih === 'mingguan') setTanggalFilter(hariIni)
+    if (terpilih === 'mingguan') setTanggalFilter(hariIni)
     if (terpilih === 'bulanan') setTanggalFilter(hariIni.slice(0, 7))
   }
 
@@ -601,20 +705,18 @@ export default function HalamanLaporanKeuangan() {
       : laporan.statistik.topPembeli.berdasarkanNominal
     : []
 
-  const pakaiTanggal = jenis === 'harian' || jenis === 'mingguan'
+  const pakaiTanggal = jenis === 'mingguan'
   const infoHalaman = laporan?.riwayatHalaman
   const petunjukPeriode =
-    jenis === 'harian'
-      ? 'Ringkasan satu hari penuh (WIB) pada tanggal yang dipilih.'
-      : jenis === 'mingguan'
-        ? 'Rentang Senin–Minggu dihitung dari tanggal yang dipilih.'
-        : 'Ringkasan seluruh hari pada bulan yang dipilih (WIB).'
+    jenis === 'mingguan'
+      ? 'Rentang Senin–Minggu dihitung dari tanggal yang dipilih.'
+      : 'Ringkasan seluruh hari pada bulan yang dipilih (WIB).'
 
   return (
     <Page>
       <PageHeader
         title="Laporan Keuangan"
-        notice="Ringkasan harian, mingguan, atau bulanan dalam zona waktu WIB (Asia/Jakarta). Pemasukan berasal dari pembayaran terverifikasi; penjualan dihitung saat buku diserahkan atau penjualan offline dicatat."
+        notice="Ringkasan mingguan atau bulanan dalam zona waktu WIB (Asia/Jakarta). Pemasukan berasal dari pembayaran terverifikasi; penjualan dihitung saat buku diserahkan atau penjualan offline dicatat."
         noticeVariant="muted"
       />
 
@@ -659,9 +761,7 @@ export default function HalamanLaporanKeuangan() {
                 label={
                   jenis === 'mingguan'
                     ? 'Tanggal dalam minggu'
-                    : jenis === 'bulanan'
-                      ? 'Bulan'
-                      : 'Tanggal'
+                    : 'Bulan'
                 }
                 value={tanggalFilter}
                 onChange={(e) => setTanggalFilter(e.target.value)}
@@ -1061,6 +1161,9 @@ export default function HalamanLaporanKeuangan() {
               daftarTampil.map((s) => {
                 const saluranSale = normalisasiSaluranPenjualan(s.saluran) ?? 'OFFLINE'
                 const judulBuku = s.items.map((i) => i.snapshotTitle).join(', ') || 'Penjualan'
+                const adaBukuDihapus = s.items.some(
+                  (i) => i.bookId === null || i.bookId === undefined
+                )
                 const pembeliLabel = s.pembeli
                   ? `${s.pembeli.name} (${s.pembeli.email})`
                   : 'Pembeli umum'
@@ -1091,6 +1194,11 @@ export default function HalamanLaporanKeuangan() {
                       <div className="line-clamp-2 font-serif text-[0.95rem] font-semibold leading-snug text-[var(--text-primary)]">
                         {judulBuku}
                       </div>
+                      {adaBukuDihapus && (
+                        <div className="mt-1 text-[11px] font-medium text-[var(--text-muted)]">
+                          Buku sudah dihapus dari database
+                        </div>
+                      )}
                       <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:max-w-md">
                         <div className="min-w-0">
                           <span className="block text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
@@ -1169,6 +1277,11 @@ export default function HalamanLaporanKeuangan() {
                 {detail.items.map((item) => (
                   <div key={item.id} className="text-sm text-[var(--text-secondary)]">
                     {item.snapshotTitle} · {item.quantity} eksemplar ·{' '}
+                    {(item.bookId === null || item.bookId === undefined) && (
+                      <Badge variant="neutral" className="mr-1 rounded-full px-1.5 py-0 text-[9px]">
+                        Buku sudah dihapus dari database
+                      </Badge>
+                    )}
                     {Number(item.nominalDiskon || 0) > 0 && (
                       <Badge variant="danger" className="mr-1 rounded-full px-1.5 py-0 text-[9px]">
                         {labelPersenDiskon({
@@ -1194,7 +1307,11 @@ export default function HalamanLaporanKeuangan() {
                       onChange={(e) => setItemKoreksiId(e.target.value)}
                       options={detail.items.map((i) => ({
                         value: i.id,
-                        label: `${i.snapshotTitle} — ${rupiahPenjualan(i.actualSellingPrice)}`,
+                        label: `${i.snapshotTitle} — ${rupiahPenjualan(i.actualSellingPrice)}${
+                          i.bookId === null || i.bookId === undefined
+                            ? ' (Buku sudah dihapus dari database)'
+                            : ''
+                        }`,
                       }))}
                     />
                     <Input
@@ -1283,7 +1400,7 @@ export default function HalamanLaporanKeuangan() {
           }
         }}
         title="Edit Transaksi"
-        size="lg"
+        size="xl"
         footer={
           <>
             <button
@@ -1307,27 +1424,6 @@ export default function HalamanLaporanKeuangan() {
             {galatEdit && (
               <AlertBanner type="error" title="Gagal menyimpan" description={galatEdit} />
             )}
-            {edit.sale.items.length > 1 && (
-              <Input
-                as="select"
-                label="Item yang diedit"
-                value={edit.itemId}
-                onChange={(e) => {
-                  const itemId = e.target.value
-                  const item = edit.sale.items.find((i) => i.id === itemId)
-                  setEdit({
-                    ...edit,
-                    itemId,
-                    kuantitas: item ? String(item.quantity) : edit.kuantitas,
-                    harga: item ? String(item.actualSellingPrice) : edit.harga,
-                  })
-                }}
-                options={edit.sale.items.map((i) => ({
-                  value: i.id,
-                  label: `${i.snapshotTitle} — ${rupiahPenjualan(i.actualSellingPrice)}`,
-                }))}
-              />
-            )}
             <Input
               as="select"
               label="Saluran"
@@ -1343,22 +1439,183 @@ export default function HalamanLaporanKeuangan() {
                 { value: 'ONLINE', label: 'Online' },
               ]}
             />
-            <div className="grid grid-cols-2 gap-3">
-              <Input
-                type="number"
-                min={1}
-                label="Kuantitas"
-                value={edit.kuantitas}
-                onChange={(e) => setEdit({ ...edit, kuantitas: e.target.value })}
-              />
-              <Input
-                type="number"
-                min={1}
-                label="Harga jual aktual per unit"
-                value={edit.harga}
-                onChange={(e) => setEdit({ ...edit, harga: e.target.value })}
-              />
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                Item Penjualan
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={tambahBarisEdit}
+                className="px-3 py-1.5 text-xs"
+              >
+                + Tambah Buku
+              </Button>
             </div>
+
+            {edit.items.map((baris, indeks) => {
+              const nomor = indeks + 1
+              const bukuTerpilih =
+                daftarBukuPenjualan.find((buku) => buku.id === baris.bookId) ?? null
+              const bukuDihapus = baris.bookId === null
+              const daftarUntukBaris = daftarBukuPenjualan.filter(
+                (buku) =>
+                  buku.id === baris.bookId ||
+                  !edit.items.some(
+                    (lain) =>
+                      lain.kunci !== baris.kunci &&
+                      !lain.modeManual &&
+                      lain.bookId === buku.id
+                  )
+              )
+              return (
+                <div
+                  key={baris.kunci}
+                  className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                      Item #{nomor}
+                    </p>
+                    {edit.items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => hapusBarisEdit(baris.kunci)}
+                        aria-label={`Hapus item #${nomor}`}
+                        className="rounded-md border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--status-danger-text)] transition hover:opacity-90"
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+
+                  {bukuDihapus && (
+                    <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                      Buku sudah dihapus dari database. Judul dan harga transaksi tetap
+                      dapat diubah sebagai item manual.
+                    </NoticeBox>
+                  )}
+
+                  {baris.itemId === null ? (
+                    <>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          aria-pressed={!baris.modeManual}
+                          onClick={() =>
+                            ubahBarisEdit(baris.kunci, {
+                              modeManual: false,
+                              bookId: '',
+                              judul: '',
+                            })
+                          }
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                            !baris.modeManual
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          Buku Katalog
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={baris.modeManual}
+                          onClick={() =>
+                            ubahBarisEdit(baris.kunci, {
+                              modeManual: true,
+                              bookId: '',
+                              judul: '',
+                              harga: '',
+                            })
+                          }
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                            baris.modeManual
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          Judul Manual (non-katalog)
+                        </button>
+                      </div>
+                      {baris.modeManual ? (
+                        <Input
+                          type="text"
+                          label="Judul buku manual"
+                          placeholder="Mis. Buku catatan komunitas"
+                          helperText="Tidak mengurangi stok katalog; hanya dicatat sebagai pemasukan."
+                          value={baris.judul}
+                          onChange={(e) =>
+                            ubahBarisEdit(baris.kunci, { judul: e.target.value })
+                          }
+                        />
+                      ) : (
+                        <>
+                          <PilihBukuCombobox
+                            daftarBuku={daftarUntukBaris}
+                            value={baris.bookId || ''}
+                            onChange={(id) => {
+                              const buku =
+                                daftarBukuPenjualan.find((b) => b.id === id) ?? null
+                              ubahBarisEdit(baris.kunci, {
+                                bookId: id,
+                                harga: id ? String(hargaAwalPenjualan(buku) || '') : '',
+                              })
+                            }}
+                            helperText={
+                              daftarBukuPenjualan.length
+                                ? 'Ketik judul atau kode untuk menyaring daftar.'
+                                : 'Tidak ada buku dengan stok tersedia. Gunakan mode judul manual.'
+                            }
+                          />
+                          {bukuTerpilih && (
+                            <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                              {teksHargaKatalog(bukuTerpilih)}
+                            </NoticeBox>
+                          )}
+                        </>
+                      )}
+                    </>
+                  ) : baris.modeManual ? (
+                    <Input
+                      type="text"
+                      label="Judul buku manual"
+                      value={baris.judul}
+                      onChange={(e) => ubahBarisEdit(baris.kunci, { judul: e.target.value })}
+                    />
+                  ) : (
+                    <div>
+                      <span className="block text-xs font-semibold text-[var(--text-secondary)]">
+                        Buku katalog
+                      </span>
+                      <span className="text-sm font-medium text-[var(--text-primary)]">
+                        {baris.judul || 'Buku katalog'}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <Input
+                      type="number"
+                      min={1}
+                      label="Kuantitas"
+                      value={baris.kuantitas}
+                      onChange={(e) =>
+                        ubahBarisEdit(baris.kunci, { kuantitas: e.target.value })
+                      }
+                    />
+                    <Input
+                      type="number"
+                      min={1}
+                      label="Harga jual aktual per unit"
+                      value={baris.harga}
+                      onChange={(e) => ubahBarisEdit(baris.kunci, { harga: e.target.value })}
+                    />
+                  </div>
+                </div>
+              )
+            })}
+
             <div className="grid grid-cols-2 gap-3">
               <Input
                 as="select"

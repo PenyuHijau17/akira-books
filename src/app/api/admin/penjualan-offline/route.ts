@@ -141,7 +141,11 @@ export async function GET(request: Request) {
           0
         )
       )
-      const itemKatalog = itemSale.filter((i) => String(i.bookId || '') !== '')
+      // Item katalog atau item buku yang sudah dihapus (bookId null, modal snapshot
+      // tetap tersimpan) ikut dihitung laba; item manual (bookId '') tidak.
+      const itemKatalog = itemSale.filter(
+        (i) => i.bookId === null || i.bookId === undefined || String(i.bookId) !== ''
+      )
       const labaHistoris =
         itemKatalog.length > 0
           ? itemKatalog.reduce(

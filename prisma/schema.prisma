@@ -106,8 +106,8 @@ model Book {
   code              String      @unique
   title               String
   author             String
-  publisher          String
-  publishYear        Int
+  publisher          String?
+  publishYear        Int?
   imageUrl           String?
   description        String?
   sellingPrice       Int
@@ -138,6 +138,7 @@ model BookCategory {
   bookId    String
   categoryId String
   @@unique([bookId, categoryId])
+  @@index([categoryId])
 }
 
 // Tanda buku / wishlist pelanggan: satu tandaan per pasangan pelanggan + buku.
@@ -291,7 +292,7 @@ model Order {
 model OrderItem {
   id            String      @id @default(uuid())
   orderId       String
-  bookId        String
+  bookId        String?
   quantity      Int
   snapshotCode  String      @default("") // Kode buku saat order dibuat
   snapshotTitle String      // Judul pada saat order dibuat (tidak berubah)
@@ -306,7 +307,7 @@ model OrderItem {
   // FK ke Order
   orderOrderId   String
   // FK ke Book
-  bookBookId     String
+  bookBookId     String?
 }
 
 // Riwayat status order (audit - BR-024 immutable)
@@ -522,7 +523,7 @@ model OfflineSale {
 model OfflineSaleItem {
   id            String      @id @default(uuid())
   offlineSaleId String
-  bookId        String
+  bookId        String?
   quantity      Int
   actualSellingPrice Int     // Harga jual aktual (boleh beda dari katalog) = hargaFinal
   costPrice     Int          // Snapshot modal per unit saat transaksi (BR-021/BR-022)
@@ -537,7 +538,7 @@ model OfflineSaleItem {
   // FK ke OfflineSale
   offlineSaleOfflineSaleId String
   // FK ke Book
-  bookBookId     String
+  bookBookId     String?
 
   @@index([offlineSaleId])
 }

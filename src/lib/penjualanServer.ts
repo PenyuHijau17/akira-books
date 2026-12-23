@@ -338,7 +338,7 @@ export async function catatPenjualanOffline(args: {
 /**
  * Laporan keuangan periode aktif.
  * - Kartu ringkasan, titik grafik, dan Top 5 dihitung lewat agregasi SQL.
- * - Riwayat transaksi dipaginasi 20 per halaman agar periode Bulanan/Tahunan
+ * - Riwayat transaksi dipaginasi 20 per halaman agar periode Bulanan
  *   tidak membebani server.
  */
 export async function ringkasanLaporanKeuangan(
@@ -446,7 +446,8 @@ export async function ringkasanLaporanKeuangan(
       WHERE s.status = 'SELESAI' AND s.saluran = '${saluran}'
         AND s."soldAt" >= $1 AND s."soldAt" < $2
         AND EXISTS (SELECT 1 FROM "OfflineSaleItem" si2
-                    WHERE si2."offlineSaleId" = s.id AND si2."bookId" <> '')
+                    WHERE si2."offlineSaleId" = s.id
+                      AND (si2."bookId" IS NULL OR si2."bookId" <> ''))
     ), 0)`
 
   const sqlLabaOnline = `
@@ -460,7 +461,8 @@ export async function ringkasanLaporanKeuangan(
           FROM "OfflineSaleItem" si
           JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
           WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
-            AND s."soldAt" >= $1 AND s."soldAt" < $2 AND si."bookId" <> ''), 0)
+            AND s."soldAt" >= $1 AND s."soldAt" < $2
+            AND (si."bookId" IS NULL OR si."bookId" <> '')), 0)
         - ${sqlDiskonSaluran('ONLINE')}
       )::int AS "historis",
       (
@@ -474,7 +476,8 @@ export async function ringkasanLaporanKeuangan(
           JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
           LEFT JOIN "Book" b ON b.id = si."bookId"
           WHERE s.status = 'SELESAI' AND s.saluran = 'ONLINE'
-            AND s."soldAt" >= $1 AND s."soldAt" < $2 AND si."bookId" <> ''), 0)
+            AND s."soldAt" >= $1 AND s."soldAt" < $2
+            AND (si."bookId" IS NULL OR si."bookId" <> '')), 0)
         - ${sqlDiskonSaluran('ONLINE')}
       )::int AS "hitungUlang",
       (
@@ -500,7 +503,7 @@ export async function ringkasanLaporanKeuangan(
     LEFT JOIN "Book" b ON b.id = si."bookId"
     WHERE s.status = 'SELESAI' AND s.saluran = 'OFFLINE'
       AND s."soldAt" >= $1 AND s."soldAt" < $2
-      AND si."bookId" <> ''
+      AND (si."bookId" IS NULL OR si."bookId" <> '')
   `
 
   const sqlStatistikOnline = `

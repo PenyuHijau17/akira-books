@@ -7,7 +7,13 @@ import prisma from '@/lib/prisma'
 import { getSessionUser } from '@/lib/auth'
 import { boleLihatModalLaba, butuhAksesAdmin } from '@/lib/rbac'
 import { catatAudit } from '@/lib/pembayaranServer'
-import { dtoBuku } from '@/lib/buku'
+import {
+  dtoBuku,
+  normalisasiDaftarIdKategori,
+  normalisasiPenerbit,
+  normalisasiTahunTerbit,
+  tahunTerbitTidakValid,
+} from '@/lib/buku'
 import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { samakanNamaBuku } from '@/lib/normalisasiNama'
 import { susunDataDiskon } from '@/lib/diskon'
@@ -27,10 +33,18 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const { id } = await context.params
     const buku = await prisma().book.findUnique({ where: { id } })
     if (!buku) return gagal('Buku tidak ditemukan', 404)
+    const relasi = await prisma().bookCategory.findMany({
+      where: { bookId: id },
+      select: { categoryId: true },
+    })
+    const categoryIds = normalisasiDaftarIdKategori(
+      (relasi as Array<{ categoryId: string }>).map((item) => item.categoryId),
+      buku.categoryId
+    )
 
     return NextResponse.json({
       book: {
-        ...dtoBuku(buku, user.role),
+        ...dtoBuku(buku, user.role, categoryIds),
         status: statusBukuOtomatis(buku.status, buku.stockTotal),
       },
     })
@@ -52,33 +66,68 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     const bukuLama = await prisma().book.findUnique({ where: { id } })
     if (!bukuLama) return gagal('Buku tidak ditemukan', 404)
 
+    const relasiLama = await prisma().bookCategory.findMany({
+      where: { bookId: id },
+      select: { categoryId: true },
+    })
+    const kategoriLama = normalisasiDaftarIdKategori(
+      (relasiLama as Array<{ categoryId: string }>).map((item) => item.categoryId),
+      bukuLama.categoryId
+    )
+
     const bolehModal = boleLihatModalLaba(user.role)
     const hanyaNonaktifkan = Boolean(body?.hanyaNonaktifkan)
     const statusBaru = hanyaNonaktifkan ? 'NONAKTIF' : String(body?.status || bukuLama.status)
+
+    if (!hanyaNonaktifkan && tahunTerbitTidakValid(body?.publishYear)) {
+      return gagal('Tahun terbit tidak valid', 400)
+    }
+
+    const authorBaru = hanyaNonaktifkan
+      ? bukuLama.author
+      : String(body?.author ?? bukuLama.author)
+    const penerbitMentah = hanyaNonaktifkan
+      ? bukuLama.publisher
+      : body?.publisher !== undefined
+        ? normalisasiPenerbit(body.publisher)
+        : bukuLama.publisher
 
     // Pencegahan typo saat ubah buku: spasi dirapikan dan ejaan Penulis/Penerbit
     // disamakan dengan data yang sudah ada (case-insensitive).
     const namaRapi = hanyaNonaktifkan
       ? { author: bukuLama.author, publisher: bukuLama.publisher }
-      : await samakanNamaBuku(
-          body?.author ?? bukuLama.author,
-          body?.publisher ?? bukuLama.publisher
-        )
+      : await samakanNamaBuku(authorBaru, penerbitMentah)
 
     const stockBaru = hanyaNonaktifkan
       ? Number(bukuLama.stockTotal)
       : Number(body?.stockTotal ?? bukuLama.stockTotal)
+
+    const adaInputKategori =
+      !hanyaNonaktifkan &&
+      (body?.categoryIds !== undefined || body?.categoryId !== undefined)
+    const categoryIds = hanyaNonaktifkan
+      ? kategoriLama
+      : adaInputKategori
+        ? normalisasiDaftarIdKategori(
+            body?.categoryIds,
+            body?.categoryId ?? bukuLama.categoryId
+          )
+        : kategoriLama
 
     const data: any = {
       // Kode buku bersifat permanen (dibuat otomatis saat pembuatan).
       code: bukuLama.code,
       title: hanyaNonaktifkan ? bukuLama.title : String(body?.title ?? bukuLama.title),
       author: namaRapi.author,
-      publisher: namaRapi.publisher,
-      publishYear: hanyaNonaktifkan ? bukuLama.publishYear : Number(body?.publishYear ?? bukuLama.publishYear),
+      publisher: hanyaNonaktifkan ? bukuLama.publisher : namaRapi.publisher || null,
+      publishYear: hanyaNonaktifkan
+        ? bukuLama.publishYear
+        : body?.publishYear !== undefined
+          ? normalisasiTahunTerbit(body.publishYear)
+          : bukuLama.publishYear,
       imageUrl: hanyaNonaktifkan ? bukuLama.imageUrl : String(body?.imageUrl ?? bukuLama.imageUrl),
       description: hanyaNonaktifkan ? bukuLama.description : String(body?.description ?? bukuLama.description),
-      categoryId: hanyaNonaktifkan ? bukuLama.categoryId : String(body?.categoryId ?? bukuLama.categoryId),
+      categoryId: categoryIds[0] || '',
       sellingPrice: hanyaNonaktifkan ? bukuLama.sellingPrice : Number(body?.sellingPrice ?? bukuLama.sellingPrice),
       stockTotal: stockBaru,
       // Stok 0 otomatis TERJUAL; pengisian ulang stok mengembalikan ke TERSEDIA.
@@ -103,19 +152,40 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       Object.assign(data, diskon.data)
     }
 
-    const bukuBaru = await prisma().book.update({ where: { id }, data })
+    const sinkronKategori =
+      adaInputKategori || (kategoriLama.length === 0 && categoryIds.length > 0)
 
-    if (bolehModal && data.costPrice !== undefined && data.costPrice !== bukuLama.costPrice) {
-      await prisma().bookCostHistory.create({
-        data: {
-          bookId: id,
-          oldCostPrice: bukuLama.costPrice,
-          newCostPrice: data.costPrice,
-          reason: String(body?.alasanModal || 'Koreksi modal oleh Admin Utama'),
-          changedById: user.id,
-        },
-      })
-    }
+    const bukuBaru = await prisma().$transaction(async (tx: any) => {
+      const diperbarui = await tx.book.update({ where: { id }, data })
+      if (sinkronKategori) {
+        await tx.bookCategory.deleteMany({ where: { bookId: id } })
+        if (categoryIds.length > 0) {
+          await tx.bookCategory.createMany({
+            data: categoryIds.map((idKategori) => ({
+              bookId: id,
+              categoryId: idKategori,
+            })),
+            skipDuplicates: true,
+          })
+        }
+      }
+      if (
+        bolehModal &&
+        data.costPrice !== undefined &&
+        data.costPrice !== bukuLama.costPrice
+      ) {
+        await tx.bookCostHistory.create({
+          data: {
+            bookId: id,
+            oldCostPrice: bukuLama.costPrice,
+            newCostPrice: data.costPrice,
+            reason: String(body?.alasanModal || 'Koreksi modal oleh Admin Utama'),
+            changedById: user.id,
+          },
+        })
+      }
+      return diperbarui
+    })
 
     await catatAudit({
       actorId: user.id,
@@ -123,12 +193,15 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       action: hanyaNonaktifkan ? 'NONAKTIFKAN_BUKU' : 'UBAH_BUKU',
       targetEntity: 'Book',
       targetId: id,
-      oldValue: dtoBuku(bukuLama, user.role),
-      newValue: dtoBuku(bukuBaru, user.role),
+      oldValue: dtoBuku(bukuLama, user.role, kategoriLama),
+      newValue: dtoBuku(bukuBaru, user.role, categoryIds),
       reason: String(body?.alasan || (hanyaNonaktifkan ? 'Buku dinonaktifkan' : 'Data buku diperbarui')),
     })
 
-    return NextResponse.json({ success: true, book: dtoBuku(bukuBaru, user.role) })
+    return NextResponse.json({
+      success: true,
+      book: dtoBuku(bukuBaru, user.role, categoryIds),
+    })
   } catch (error) {
     console.error('Gagal mengubah buku:', error)
     return gagal('Gagal mengubah buku', 500)
@@ -142,6 +215,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 }
 
 // DELETE /api/admin/buku/[id] — hapus permanen, HANYA Admin Utama.
+// Riwayat penjualan/pesanan dipertahankan: referensi buku dilepas (null) dan
+// judul/harga/modal snapshot tetap utuh agar laporan tidak berubah.
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const user = await getSessionUser(request)
@@ -157,22 +232,29 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
       return gagal('Buku masih memiliki stok tertahan pesanan dan tidak dapat dihapus', 400)
     }
 
-    // Perlindungan data transaksi historis (BR-011, BR-021): buku yang pernah
-    // masuk pesanan atau penjualan offline tidak boleh dihapus permanen.
-    const hasil = await prisma().$transaction(async (tx: any) => {
-      // Sebagian baris lama hanya mengisi kolom relasi `bookBookId`; keduanya
-      // dihitung agar perlindungan riwayat transaksi tidak bisa dilewati.
-      const [pesananTerkait, penjualanTerkait] = await Promise.all([
-        tx.orderItem.count({ where: { OR: [{ bookId: id }, { bookBookId: id }] } }),
-        tx.offlineSaleItem.count({
-          where: { OR: [{ bookId: id }, { bookBookId: id }] },
-        }),
-      ])
-      if (pesananTerkait > 0 || penjualanTerkait > 0) {
-        return { terlarang: true as const }
-      }
+    const relasiKategori = await prisma().bookCategory.findMany({
+      where: { bookId: id },
+      select: { categoryId: true },
+    })
+    const categoryIds = normalisasiDaftarIdKategori(
+      (relasiKategori as Array<{ categoryId: string }>).map((item) => item.categoryId),
+      buku.categoryId
+    )
+
+    await prisma().$transaction(async (tx: any) => {
+      // Lepaskan referensi buku pada riwayat transaksi tanpa menghapus barisnya.
+      // Sebagian baris lama hanya mengisi kolom relasi `bookBookId`.
+      await tx.orderItem.updateMany({
+        where: { OR: [{ bookId: id }, { bookBookId: id }] },
+        data: { bookId: null, bookBookId: null },
+      })
+      await tx.offlineSaleItem.updateMany({
+        where: { OR: [{ bookId: id }, { bookBookId: id }] },
+        data: { bookId: null, bookBookId: null },
+      })
 
       // Data turunan non-transaksi dibersihkan agar tidak menjadi baris yatim.
+      await tx.bookCategory.deleteMany({ where: { bookId: id } })
       await tx.cartItem.deleteMany({
         where: { OR: [{ bookId: id }, { bookBookId: id }] },
       })
@@ -180,15 +262,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
       await tx.stockMovement.deleteMany({ where: { bookId: id } })
       await tx.bookCostHistory.deleteMany({ where: { bookId: id } })
       await tx.book.delete({ where: { id } })
-      return { terlarang: false as const }
     })
-
-    if (hasil.terlarang) {
-      return gagal(
-        'Buku ini memiliki riwayat transaksi sehingga tidak dapat dihapus permanen. Nonaktifkan buku sebagai gantinya.',
-        409
-      )
-    }
 
     await catatAudit({
       actorId: user.id,
@@ -196,9 +270,10 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
       action: 'HAPUS_BUKU_PERMANEN',
       targetEntity: 'Book',
       targetId: id,
-      oldValue: dtoBuku(buku, user.role),
+      oldValue: dtoBuku(buku, user.role, categoryIds),
       newValue: {},
-      reason: 'Penghapusan permanen buku oleh Admin Utama',
+      reason:
+        'Penghapusan permanen buku oleh Admin Utama; riwayat transaksi dipertahankan',
     })
 
     return NextResponse.json({ success: true })

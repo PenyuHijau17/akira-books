@@ -2,6 +2,8 @@
 
 // src/components/admin/ModalCatatPenjualan.tsx
 // Modal pop-up Form Catat Penjualan (Offline Booth CFD Klaten / Online).
+// Mendukung banyak item dalam satu transaksi: tiap baris dapat memilih buku
+// katalog atau judul manual (non-katalog), kuantitas, dan harga jual aktual.
 // Hanya berisi formulir pencatatan; daftar Riwayat Penjualan berada di
 // halaman Laporan Keuangan (/admin/laporan).
 // GR-02/GR-03: otorisasi tetap di API; tidak memuat data modal/laba.
@@ -32,21 +34,37 @@ type Props = {
   onBerhasil?: (pesan: string) => void
 }
 
+type BarisItem = {
+  id: string
+  modeManual: boolean
+  bookId: string
+  judulManual: string
+  kuantitas: string
+  hargaJual: string
+}
+
 const kunciBaru = () =>
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `offline-${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+function barisKosong(): BarisItem {
+  return {
+    id: kunciBaru(),
+    modeManual: false,
+    bookId: '',
+    judulManual: '',
+    kuantitas: '1',
+    hargaJual: '',
+  }
+}
 
 export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
   const [daftarBuku, setDaftarBuku] = useState<BukuFormPenjualan[]>([])
   const [memuatBuku, setMemuatBuku] = useState(false)
   const [galatMuat, setGalatMuat] = useState<string | null>(null)
   const [saluran, setSaluran] = useState<SaluranPenjualan>('OFFLINE')
-  const [modeManual, setModeManual] = useState(false)
-  const [bookId, setBookId] = useState('')
-  const [judulManual, setJudulManual] = useState('')
-  const [kuantitas, setKuantitas] = useState('1')
-  const [hargaJual, setHargaJual] = useState('')
+  const [items, setItems] = useState<BarisItem[]>(() => [barisKosong()])
   const [catatan, setCatatan] = useState('')
   const [pembeli, setPembeli] = useState<PembeliRingkas | null>(null)
   const [diskonTipe, setDiskonTipe] = useState('')
@@ -58,9 +76,34 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
     teks: string
   } | null>(null)
 
-  const bukuTerpilih = daftarBuku.find((b) => b.id === bookId) ?? null
-  const hargaSatuanPratinjau = Number(hargaJual || hargaAwalPenjualan(bukuTerpilih) || 0)
-  const subtotalPratinjau = hargaSatuanPratinjau * Math.max(1, Number(kuantitas || 1))
+  const cariBuku = (id: string) => daftarBuku.find((b) => b.id === id) ?? null
+
+  function ubahBaris(id: string, patch: Partial<BarisItem>) {
+    setItems((sebelum) =>
+      sebelum.map((baris) => (baris.id === id ? { ...baris, ...patch } : baris))
+    )
+  }
+
+  function tambahBaris() {
+    setItems((sebelum) => [...sebelum, barisKosong()])
+  }
+
+  function hapusBaris(id: string) {
+    setItems((sebelum) => {
+      if (sebelum.length <= 1) return sebelum
+      return sebelum.filter((baris) => baris.id !== id)
+    })
+  }
+
+  // Subtotal gabungan seluruh baris item.
+  const subtotalPratinjau = items.reduce((jumlah, baris) => {
+    const buku = cariBuku(baris.bookId)
+    const harga = Number(
+      baris.hargaJual || (baris.modeManual ? 0 : hargaAwalPenjualan(buku) || 0) || 0
+    )
+    const qty = Math.max(1, Number(baris.kuantitas || 1))
+    return jumlah + harga * qty
+  }, 0)
   const pratinjauDiskon = hitungDiskonTransaksi(
     subtotalPratinjau,
     diskonTipe || null,
@@ -101,26 +144,71 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
   }, [terbuka])
 
   async function catatPenjualan() {
-    const buku = daftarBuku.find((b) => b.id === bookId)
-    if (modeManual) {
-      if (judulManual.trim().length < 2) {
+    const hargaPerBaris: number[] = []
+    for (let i = 0; i < items.length; i++) {
+      const baris = items[i]
+      const nomor = i + 1
+      const kuantitas = Number(baris.kuantitas)
+      if (!Number.isInteger(kuantitas) || kuantitas < 1) {
         setPesan({
           jenis: 'error',
-          teks: 'Judul buku manual wajib diisi minimal 2 karakter',
+          teks: `Item #${nomor}: kuantitas harus bilangan bulat minimal 1`,
         })
         return
       }
-      if (!Number(hargaJual || 0)) {
-        setPesan({ jenis: 'error', teks: 'Harga jual aktual per unit wajib diisi' })
+      let harga: number
+      if (baris.modeManual) {
+        if (baris.judulManual.trim().length < 2) {
+          setPesan({
+            jenis: 'error',
+            teks: `Item #${nomor}: judul buku manual wajib diisi minimal 2 karakter`,
+          })
+          return
+        }
+        harga = Number(baris.hargaJual)
+      } else {
+        const buku = cariBuku(baris.bookId)
+        if (!buku) {
+          setPesan({
+            jenis: 'error',
+            teks: `Item #${nomor}: pilih judul buku terlebih dahulu`,
+          })
+          return
+        }
+        harga =
+          String(baris.hargaJual).trim() === ''
+            ? Number(hargaAwalPenjualan(buku) || 0)
+            : Number(baris.hargaJual)
+      }
+      if (!Number.isFinite(harga) || !Number.isInteger(harga) || harga <= 0) {
+        setPesan({
+          jenis: 'error',
+          teks: `Item #${nomor}: harga jual aktual per unit harus bilangan bulat lebih dari 0`,
+        })
         return
       }
-    } else if (!buku) {
-      setPesan({ jenis: 'error', teks: 'Pilih judul buku terlebih dahulu' })
-      return
+      hargaPerBaris.push(harga)
     }
+
     setSedangMemproses(true)
     setPesan(null)
     try {
+      const itemsPayload = items.map((baris, indeks) => {
+        if (baris.modeManual) {
+          return {
+            bookId: '',
+            manualTitle: baris.judulManual.trim(),
+            quantity: Number(baris.kuantitas),
+            actualSellingPrice: hargaPerBaris[indeks],
+          }
+        }
+        return {
+          bookId: baris.bookId,
+          quantity: Number(baris.kuantitas),
+          actualSellingPrice: hargaPerBaris[indeks],
+        }
+      })
+
       const res = await fetch('/api/admin/penjualan-offline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -131,20 +219,7 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
           buyerUserId: pembeli?.id || null,
           diskonTipe: diskonTipe || null,
           diskonNilai: diskonTipe ? Number(diskonNilai || 0) : 0,
-          items: [
-            modeManual
-              ? {
-                  bookId: '',
-                  manualTitle: judulManual.trim(),
-                  quantity: Number(kuantitas),
-                  actualSellingPrice: Number(hargaJual || 0),
-                }
-              : {
-                  bookId,
-                  quantity: Number(kuantitas),
-                  actualSellingPrice: Number(hargaJual || hargaAwalPenjualan(buku!)),
-                },
-          ],
+          items: itemsPayload,
         }),
       })
       const isi = await res.json()
@@ -154,11 +229,7 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       // lalu tutup modal otomatis. Pesan sukses tidak lagi di dalam modal.
       setPesan(null)
       setSaluran('OFFLINE')
-      setModeManual(false)
-      setBookId('')
-      setJudulManual('')
-      setKuantitas('1')
-      setHargaJual('')
+      setItems([barisKosong()])
       setCatatan('')
       setPembeli(null)
       setDiskonTipe('')
@@ -185,7 +256,7 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
         if (!buka) onTutup()
       }}
       title="Catat Penjualan"
-      size="lg"
+      size="xl"
       footer={
         /* Footer berada di luar area gulir modal (sticky bottom): ringkasan
            Subtotal & Total dibayar selalu terlihat bersama tombol aksi. */
@@ -252,94 +323,144 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
           ]}
         />
 
-        <div className="flex flex-wrap gap-2">
-          <button
+        {items.map((baris, indeks) => {
+          const bukuTerpilih = cariBuku(baris.bookId)
+          const nomor = indeks + 1
+          // Sembunyikan buku yang sudah dipilih pada baris lain agar tidak duplikat.
+          const daftarUntukBaris = daftarBuku.filter(
+            (buku) =>
+              buku.id === baris.bookId ||
+              !items.some(
+                (lain) =>
+                  lain.id !== baris.id && !lain.modeManual && lain.bookId === buku.id
+              )
+          )
+          return (
+            <div
+              key={baris.id}
+              className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                  Item #{nomor}
+                </p>
+                {items.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => hapusBaris(baris.id)}
+                    aria-label={`Hapus item #${nomor}`}
+                    className="rounded-md border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--status-danger-text)] transition hover:opacity-90"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={!baris.modeManual}
+                  onClick={() => ubahBaris(baris.id, { modeManual: false, judulManual: '' })}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    !baris.modeManual
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Buku Katalog
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={baris.modeManual}
+                  onClick={() =>
+                    ubahBaris(baris.id, { modeManual: true, bookId: '', hargaJual: '' })
+                  }
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    baris.modeManual
+                      ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Judul Manual (non-katalog)
+                </button>
+              </div>
+
+              {baris.modeManual ? (
+                <>
+                  <Input
+                    type="text"
+                    label="Judul buku manual"
+                    placeholder="Mis. Buku catatan komunitas"
+                    helperText="Tidak mengurangi stok katalog; hanya dicatat sebagai pemasukan."
+                    value={baris.judulManual}
+                    onChange={(e) => ubahBaris(baris.id, { judulManual: e.target.value })}
+                  />
+                  <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                    Judul di luar katalog tidak memiliki modal, sehingga tidak dihitung dalam laba.
+                  </NoticeBox>
+                </>
+              ) : (
+                <>
+                  <PilihBukuCombobox
+                    daftarBuku={daftarUntukBaris}
+                    value={baris.bookId}
+                    onChange={(id) => {
+                      const buku = cariBuku(id)
+                      ubahBaris(baris.id, {
+                        bookId: id,
+                        hargaJual: id ? String(hargaAwalPenjualan(buku) || '') : '',
+                      })
+                    }}
+                    helperText={
+                      memuatBuku
+                        ? 'Memuat daftar buku...'
+                        : daftarBuku.length
+                          ? 'Ketik judul atau kode untuk menyaring daftar.'
+                          : 'Tidak ada buku dengan stok tersedia. Gunakan mode judul manual.'
+                    }
+                  />
+                  {bukuTerpilih && (
+                    <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
+                      {teksHargaKatalog(bukuTerpilih)}
+                    </NoticeBox>
+                  )}
+                </>
+              )}
+
+              <div
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}
+              >
+                <Input
+                  type="number"
+                  min={1}
+                  label="Kuantitas"
+                  value={baris.kuantitas}
+                  onChange={(e) => ubahBaris(baris.id, { kuantitas: e.target.value })}
+                />
+                <Input
+                  type="number"
+                  min={1}
+                  label="Harga jual aktual per unit"
+                  helperText="Diisi otomatis dari katalog; boleh diubah"
+                  value={baris.hargaJual}
+                  onChange={(e) => ubahBaris(baris.id, { hargaJual: e.target.value })}
+                />
+              </div>
+            </div>
+          )
+        })}
+
+        <div>
+          <Button
             type="button"
-            onClick={() => {
-              setModeManual(false)
-              setJudulManual('')
-            }}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-              !modeManual
-                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
-            }`}
+            variant="secondary"
+            onClick={tambahBaris}
+            className="px-3 py-2 text-xs"
           >
-            Buku Katalog
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setModeManual(true)
-              setBookId('')
-              setHargaJual('')
-            }}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-              modeManual
-                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
-            }`}
-          >
-            Judul Manual (non-katalog)
-          </button>
+            + Tambah Buku
+          </Button>
         </div>
 
-        {modeManual ? (
-          <>
-            <Input
-              type="text"
-              label="Judul buku manual"
-              placeholder="Mis. Buku catatan komunitas"
-              helperText="Tidak mengurangi stok katalog; hanya dicatat sebagai pemasukan."
-              value={judulManual}
-              onChange={(e) => setJudulManual(e.target.value)}
-            />
-            <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
-              Judul di luar katalog tidak memiliki modal, sehingga tidak dihitung dalam laba.
-            </NoticeBox>
-          </>
-        ) : (
-          <>
-            <PilihBukuCombobox
-              daftarBuku={daftarBuku}
-              value={bookId}
-              onChange={(id) => {
-                setBookId(id)
-                setHargaJual(hargaAwalPenjualan(daftarBuku.find((b) => b.id === id)))
-              }}
-              helperText={
-                memuatBuku
-                  ? 'Memuat daftar buku...'
-                  : daftarBuku.length
-                    ? 'Ketik judul atau kode untuk menyaring daftar.'
-                    : 'Tidak ada buku dengan stok tersedia. Gunakan mode judul manual.'
-              }
-            />
-            {bukuTerpilih && (
-              <NoticeBox variant="muted" style={{ fontSize: '0.85rem' }}>
-                {teksHargaKatalog(bukuTerpilih)}
-              </NoticeBox>
-            )}
-          </>
-        )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
-          <Input
-            type="number"
-            min={1}
-            label="Kuantitas"
-            value={kuantitas}
-            onChange={(e) => setKuantitas(e.target.value)}
-          />
-          <Input
-            type="number"
-            min={1}
-            label="Harga jual aktual per unit"
-            helperText="Diisi otomatis dari katalog; boleh diubah"
-            value={hargaJual}
-            onChange={(e) => setHargaJual(e.target.value)}
-          />
-        </div>
         <Input
           type="text"
           label="Catatan (opsional)"

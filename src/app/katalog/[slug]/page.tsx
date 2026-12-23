@@ -105,6 +105,15 @@ function DetailBukuKonten({
   const admin = adminDilarangBelanja(pengguna?.role)
   const bolehAksiBelanja = bolehTampilAksiBelanja(pengguna?.role, sedangMuatSesi)
 
+  const daftarKategoriBuku: string[] = []
+  const tambahKategoriBuku = (nilai: unknown) => {
+    const nama = String(nilai ?? '').trim()
+    if (nama && !daftarKategoriBuku.includes(nama)) daftarKategoriBuku.push(nama)
+  }
+  if (Array.isArray(book?.kategoriList)) book.kategoriList.forEach(tambahKategoriBuku)
+  tambahKategoriBuku(book?.kategori)
+  const infoPenerbit = [book?.publisher, book?.publishYear].filter(Boolean).join(' · ')
+
   // Diskon produk aktif (bila ada) untuk harga coret + harga final.
   const hargaBuku = hitungDiskonSatuan(
     Number(book?.sellingPrice || 0),
@@ -240,8 +249,12 @@ function DetailBukuKonten({
         subtitle={
           <span>
             <span className="font-medium text-[var(--accent-primary)]">{book.author}</span>
-            {' · '}
-            {book.publisher} · {book.publishYear}
+            {infoPenerbit && (
+              <>
+                {' · '}
+                {infoPenerbit}
+              </>
+            )}
           </span>
         }
         badge={
@@ -286,7 +299,11 @@ function DetailBukuKonten({
   
             <div className="min-w-0 space-y-4">
               <div aria-label="Kategori dan kondisi buku" className="flex flex-wrap gap-2">
-                {book.kategori && <Badge variant="info">{book.kategori}</Badge>}
+                {daftarKategoriBuku.map((nama) => (
+                  <Badge key={nama} variant="info">
+                    {nama}
+                  </Badge>
+                ))}
                 <Badge variant={kondisi === 'Bekas' ? 'warning' : 'success'}>
                   Kondisi: {kondisi}
                 </Badge>

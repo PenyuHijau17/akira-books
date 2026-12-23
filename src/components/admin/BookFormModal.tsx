@@ -8,11 +8,14 @@
 // Tata letak padat 2 kolom (max-w-3xl), input angka ramah keyboard HP
 // (type="number" + inputMode="numeric" + onFocus select), dukungan Mode Gelap
 // & Mode Cerah, serta klik backdrop / ESC / tombol X / Batal untuk menutup.
+// Footer aksi (Batal / Simpan Buku) menempel di dasar modal (sticky footer).
+// Tahun Terbit & Penerbit bersifat opsional; kategori dapat dipilih lebih dari satu.
 // GR-03: Harga Modal hanya ditampilkan & dikirim untuk Admin Utama.
 
-import { useEffect, useState, type FocusEvent, type FormEvent } from "react"
+import { useEffect, useMemo, useState, type FocusEvent, type FormEvent } from "react"
 import { AlertBanner, Button, Input, Modal, Select, Textarea } from "@/components/ui"
 import { saranKoreksi } from "@/lib/namaBuku"
+import { analisisJudulBuku } from "@/lib/judulSerupa"
 import { formatRupiah } from "@/lib/timezone"
 import {
   hitungNominalDiskon,
@@ -29,7 +32,7 @@ export type BukuModalData = {
   title?: string | null
   author?: string | null
   publisher?: string | null
-  publishYear?: number
+  publishYear?: number | null
   imageUrl?: string | null
   description?: string | null
   sellingPrice?: number
@@ -37,6 +40,7 @@ export type BukuModalData = {
   stockTotal?: number
   status?: string
   categoryId?: string | null
+  categoryIds?: string[] | null
   discountType?: string | null
   discountValue?: number | null
   discountStartAt?: string | Date | null
@@ -55,6 +59,8 @@ type Props = {
   kategoriAwal?: Kategori[]
   penulisAwal?: string[]
   penerbitAwal?: string[]
+  /** Daftar buku awal untuk deteksi judul duplikat/serupa (mis. pratinjau & uji). */
+  daftarBukuAwal?: BukuModalData[]
   onClose: () => void
   /** Dipanggil setelah simpan sukses; parent dapat memuat ulang daftar. */
   onSaved?: (buku: unknown, mode: ModeFormBuku) => void | Promise<void>
@@ -70,7 +76,7 @@ type FormState = {
   sellingPrice: string
   costPrice: string
   stockTotal: string
-  categoryId: string
+  categoryIds: string[]
   discountType: string
   discountValue: string
   discountStartAt: string
@@ -82,18 +88,30 @@ function formKosong(): FormState {
     title: "",
     author: "",
     publisher: "",
-    publishYear: "2024",
+    publishYear: "",
     imageUrl: "",
     description: "",
     sellingPrice: "0",
     costPrice: "0",
     stockTotal: "0",
-    categoryId: "",
+    categoryIds: [],
     discountType: "",
     discountValue: "0",
     discountStartAt: "",
     discountEndAt: "",
   }
+}
+
+function daftarKategoriBuku(buku?: BukuModalData | null): string[] {
+  if (!buku) return []
+  const hasil: string[] = []
+  const tambah = (nilai: unknown) => {
+    const id = String(nilai ?? "").trim()
+    if (id && !hasil.includes(id)) hasil.push(id)
+  }
+  if (Array.isArray(buku.categoryIds)) buku.categoryIds.forEach(tambah)
+  tambah(buku.categoryId)
+  return hasil
 }
 
 function dariBuku(buku?: BukuModalData | null): FormState {
@@ -115,13 +133,13 @@ function dariBuku(buku?: BukuModalData | null): FormState {
     title: String(buku.title ?? ""),
     author: String(buku.author ?? ""),
     publisher: String(buku.publisher ?? ""),
-    publishYear: String(buku.publishYear ?? 2024),
+    publishYear: buku.publishYear == null ? "" : String(buku.publishYear),
     imageUrl: String(buku.imageUrl ?? ""),
     description: String(buku.description ?? ""),
     sellingPrice: String(buku.sellingPrice ?? 0),
     costPrice: String(buku.costPrice ?? 0),
     stockTotal: String(buku.stockTotal ?? 0),
-    categoryId: String(buku.categoryId ?? ""),
+    categoryIds: daftarKategoriBuku(buku),
     discountType: tipeForm,
     discountValue: konversiPersen
       ? String(nominalKonversi)
@@ -157,6 +175,7 @@ export function BookFormModal({
   kategoriAwal = [],
   penulisAwal = [],
   penerbitAwal = [],
+  daftarBukuAwal = [],
   onClose,
   onSaved,
 }: Props) {
@@ -168,6 +187,7 @@ export function BookFormModal({
   const [kategori, setKategori] = useState<Kategori[]>(kategoriAwal)
   const [daftarPenulis, setDaftarPenulis] = useState<string[]>(penulisAwal)
   const [daftarPenerbit, setDaftarPenerbit] = useState<string[]>(penerbitAwal)
+  const [daftarBuku, setDaftarBuku] = useState<BukuModalData[]>(daftarBukuAwal)
   const [penulisBaru, setPenulisBaru] = useState("")
   const [penerbitBaru, setPenerbitBaru] = useState("")
   const [kategoriBaru, setKategoriBaru] = useState("")
@@ -222,6 +242,7 @@ export function BookFormModal({
           const data = await resBuku.json().catch(() => null)
           if (Array.isArray(data?.penulis)) setDaftarPenulis(data.penulis)
           if (Array.isArray(data?.penerbit)) setDaftarPenerbit(data.penerbit)
+          if (Array.isArray(data?.books)) setDaftarBuku(data.books)
         }
       } catch {
         /* pakai data awal bila gagal */
@@ -254,6 +275,18 @@ export function BookFormModal({
 
   function ubah<K extends keyof FormState>(kunci: K, nilai: FormState[K]) {
     setForm((sebelum) => ({ ...sebelum, [kunci]: nilai }))
+  }
+
+  function alihkanKategori(id: string) {
+    setForm((sebelum) => {
+      const sudahAda = sebelum.categoryIds.includes(id)
+      return {
+        ...sebelum,
+        categoryIds: sudahAda
+          ? sebelum.categoryIds.filter((item) => item !== id)
+          : [...sebelum.categoryIds, id],
+      }
+    })
   }
 
   function tambahPenulis() {
@@ -290,7 +323,11 @@ export function BookFormModal({
       setKategori((sebelum) =>
         sebelum.some((item) => item.id === baru.id) ? sebelum : [...sebelum, baru]
       )
-      ubah("categoryId", baru.id)
+      setForm((sebelum) =>
+        sebelum.categoryIds.includes(baru.id)
+          ? sebelum
+          : { ...sebelum, categoryIds: [...sebelum.categoryIds, baru.id] }
+      )
       setKategoriBaru("")
     } catch (error: any) {
       setPesan({ teks: String(error?.message || "Gagal menambah kategori"), sukses: false })
@@ -323,7 +360,7 @@ export function BookFormModal({
       setPesan({ teks: "Judul dan penulis wajib diisi.", sukses: false })
       return
     }
-    if (!form.categoryId) {
+    if (form.categoryIds.length === 0) {
       setPesan({ teks: "Pilih kategori buku terlebih dahulu.", sukses: false })
       return
     }
@@ -346,16 +383,18 @@ export function BookFormModal({
     setMemproses(true)
     setPesan(null)
     try {
+      const tahunTerbit = form.publishYear.trim()
       const payload: Record<string, unknown> = {
         title: form.title.trim(),
         author: form.author.trim(),
-        publisher: form.publisher.trim(),
-        publishYear: Number(form.publishYear || 0) || 2024,
+        publisher: form.publisher.trim() || null,
+        publishYear: tahunTerbit ? Number(tahunTerbit) : null,
         imageUrl: form.imageUrl.trim(),
         description: form.description,
         sellingPrice: hargaJual,
         stockTotal: Number(form.stockTotal || 0),
-        categoryId: form.categoryId,
+        categoryId: form.categoryIds[0],
+        categoryIds: form.categoryIds,
         discountType: form.discountType || null,
         discountValue: form.discountType ? Number(form.discountValue || 0) : 0,
         discountStartAt: form.discountStartAt || null,
@@ -385,6 +424,14 @@ export function BookFormModal({
   const saranPenulis = saranKoreksi(penulisBaru, daftarPenulis)
   const saranPenerbit = saranKoreksi(penerbitBaru, daftarPenerbit)
 
+  // Deteksi judul persis sama / serupa saat menambah buku baru (case-insensitive).
+  const analisisJudul = useMemo(() => {
+    if (mode !== "tambah" || !form.title.trim()) {
+      return { persis: null, serupa: [] }
+    }
+    return analisisJudulBuku(form.title, daftarBuku, { batas: 5 })
+  }, [mode, form.title, daftarBuku])
+
   const hargaJualAngka = Math.max(0, Math.trunc(Number(form.sellingPrice || 0)))
   const tipeDiskonAktif = normalisasiTipeDiskon(form.discountType)
   const nominalPratinjau = tipeDiskonAktif
@@ -394,6 +441,7 @@ export function BookFormModal({
   const labelPratinjau = labelDiskon(form.discountType, Number(form.discountValue || 0))
 
   const judul = mode === "edit" ? "Edit Buku" : "Tambah Buku Baru"
+  const idForm = "form-buku-modal"
 
   return (
     <Modal
@@ -403,8 +451,18 @@ export function BookFormModal({
       }}
       title={judul}
       size="xl"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-end gap-2.5">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={memproses}>
+            Batal
+          </Button>
+          <Button type="submit" form={idForm} isLoading={memproses}>
+            Simpan Buku
+          </Button>
+        </div>
+      }
     >
-      <form onSubmit={simpan} className="space-y-4" noValidate>
+      <form id={idForm} onSubmit={simpan} className="space-y-4" noValidate>
         {pesan && (
           <AlertBanner type={pesan.sukses ? "success" : "error"}>{pesan.teks}</AlertBanner>
         )}
@@ -429,10 +487,11 @@ export function BookFormModal({
             placeholder="Judul buku"
           />
           <Input
-            label="Tahun Terbit"
+            label="Tahun Terbit (opsional)"
             type="number"
             inputMode="numeric"
             min={1900}
+            placeholder="Mis. 2024"
             value={form.publishYear}
             onChange={(e) => ubah("publishYear", e.target.value)}
             onFocus={pilihSemua}
@@ -460,7 +519,7 @@ export function BookFormModal({
             />
           )}
 
-          {/* Baris 3: Stok Total & Kategori */}
+          {/* Baris 3: Stok Total & Kategori (multi-pilih) */}
           <Input
             label="Stok Total"
             type="number"
@@ -471,15 +530,38 @@ export function BookFormModal({
             onFocus={pilihSemua}
           />
           <div className="space-y-2">
-            <Select
-              label="Kategori *"
-              options={[
-                { value: "", label: "Pilih kategori…" },
-                ...kategori.map((item) => ({ value: item.id, label: item.name })),
-              ]}
-              value={form.categoryId}
-              onChange={(e) => ubah("categoryId", e.target.value)}
-            />
+            <p className="text-xs font-semibold text-[var(--text-secondary)]">
+              Kategori * <span className="font-normal">(boleh lebih dari satu)</span>
+            </p>
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label="Pilih kategori buku"
+            >
+              {kategori.length === 0 && (
+                <span className="text-xs text-[var(--text-muted)]">
+                  Belum ada kategori. Tambahkan kategori baru di bawah.
+                </span>
+              )}
+              {kategori.map((item) => {
+                const aktif = form.categoryIds.includes(item.id)
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={aktif}
+                    onClick={() => alihkanKategori(item.id)}
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                      aktif
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
+                    }`}
+                  >
+                    {item.name}
+                  </button>
+                )
+              })}
+            </div>
             <div className="flex items-end gap-2">
               <div className="min-w-0 flex-1">
                 <Input
@@ -552,7 +634,7 @@ export function BookFormModal({
 
           <div className="space-y-2">
             <Select
-              label="Penerbit"
+              label="Penerbit (opsional)"
               options={[
                 { value: "", label: "Pilih penerbit…" },
                 ...daftarPenerbit.map((nama) => ({ value: nama, label: nama })),
@@ -596,6 +678,38 @@ export function BookFormModal({
               </p>
             )}
           </div>
+
+          {/* Peringatan duplikat / judul serupa (mode tambah). */}
+          {mode === "tambah" && analisisJudul.persis && (
+            <div className="sm:col-span-2">
+              <AlertBanner
+                type="warning"
+                title="Data buku ada"
+                description={`Buku dengan judul yang sama sudah terdaftar${
+                  analisisJudul.persis.kode ? ` (${analisisJudul.persis.kode})` : ""
+                }${analisisJudul.persis.penulis ? ` · ${analisisJudul.persis.penulis}` : ""}. Periksa kembali sebelum menyimpan.`}
+              />
+            </div>
+          )}
+          {mode === "tambah" && !analisisJudul.persis && analisisJudul.serupa.length > 0 && (
+            <div className="sm:col-span-2">
+              <AlertBanner
+                type="info"
+                title="Judul serupa"
+                description="Ada buku dengan judul mirip di katalog. Periksa kembali sebelum menyimpan:"
+              >
+                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+                  {analisisJudul.serupa.map((item) => (
+                    <li key={String(item.buku.id ?? item.buku.title ?? item.skor)}>
+                      {item.buku.title}
+                      {item.buku.code ? ` (${item.buku.code})` : ""}
+                      {item.buku.author ? ` · ${item.buku.author}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </AlertBanner>
+            </div>
+          )}
 
           {/* Baris 5: Sampul + Pratinjau & Deskripsi */}
           <div className="space-y-2">
@@ -729,15 +843,6 @@ export function BookFormModal({
               )}
             </div>
           )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-4">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={memproses}>
-            Batal
-          </Button>
-          <Button type="submit" isLoading={memproses}>
-            Simpan Buku
-          </Button>
         </div>
       </form>
     </Modal>

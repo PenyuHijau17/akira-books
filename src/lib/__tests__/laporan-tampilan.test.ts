@@ -8,8 +8,8 @@ import {
 
 const laporanMentah = {
   periode: {
-    jenis: 'harian',
-    label: 'Hari ini',
+    jenis: 'mingguan',
+    label: '23 Nov – 29 Nov 2026',
     mulai: '2026-11-30T00:00:00.000Z',
     sampai: '2026-12-01T00:00:00.000Z',
     zonaWaktu: 'Asia/Jakarta',

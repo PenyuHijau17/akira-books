@@ -33,6 +33,43 @@ describe('Filter katalog', () => {
     expect(where.OR).toHaveLength(3)
   })
 
+  it('multi-kategori: mencocokkan kategori utama maupun BookCategory', () => {
+    const where = bangunWhereKatalog(
+      { kategori: 'kat-1' },
+      { idBukuKategori: ['buku-a', 'buku-b', 'buku-a', ' '] }
+    )
+    expect(where).toEqual({
+      status: 'TERSEDIA',
+      AND: [
+        {
+          OR: [
+            { categoryId: 'kat-1' },
+            { id: { in: ['buku-a', 'buku-b'] } },
+          ],
+        },
+      ],
+    })
+  })
+
+  it('multi-kategori tanpa baris BookCategory tetap mencocokkan kategori utama', () => {
+    const where = bangunWhereKatalog({ kategori: 'kat-1' }, { idBukuKategori: [] })
+    expect(where).toEqual({
+      status: 'TERSEDIA',
+      AND: [{ OR: [{ categoryId: 'kat-1' }] }],
+    })
+  })
+
+  it('multi-kategori tetap dapat digabung dengan pencarian kata kunci', () => {
+    const where: any = bangunWhereKatalog(
+      { q: 'laskar', kategori: 'kat-1' },
+      { idBukuKategori: ['buku-a'] }
+    )
+    expect(where.OR).toHaveLength(3)
+    expect(where.AND).toEqual([
+      { OR: [{ categoryId: 'kat-1' }, { id: { in: ['buku-a'] } }] },
+    ])
+  })
+
   it('menentukan pengurutan harga dan terbaru', () => {
     expect(bangunOrderKatalog('harga_rendah')).toEqual({ sellingPrice: 'asc' })
     expect(bangunOrderKatalog('harga_tinggi')).toEqual({ sellingPrice: 'desc' })

@@ -41,12 +41,27 @@ describe('Tandai Buku — helper wishlist', () => {
       stockTotal: 4,
       status: 'TERSEDIA',
       kategori: 'Fiksi',
+      kategoriList: ['Fiksi'],
       discountType: null,
       discountValue: null,
       discountStartAt: null,
       discountEndAt: null,
     })
     expect(Object.keys(dto).some((k) => /(cost|modal|laba|profit|margin)/i.test(k))).toBe(false)
+  })
+
+  it('menggabungkan daftar kategori unik dan mempertahankan field opsional null', () => {
+    const dto = dtoBukuTandaan(
+      { ...bukuMentah, publisher: null, publishYear: null },
+      'Fiksi',
+      ['Novel', 'Fiksi', ' Remaja ', '']
+    )
+
+    expect(dto.publisher).toBeNull()
+    expect(dto.publishYear).toBeNull()
+    expect(dto.kategori).toBe('Fiksi')
+    expect(dto.kategoriList).toEqual(['Fiksi', 'Novel', 'Remaja'])
+    expect(JSON.stringify(dto)).not.toContain('50000')
   })
 
   it('mengambil ID tandaan unik dengan urutan terbaru lebih dulu', () => {

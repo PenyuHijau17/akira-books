@@ -53,5 +53,14 @@ describe('ModalCatatPenjualan — modal form Catat Penjualan tanpa riwayat', () 
     const posisiTutup = html.indexOf('Tutup')
     expect(posisiSubtotal).toBeGreaterThan(-1)
     expect(posisiTutup).toBeGreaterThan(-1)
+    expect(html).toContain('sticky bottom-0')
+  })
+
+  it('mendukung multi-item: baris Item #1 dan tombol + Tambah Buku', () => {
+    const html = render({ terbuka: true, onTutup: () => {} })
+
+    expect(html).toContain('Item #1')
+    expect(html).toContain('+ Tambah Buku')
+    expect(html).toContain('max-w-3xl')
   })
 })

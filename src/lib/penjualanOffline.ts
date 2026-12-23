@@ -238,12 +238,11 @@ export type PeriodeLaporan = {
   label: string
 }
 
-/** Periode bawaan Laporan Keuangan (Harian). */
-export const PERIODE_DEFAULT_LAPORAN = 'harian' as const
+/** Periode bawaan Laporan Keuangan (Mingguan). */
+export const PERIODE_DEFAULT_LAPORAN = 'mingguan' as const
 
-/** Opsi dropdown Periode: Harian (default), Mingguan, Bulanan. */
+/** Opsi dropdown Periode: Mingguan (default), Bulanan. */
 export const OPSI_PERIODE_LAPORAN = [
-  { value: 'harian', label: 'Harian' },
   { value: 'mingguan', label: 'Mingguan' },
   { value: 'bulanan', label: 'Bulanan' },
 ] as const
@@ -268,6 +267,15 @@ export function validasiHargaSatuan(harga: number): { valid: boolean; alasan?: s
   return { valid: true }
 }
 
+export type ItemEditPenjualan = {
+  itemId: string | null
+  /** Kosong untuk item manual non-katalog. */
+  bookId: string
+  manualTitle: string
+  quantity: number
+  actualSellingPrice: number
+}
+
 export type HasilValidasiEditPenjualan = {
   valid: boolean
   alasan?: string
@@ -278,6 +286,8 @@ export type HasilValidasiEditPenjualan = {
   diskonNilai: number
   catatan: string | null
   buyerUserId: string | null
+  /** Terisi hanya bila input memakai bentuk multi-item (`items[]`). */
+  items?: ItemEditPenjualan[]
 }
 
 /**
@@ -285,6 +295,10 @@ export type HasilValidasiEditPenjualan = {
  * Aturan sama dengan pencatatan baru: kuantitas bulat >= 1, harga bulat > 0,
  * diskon transaksi hanya nominal (Rp), catatan maksimal 500 karakter,
  * pembeli opsional (boleh kosong untuk pembeli umum).
+ *
+ * Mendukung dua bentuk:
+ * - multi-item: `items: [{ itemId?, bookId, manualTitle?, quantity, actualSellingPrice }]`
+ * - tunggal (kompatibilitas): `quantity`, `actualSellingPrice` (+ `itemId` di route).
  */
 export function validasiEditPenjualan(input: {
   saluran?: unknown
@@ -294,6 +308,7 @@ export function validasiEditPenjualan(input: {
   diskonNilai?: unknown
   catatan?: unknown
   buyerUserId?: unknown
+  items?: unknown
 }): HasilValidasiEditPenjualan {
   const cekSaluran = validasiSaluranPenjualan(input?.saluran)
   const gagal = (alasan: string): HasilValidasiEditPenjualan => ({
@@ -312,15 +327,78 @@ export function validasiEditPenjualan(input: {
     return gagal(cekSaluran.pesan || 'Saluran penjualan tidak valid')
   }
 
-  const quantity = Number(input?.quantity)
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    return gagal('Kuantitas harus bilangan bulat minimal 1')
-  }
+  const pakaiMultiItem = Array.isArray(input?.items)
+  let items: ItemEditPenjualan[] | undefined
+  let quantity = 0
+  let actualSellingPrice = 0
 
-  const actualSellingPrice = Number(input?.actualSellingPrice)
-  const cekHarga = validasiHargaSatuan(actualSellingPrice)
-  if (!cekHarga.valid) {
-    return gagal(cekHarga.alasan || 'Harga jual per unit tidak valid')
+  if (pakaiMultiItem) {
+    const mentah = input?.items as unknown[]
+    if (mentah.length === 0) return gagal('Minimal satu item penjualan wajib diisi')
+    if (mentah.length > 20) return gagal('Maksimal 20 item dalam satu transaksi')
+
+    const hasilItems: ItemEditPenjualan[] = []
+    const idItemTerlihat = new Set<string>()
+    const bukuTerlihat = new Set<string>()
+
+    for (let i = 0; i < mentah.length; i++) {
+      const baris = (mentah[i] ?? {}) as Record<string, unknown>
+      const nomor = i + 1
+      const itemIdMentah = String(baris.itemId ?? '').trim()
+      if (itemIdMentah) {
+        if (idItemTerlihat.has(itemIdMentah)) {
+          return gagal(`Item #${nomor}: item penjualan duplikat`)
+        }
+        idItemTerlihat.add(itemIdMentah)
+      }
+
+      const bookId = String(baris.bookId ?? '').trim()
+      const manualTitle = String(baris.manualTitle ?? '').trim().slice(0, 200)
+      if (!bookId && manualTitle.length < 2) {
+        return gagal(`Item #${nomor}: judul buku manual wajib diisi minimal 2 karakter`)
+      }
+      if (bookId) {
+        if (bukuTerlihat.has(bookId)) {
+          return gagal('Judul buku yang sama tidak boleh dimasukkan dua kali; gabungkan kuantitasnya')
+        }
+        bukuTerlihat.add(bookId)
+      }
+
+      const qty = Number(baris.quantity)
+      if (!Number.isInteger(qty) || qty < 1) {
+        return gagal(`Item #${nomor}: kuantitas harus bilangan bulat minimal 1`)
+      }
+      const harga = Number(baris.actualSellingPrice)
+      const cekHarga = validasiHargaSatuan(harga)
+      if (!cekHarga.valid) {
+        return gagal(
+          `Item #${nomor}: ${cekHarga.alasan || 'harga jual per unit tidak valid'}`
+        )
+      }
+
+      hasilItems.push({
+        itemId: itemIdMentah || null,
+        bookId,
+        manualTitle: bookId ? '' : manualTitle,
+        quantity: qty,
+        actualSellingPrice: harga,
+      })
+    }
+
+    items = hasilItems
+    quantity = hasilItems[0]?.quantity ?? 0
+    actualSellingPrice = hasilItems[0]?.actualSellingPrice ?? 0
+  } else {
+    quantity = Number(input?.quantity)
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return gagal('Kuantitas harus bilangan bulat minimal 1')
+    }
+
+    actualSellingPrice = Number(input?.actualSellingPrice)
+    const cekHarga = validasiHargaSatuan(actualSellingPrice)
+    if (!cekHarga.valid) {
+      return gagal(cekHarga.alasan || 'Harga jual per unit tidak valid')
+    }
   }
 
   const tipeMentah = String(input?.diskonTipe ?? '').trim().toUpperCase()
@@ -349,7 +427,7 @@ export function validasiEditPenjualan(input: {
 
   const catatan = String(input?.catatan ?? '').trim().slice(0, 500) || null
 
-  return {
+  const hasil: HasilValidasiEditPenjualan = {
     valid: true,
     saluran: cekSaluran.saluran,
     quantity,
@@ -359,6 +437,8 @@ export function validasiEditPenjualan(input: {
     catatan,
     buyerUserId,
   }
+  if (items) hasil.items = items
+  return hasil
 }
 
 /**
@@ -716,8 +796,10 @@ function tanggalValid(tahun: number, bulan: number, hari: number): boolean {
 }
 
 /**
- * Batas periode [mulai, sampai) dalam WIB. Nilai kosong memakai tanggal server hari ini WIB.
- * Format: harian YYYY-MM-DD, bulanan YYYY-MM, tahunan YYYY.
+ * Batas periode [mulai, sampai) dalam WIB. Nilai kosong memakai tanggal server
+ * hari ini WIB dan periode bawaan Mingguan.
+ * Format: mingguan YYYY-MM-DD, bulanan YYYY-MM, harian YYYY-MM-DD, tahunan YYYY
+ * (harian/tahunan hanya untuk kebutuhan internal, bukan opsi laporan keuangan).
  */
 export function parsePeriodeLaporan(
   jenis: string,

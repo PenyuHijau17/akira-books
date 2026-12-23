@@ -44,6 +44,9 @@ export type BukuKartu = {
   title: string
   author?: string | null
   publisher?: string | null
+  publishYear?: number | null
+  kategori?: string | null
+  kategoriList?: string[] | null
   imageUrl?: string | null
   sellingPrice: number
   stockTotal: number
@@ -199,6 +202,18 @@ export function BookCard({
   const pesanSukses = Boolean(pesanTampil && pesanTampil.startsWith('Berhasil'))
   // Penghapusan permanen hanya tersedia untuk Admin Utama (sama dengan API).
   const bolehHapus = admin && peran === 'ADMIN_UTAMA'
+
+  // Badge kategori: utamakan daftar multi-kategori, fallback ke kategori tunggal.
+  const daftarKategoriKartu = useMemo(() => {
+    const hasil: string[] = []
+    const tambah = (nilai: unknown) => {
+      const nama = String(nilai ?? '').trim()
+      if (nama && !hasil.includes(nama)) hasil.push(nama)
+    }
+    if (Array.isArray(dataBuku.kategoriList)) dataBuku.kategoriList.forEach(tambah)
+    tambah(dataBuku.kategori)
+    return hasil
+  }, [dataBuku.kategori, dataBuku.kategoriList])
 
   // Diskon produk aktif (bila ada) untuk harga coret + harga final.
   const hargaTampil = useMemo(
@@ -452,6 +467,15 @@ export function BookCard({
                 {dataBuku.code}
               </Badge>
             )}
+            {daftarKategoriKartu.map((nama) => (
+              <Badge
+                key={nama}
+                variant="info"
+                className="rounded-full px-2 py-0.5 text-[10px]"
+              >
+                {nama}
+              </Badge>
+            ))}
           </div>
 
           <Link

@@ -5,6 +5,15 @@ import { bangunOrderKatalog, bangunWhereKatalog } from '@/lib/katalogFilter'
 import { daftarNamaUnik } from '@/lib/namaBuku'
 import { daftarIdTandaan, dtoBukuTandaan } from '@/lib/tandaiBuku'
 
+async function idBukuDenganKategori(kategori: string): Promise<string[]> {
+  if (!kategori) return []
+  const baris = await prisma().bookCategory.findMany({
+    where: { categoryId: kategori },
+    select: { bookId: true },
+  })
+  return (baris as Array<{ bookId: string }>).map((item) => item.bookId)
+}
+
 // GET /api/katalog - Daftar buku dengan pencarian, filter (kategori/penulis/penerbit), dan pengurutan.
 // GR-03: DTO publik tidak memuat costPrice / riwayat modal.
 export async function GET(request: Request) {
@@ -32,22 +41,38 @@ export async function GET(request: Request) {
       idTandaan = daftarIdTandaan(baris)
     }
 
-    const where = bangunWhereKatalog({ q: query, kategori, penulis, penerbit, status, sort })
+    const where = bangunWhereKatalog(
+      { q: query, kategori, penulis, penerbit, status, sort },
+      { idBukuKategori: await idBukuDenganKategori(kategori) }
+    )
     if (idTandaan) where.id = { in: idTandaan }
     const orderBy = bangunOrderKatalog(sort)
 
     // Opsi filter diambil dari seluruh buku, bukan hanya hasil yang sedang difilter.
-    const [books, semuaBuku, daftarKategori] = await Promise.all([
+    const [books, semuaBuku, daftarKategori, relasiKategori] = await Promise.all([
       prisma().book.findMany({ where, orderBy, take: 50 }),
       prisma().book.findMany({ select: { author: true, publisher: true } }),
       prisma().category.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      prisma().bookCategory.findMany({ select: { bookId: true, categoryId: true } }),
     ])
 
     const petaKategori = new Map(daftarKategori.map((item) => [item.id, item.name]))
+    const petaKategoriBuku = new Map<string, string[]>()
+    for (const relasi of relasiKategori as Array<any>) {
+      const nama = petaKategori.get(relasi.categoryId)
+      if (!nama) continue
+      const daftar = petaKategoriBuku.get(relasi.bookId) || []
+      if (!daftar.includes(nama)) daftar.push(nama)
+      petaKategoriBuku.set(relasi.bookId, daftar)
+    }
 
     // Hanya field aman untuk publik; costPrice sengaja tidak disertakan sama sekali.
     const safeBooks = books.map((book: any) =>
-      dtoBukuTandaan(book, petaKategori.get(book.categoryId) || '')
+      dtoBukuTandaan(
+        book,
+        petaKategori.get(book.categoryId) || '',
+        petaKategoriBuku.get(book.id)
+      )
     )
 
     return NextResponse.json({

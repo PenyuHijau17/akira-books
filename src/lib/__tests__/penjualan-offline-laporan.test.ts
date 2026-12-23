@@ -193,19 +193,19 @@ describe('Tahap 11 — periode laporan WIB (BR-009/NFR-06)', () => {
     expect(() => parsePeriodeLaporan('mingguan', '2026', sekarang)).toThrow()
   })
 
-  it('default periode laporan adalah harian dengan opsi Harian, Mingguan, Bulanan', async () => {
+  it('default periode laporan adalah mingguan dengan opsi Mingguan dan Bulanan', async () => {
     const mod = await import('@/lib/penjualanOffline')
-    expect(mod.PERIODE_DEFAULT_LAPORAN).toBe('harian')
+    expect(mod.PERIODE_DEFAULT_LAPORAN).toBe('mingguan')
     const nilai = mod.OPSI_PERIODE_LAPORAN.map((opsi) => opsi.value)
-    expect(nilai).toEqual(['harian', 'mingguan', 'bulanan'])
+    expect(nilai).toEqual(['mingguan', 'bulanan'])
     expect(mod.OPSI_PERIODE_LAPORAN.map((opsi) => opsi.label)).toEqual([
-      'Harian',
       'Mingguan',
       'Bulanan',
     ])
+    expect(nilai).not.toContain('harian')
     expect(nilai).not.toContain('tahunan')
     const bawaan = parsePeriodeLaporan('', undefined, sekarang)
-    expect(bawaan.jenis).toBe('harian')
+    expect(bawaan.jenis).toBe('mingguan')
   })
 
   it('periode mingguan mengikuti Senin–Minggu WIB dari tanggal acuan', () => {

@@ -279,9 +279,10 @@ export async function POST(
 /**
  * PATCH /api/admin/penjualan-offline/[saleId]
  * Edit transaksi penjualan — khusus Admin Utama dengan konfirmasi Kata Sandi Admin Utama.
- * Mengubah saluran, kuantitas, harga jual aktual per unit, diskon transaksi, dan catatan.
- * Bila item berasal dari buku katalog dan kuantitas berubah, stok disesuaikan atomik di
- * transaksi yang sama; audit append-only tanpa menyimpan kata sandi (GR-02/GR-06/GR-03).
+ * Mengubah saluran, daftar item (multi-item), harga jual aktual per unit, diskon
+ * transaksi, dan catatan. Bila item berasal dari buku katalog dan kuantitas berubah,
+ * stok disesuaikan atomik per buku di transaksi yang sama; item yang dihapus
+ * mengembalikan stoknya. Audit append-only tanpa menyimpan kata sandi (GR-02/GR-06/GR-03).
  */
 export async function PATCH(
   request: Request,
@@ -311,10 +312,11 @@ export async function PATCH(
       diskonNilai: body.diskonNilai,
       catatan: body.catatan,
       buyerUserId: body.buyerUserId,
+      items: body.items,
     })
     if (!cek.valid) return gagal(cek.alasan || 'Data edit penjualan tidak valid', 400)
     const data = cek
-    const itemId = String(body.itemId || '').trim()
+    const pakaiMultiItem = Array.isArray(data.items)
 
     const hasil = await prisma().$transaction(
       async (tx: any) => {
@@ -329,16 +331,6 @@ export async function PATCH(
           throw galat('Penjualan tidak dapat diedit', 409)
         }
 
-        const item = itemId
-          ? await tx.offlineSaleItem.findFirst({
-              where: { id: itemId, offlineSaleId: saleId },
-            })
-          : await tx.offlineSaleItem.findFirst({
-              where: { offlineSaleId: saleId },
-              orderBy: { id: 'asc' },
-            })
-        if (!item) throw galat('Item penjualan tidak ditemukan', 404)
-
         if (data.buyerUserId) {
           const pembeli = await tx.user.findFirst({
             where: { id: data.buyerUserId, isActive: true, role: { not: 'ADMIN_UTAMA' } },
@@ -352,38 +344,134 @@ export async function PATCH(
           }
         }
 
-        const bookId = String(item.bookId || '').trim()
-        const quantityLama = Number(item.quantity)
-        let hargaNormal = Math.max(0, Number(item.hargaNormal || 0))
-        let costPrice = Number(item.costPrice || 0)
-        let penyesuaianStok: {
-          bookId: string
-          selisih: number
-          stokSebelum: number
-          stokSesudah: number
-        } | null = null
+        const itemsLama = await tx.offlineSaleItem.findMany({
+          where: { offlineSaleId: saleId },
+          orderBy: { id: 'asc' },
+        })
+        const petaItemLama = new Map<string, any>(
+          (itemsLama as Array<any>).map((it) => [String(it.id), it])
+        )
 
-        if (bookId) {
+        // Bentuk spesifikasi item akhir: multi-item dari payload `items[]`,
+        // atau bentuk tunggal lama (kompatibilitas API/klien sebelumnya).
+        type SpesifikasiItem = {
+          itemLama: any | null
+          bookId: string
+          manualTitle: string
+          quantity: number
+          actualSellingPrice: number
+        }
+        let spesifikasi: SpesifikasiItem[]
+        if (pakaiMultiItem) {
+          spesifikasi = (data.items || []).map((it) => {
+            const lama = it.itemId ? petaItemLama.get(it.itemId) : null
+            if (it.itemId && !lama) {
+              throw galat('Item penjualan tidak ditemukan', 404)
+            }
+            return {
+              itemLama: lama,
+              bookId: String(it.bookId || '').trim(),
+              manualTitle: String(it.manualTitle || '').trim(),
+              quantity: Number(it.quantity),
+              actualSellingPrice: Number(it.actualSellingPrice),
+            }
+          })
+        } else {
+          const itemIdInput = String(body.itemId || '').trim()
+          const lama = itemIdInput
+            ? petaItemLama.get(itemIdInput)
+            : (itemsLama as Array<any>)[0]
+          if (!lama) throw galat('Item penjualan tidak ditemukan', 404)
+          const bookIdLama = String(lama.bookId || '').trim()
+          const spesifikasiLama: SpesifikasiItem[] = [
+            {
+              itemLama: lama,
+              bookId: bookIdLama,
+              manualTitle:
+                String(lama.snapshotTitle || '').trim() || 'Item penjualan',
+              quantity: Number(data.quantity),
+              actualSellingPrice: Number(data.actualSellingPrice),
+            },
+          ]
+          // Kompatibilitas bentuk tunggal: item lain pada transaksi multi-item
+          // dipertahankan apa adanya (tidak ikut terhapus).
+          for (const it of itemsLama as Array<any>) {
+            if (String(it.id) === String(lama.id)) continue
+            spesifikasiLama.push({
+              itemLama: it,
+              bookId: String(it.bookId || '').trim(),
+              manualTitle: String(it.snapshotTitle || '').trim() || 'Item penjualan',
+              quantity: Number(it.quantity),
+              actualSellingPrice: Number(it.actualSellingPrice),
+            })
+          }
+          spesifikasi = spesifikasiLama
+        }
+
+        // Hitung selisih kuantitas per buku katalog dari kondisi lama ke kondisi baru,
+        // lalu kunci baris Book dengan urutan bookId konsisten (anti-deadlock).
+        const kuantitasLamaPerBuku = new Map<string, number>()
+        for (const it of itemsLama as Array<any>) {
+          const bid = String(it.bookId || '').trim()
+          if (!bid) continue
+          kuantitasLamaPerBuku.set(
+            bid,
+            (kuantitasLamaPerBuku.get(bid) || 0) + Number(it.quantity || 0)
+          )
+        }
+        const kuantitasBaruPerBuku = new Map<string, number>()
+        for (const sp of spesifikasi) {
+          if (!sp.bookId) continue
+          kuantitasBaruPerBuku.set(
+            sp.bookId,
+            (kuantitasBaruPerBuku.get(sp.bookId) || 0) + Number(sp.quantity || 0)
+          )
+        }
+        const semuaBookId = Array.from(
+          new Set([...kuantitasLamaPerBuku.keys(), ...kuantitasBaruPerBuku.keys()])
+        ).sort()
+
+        const petaBuku = new Map<string, any>()
+        for (const bookId of semuaBookId) {
+          const qtyBaru = kuantitasBaruPerBuku.get(bookId) || 0
           const bukuTerkunci = await tx.$queryRaw<Array<{ id: string }>>`
             SELECT id FROM "Book" WHERE id = ${bookId} FOR UPDATE
           `
           if (bukuTerkunci.length === 0) {
-            throw galat('Buku terkait penjualan tidak ditemukan', 409)
+            if (qtyBaru > 0) throw galat('Buku terkait penjualan tidak ditemukan', 409)
+            continue
           }
           const buku = await tx.book.findUnique({ where: { id: bookId } })
-          if (!buku) throw galat('Buku terkait penjualan tidak ditemukan', 409)
+          if (!buku) {
+            if (qtyBaru > 0) throw galat('Buku terkait penjualan tidak ditemukan', 409)
+            continue
+          }
+          petaBuku.set(bookId, buku)
+        }
+
+        const daftarPenyesuaian: Array<{
+          bookId: string
+          selisih: number
+          stokSebelum: number
+          stokSesudah: number
+        }> = []
+        for (const bookId of semuaBookId) {
+          const buku = petaBuku.get(bookId)
+          if (!buku) continue
+          const kuantitasLama = kuantitasLamaPerBuku.get(bookId) || 0
+          const kuantitasBaru = kuantitasBaruPerBuku.get(bookId) || 0
+          if (kuantitasLama === kuantitasBaru) continue
 
           const cekStok = hitungPenyesuaianStokEdit({
             stokTotal: Number(buku.stockTotal),
             stokReserved: Number(buku.stockReserved),
-            kuantitasLama: quantityLama,
-            kuantitasBaru: data.quantity,
+            kuantitasLama,
+            kuantitasBaru,
             judul: buku.title,
           })
           if (!cekStok.valid) {
             throw galat(cekStok.alasan || 'Stok buku tidak mencukupi', 409)
           }
-
           if (cekStok.selisih !== 0) {
             await tx.book.update({
               where: { id: bookId },
@@ -397,49 +485,127 @@ export async function PATCH(
                 bookId,
                 type: cekStok.selisih > 0 ? 'KELUAR' : 'MASUK',
                 quantity: Math.abs(cekStok.selisih),
-                reason: `Edit penjualan ${saleId} (kuantitas ${quantityLama} → ${data.quantity})`,
+                reason: `Edit penjualan ${saleId} (kuantitas ${kuantitasLama} → ${kuantitasBaru})`,
                 createdBy: user.id,
               },
             })
-            penyesuaianStok = {
+            daftarPenyesuaian.push({
               bookId,
               selisih: cekStok.selisih,
               stokSebelum: Number(buku.stockTotal),
               stokSesudah: cekStok.stokTotalBaru,
-            }
+            })
           }
-
-          hargaNormal =
-            hargaNormal > 0 ? hargaNormal : Math.max(0, Number(buku.sellingPrice || 0))
-          costPrice = costPrice > 0 ? costPrice : Number(buku.costPrice || 0)
-        } else {
-          // Item manual non-katalog: tidak menyentuh stok dan tanpa modal.
-          hargaNormal = data.actualSellingPrice
-          costPrice = 0
         }
 
-        const nominalDiskon = Math.max(0, hargaNormal - data.actualSellingPrice)
-        const hargaFinal = data.actualSellingPrice
-        const subtotal = data.quantity * hargaFinal
+        // Simpan item: perbarui item lama, tambah item baru, hapus item yang dibuang.
+        const itemLamaTerpakai = new Set<string>()
+        for (const sp of spesifikasi) {
+          const lama = sp.itemLama
+          const bookId = sp.bookId
+          const buku = bookId ? petaBuku.get(bookId) : null
+          if (bookId && !buku) {
+            throw galat('Buku terkait penjualan tidak ditemukan', 409)
+          }
 
-        await tx.offlineSaleItem.update({
-          where: { id: item.id },
-          data: {
-            quantity: data.quantity,
-            actualSellingPrice: data.actualSellingPrice,
-            hargaNormal,
-            nominalDiskon,
-            hargaFinal,
-            costPrice,
-            subtotal,
-          },
-        })
+          let hargaNormal: number
+          let costPrice: number
+          let snapshotTitle: string
+          let snapshotCode: string
+          let simpanBookId: string | null
+          let simpanBookBookId: string | null
+
+          if (bookId && buku) {
+            // Snapshot (harga normal, modal, judul, kode) hanya dipertahankan
+            // bila item lama memang berasal dari buku katalog yang sama.
+            const bukuSama =
+              Boolean(lama) && String(lama.bookId || '').trim() === bookId
+            hargaNormal =
+              bukuSama && Number(lama.hargaNormal || 0) > 0
+                ? Number(lama.hargaNormal)
+                : Math.max(0, Number(buku.sellingPrice || 0))
+            costPrice =
+              bukuSama && Number(lama.costPrice || 0) > 0
+                ? Number(lama.costPrice)
+                : Number(buku.costPrice || 0)
+            snapshotTitle =
+              bukuSama && String(lama.snapshotTitle || '').trim()
+                ? String(lama.snapshotTitle)
+                : String(buku.title || '')
+            snapshotCode =
+              bukuSama && String(lama.snapshotCode || '').trim()
+                ? String(lama.snapshotCode)
+                : String(buku.code || '')
+            simpanBookId = bookId
+            simpanBookBookId = bookId
+          } else {
+            // Item manual non-katalog, atau item buku yang sudah dihapus dari database.
+            // Nilai null pada item lama dipertahankan agar label riwayat tetap akurat.
+            hargaNormal = sp.actualSellingPrice
+            costPrice = 0
+            snapshotTitle =
+              sp.manualTitle ||
+              (lama ? String(lama.snapshotTitle || '').trim() : '') ||
+              'Item manual'
+            snapshotCode = lama ? String(lama.snapshotCode || '') : ''
+            simpanBookId = lama && lama.bookId === null ? null : ''
+            simpanBookBookId = lama && lama.bookBookId === null ? null : ''
+          }
+
+          const nominalDiskon = Math.max(0, hargaNormal - sp.actualSellingPrice)
+          const hargaFinal = sp.actualSellingPrice
+          const subtotal = sp.quantity * hargaFinal
+
+          if (lama) {
+            await tx.offlineSaleItem.update({
+              where: { id: lama.id },
+              data: {
+                bookId: simpanBookId,
+                bookBookId: simpanBookBookId,
+                quantity: sp.quantity,
+                actualSellingPrice: sp.actualSellingPrice,
+                hargaNormal,
+                nominalDiskon,
+                hargaFinal,
+                costPrice,
+                snapshotTitle,
+                snapshotCode,
+                subtotal,
+              },
+            })
+            itemLamaTerpakai.add(String(lama.id))
+          } else {
+            await tx.offlineSaleItem.create({
+              data: {
+                offlineSaleId: saleId,
+                offlineSaleOfflineSaleId: saleId,
+                bookId: simpanBookId,
+                bookBookId: simpanBookBookId,
+                quantity: sp.quantity,
+                actualSellingPrice: sp.actualSellingPrice,
+                hargaNormal,
+                nominalDiskon,
+                hargaFinal,
+                costPrice,
+                snapshotTitle,
+                snapshotCode,
+                subtotal,
+              },
+            })
+          }
+        }
+        for (const it of itemsLama as Array<any>) {
+          if (!itemLamaTerpakai.has(String(it.id))) {
+            await tx.offlineSaleItem.delete({ where: { id: it.id } })
+          }
+        }
 
         const semuaItem = await tx.offlineSaleItem.findMany({
           where: { offlineSaleId: saleId },
+          orderBy: { id: 'asc' },
         })
-        const totalSebelumDiskon = semuaItem.reduce(
-          (jumlah: number, i: any) =>
+        const totalSebelumDiskon = (semuaItem as Array<any>).reduce(
+          (jumlah, i) =>
             jumlah +
             Number(i.quantity) * Number(i.hargaFinal || i.actualSellingPrice),
           0
@@ -464,6 +630,20 @@ export async function PATCH(
           },
         })
 
+        const totalSelisihStok = daftarPenyesuaian.reduce(
+          (jumlah, p) => jumlah + p.selisih,
+          0
+        )
+        const ringkasItem = (daftar: Array<any>) =>
+          daftar.map((i) => ({
+            itemId: i.id,
+            bookId: i.bookId ?? null,
+            snapshotTitle: i.snapshotTitle ?? '',
+            quantity: Number(i.quantity),
+            actualSellingPrice: Number(i.actualSellingPrice),
+            subtotal: Number(i.subtotal || 0),
+          }))
+
         await auditPenjualan({
           client: tx,
           user,
@@ -474,29 +654,45 @@ export async function PATCH(
             saluran: sale.saluran,
             buyerUserId: sale.buyerUserId ?? null,
             catatan: sale.catatan,
-            itemId: item.id,
-            quantity: quantityLama,
-            actualSellingPrice: Number(item.actualSellingPrice),
+            itemId: (itemsLama as Array<any>)[0]?.id ?? null,
+            quantity: (itemsLama as Array<any>).reduce(
+              (jumlah, i) => jumlah + Number(i.quantity || 0),
+              0
+            ),
+            actualSellingPrice: Number((itemsLama as Array<any>)[0]?.actualSellingPrice || 0),
             diskonTipe: sale.diskonTipe,
             diskonNilai: sale.diskonNilai,
             totalAkhir: sale.totalAkhir,
+            items: ringkasItem(itemsLama as Array<any>),
           },
           newValue: {
             saluran: data.saluran,
             buyerUserId: data.buyerUserId,
             catatan: data.catatan,
-            itemId: item.id,
-            quantity: data.quantity,
-            actualSellingPrice: data.actualSellingPrice,
+            itemId: (semuaItem as Array<any>)[0]?.id ?? null,
+            quantity: (semuaItem as Array<any>).reduce(
+              (jumlah, i) => jumlah + Number(i.quantity || 0),
+              0
+            ),
+            actualSellingPrice: Number(
+              (semuaItem as Array<any>)[0]?.actualSellingPrice ??
+                data.actualSellingPrice
+            ),
             diskonTipe: diskonTransaksi.tipe,
             diskonNilai: diskonTransaksi.nilai,
             totalAkhir: diskonTransaksi.totalAkhir,
-            stokBerubah: penyesuaianStok?.selisih ?? 0,
+            stokBerubah: totalSelisihStok,
+            items: ringkasItem(semuaItem as Array<any>),
           },
           reason: data.catatan || 'Edit transaksi oleh Admin Utama',
         })
 
-        return { saleBaru, semuaItem, penyesuaianStok }
+        return {
+          saleBaru,
+          semuaItem,
+          penyesuaianStok: daftarPenyesuaian[0] ?? null,
+          penyesuaianStokList: daftarPenyesuaian,
+        }
       },
       { maxWait: 20000, timeout: 30000, isolationLevel: 'Serializable' }
     )

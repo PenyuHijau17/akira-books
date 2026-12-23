@@ -7,7 +7,13 @@ import prisma from '@/lib/prisma'
 import { getSessionUser } from '@/lib/auth'
 import { boleLihatModalLaba, butuhAksesAdmin } from '@/lib/rbac'
 import { catatAudit } from '@/lib/pembayaranServer'
-import { dtoBuku } from '@/lib/buku'
+import {
+  dtoBuku,
+  normalisasiDaftarIdKategori,
+  normalisasiPenerbit,
+  normalisasiTahunTerbit,
+  tahunTerbitTidakValid,
+} from '@/lib/buku'
 import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { kodeBukuBerikutnya } from '@/lib/kodeBuku'
 import { susunDataDiskon } from '@/lib/diskon'
@@ -47,20 +53,42 @@ export async function GET(request: Request) {
     const kategori = searchParams.get('kategori') || ''
     const where: any = {}
     if (status) where.status = status
-    if (kategori) where.categoryId = kategori
+    if (kategori) {
+      const relasi = await prisma().bookCategory.findMany({
+        where: { categoryId: kategori },
+        select: { bookId: true },
+      })
+      const idKategori = (relasi as Array<{ bookId: string }>).map((item) => item.bookId)
+      where.AND = [
+        {
+          OR: [
+            { categoryId: kategori },
+            ...(idKategori.length ? [{ id: { in: idKategori } }] : []),
+          ],
+        },
+      ]
+    }
 
     // Daftar Penulis/Penerbit unik diambil dari seluruh buku (tanpa filter)
     // agar dropdown selalu berisi pilihan yang pernah tersimpan.
-    const [books, semuaBuku] = await Promise.all([
+    const [books, semuaBuku, relasiKategori] = await Promise.all([
       prisma().book.findMany({ where, orderBy: { title: 'asc' } }),
       prisma().book.findMany({ select: { author: true, publisher: true } }),
+      prisma().bookCategory.findMany({ select: { bookId: true, categoryId: true } }),
     ])
+
+    const petaKategoriBuku = new Map<string, string[]>()
+    for (const relasi of relasiKategori as Array<{ bookId: string; categoryId: string }>) {
+      const daftar = petaKategoriBuku.get(relasi.bookId) || []
+      if (!daftar.includes(relasi.categoryId)) daftar.push(relasi.categoryId)
+      petaKategoriBuku.set(relasi.bookId, daftar)
+    }
 
     return NextResponse.json({
       // Status turunan ikut disanutasi saat dibaca agar data lama dengan stok 0
       // tetap terbaca "Terjual" walaupun belum pernah disimpan ulang.
       books: books.map((book: any) => ({
-        ...dtoBuku(book, user.role),
+        ...dtoBuku(book, user.role, petaKategoriBuku.get(book.id)),
         status: statusBukuOtomatis(book.status, book.stockTotal),
       })),
       penulis: daftarNamaUnik(semuaBuku.map((book) => book.author)),
@@ -91,6 +119,9 @@ export async function POST(request: Request) {
       return gagal('Judul, penulis, dan harga jual wajib diisi', 400)
     }
     if (Number(stockTotal || 0) < 0) return gagal('Stok tidak boleh negatif', 400)
+    if (tahunTerbitTidakValid(publishYear)) {
+      return gagal('Tahun terbit tidak valid', 400)
+    }
 
     // Diskon produk: validasi harga & masa berlaku sebelum menyimpan.
     const diskon = susunDataDiskon({
@@ -104,7 +135,10 @@ export async function POST(request: Request) {
 
     // Pencegahan typo lapis 1 & 2: rapikan spasi lalu samakan ejaan dengan
     // nama Penulis/Penerbit yang sudah ada (abaikan huruf besar/kecil).
-    const namaRapi = await samakanNamaBuku(author, publisher)
+    const penerbitRapi = normalisasiPenerbit(publisher)
+    const namaRapi = await samakanNamaBuku(author, penerbitRapi)
+    const tahunTerbit = normalisasiTahunTerbit(publishYear)
+    const categoryIds = normalisasiDaftarIdKategori(body?.categoryIds, categoryId)
 
     // GR-03: hanya Admin Utama yang boleh menetapkan modal per unit.
     const modal = boleLihatModalLaba(user.role) ? Number(costPrice || 0) : 0
@@ -115,23 +149,46 @@ export async function POST(request: Request) {
     for (let percobaan = 0; percobaan < 5; percobaan++) {
       kodeDipakai = await kodeBukuBerikutnya()
       try {
-        book = await prisma().book.create({
-          data: {
-            code: kodeDipakai,
-            title: String(title),
-            author: namaRapi.author,
-            publisher: namaRapi.publisher,
-            publishYear: Number(publishYear || 2024),
-            imageUrl: String(imageUrl || ''),
-            description: String(description || ''),
-            sellingPrice: Number(sellingPrice),
-            costPrice: modal,
-            stockTotal: Number(stockTotal || 0),
-            stockReserved: 0,
-            status: statusBukuOtomatis('TERSEDIA', stockTotal),
-            categoryId: String(categoryId || ''),
-            ...diskon.data,
-          },
+        book = await prisma().$transaction(async (tx: any) => {
+          const dibuat = await tx.book.create({
+            data: {
+              code: kodeDipakai,
+              title: String(title),
+              author: namaRapi.author,
+              publisher: namaRapi.publisher || null,
+              publishYear: tahunTerbit,
+              imageUrl: String(imageUrl || ''),
+              description: String(description || ''),
+              sellingPrice: Number(sellingPrice),
+              costPrice: modal,
+              stockTotal: Number(stockTotal || 0),
+              stockReserved: 0,
+              status: statusBukuOtomatis('TERSEDIA', stockTotal),
+              categoryId: categoryIds[0] || '',
+              ...diskon.data,
+            },
+          })
+          if (categoryIds.length > 0) {
+            await tx.bookCategory.createMany({
+              data: categoryIds.map((idKategori) => ({
+                bookId: dibuat.id,
+                categoryId: idKategori,
+              })),
+              skipDuplicates: true,
+            })
+          }
+          if (Number(stockTotal || 0) > 0) {
+            await tx.stockMovement.create({
+              data: {
+                bookId: dibuat.id,
+                type: 'MASUK',
+                quantity: Number(stockTotal),
+                reason: 'Stok awal saat pembuatan buku',
+                createdBy: user.id,
+              },
+            })
+          }
+          return dibuat
         })
         break
       } catch (error: any) {
@@ -142,18 +199,6 @@ export async function POST(request: Request) {
       }
     }
 
-    if (Number(stockTotal || 0) > 0) {
-      await prisma().stockMovement.create({
-        data: {
-          bookId: book.id,
-          type: 'MASUK',
-          quantity: Number(stockTotal),
-          reason: 'Stok awal saat pembuatan buku',
-          createdBy: user.id,
-        },
-      })
-    }
-
     await catatAudit({
       actorId: user.id,
       actorRole: user.role,
@@ -161,13 +206,13 @@ export async function POST(request: Request) {
       targetEntity: 'Book',
       targetId: book.id,
       oldValue: {},
-      newValue: dtoBuku(book, user.role),
+      newValue: dtoBuku(book, user.role, categoryIds),
       reason: 'Penambahan buku baru',
     })
 
     return NextResponse.json({
       success: true,
-      book: dtoBuku(book, user.role),
+      book: dtoBuku(book, user.role, categoryIds),
       message: `Buku berhasil ditambahkan dengan kode ${kodeDipakai}`,
     })
   } catch (error: any) {

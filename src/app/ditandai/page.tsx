@@ -19,12 +19,14 @@ type BukuDitandai = {
   slug: string
   title: string
   author: string
-  publisher: string
+  publisher: string | null
+  publishYear?: number | null
   imageUrl: string | null
   sellingPrice: number
   stockTotal: number
   status: string
   kategori: string
+  kategoriList?: string[] | null
 }
 
 export default function DitandaiPage() {

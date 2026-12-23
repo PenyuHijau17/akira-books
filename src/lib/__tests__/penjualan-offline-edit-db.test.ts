@@ -466,4 +466,206 @@ describe('Edit Transaksi penjualan — khusus Admin Utama + konfirmasi kata sand
       await db.stockMovement.count({ where: { reason: { contains: saleId } } })
     ).toBe(0)
   }, 60000)
+
+  it('edit multi-item: ubah kuantitas, tambah buku, hapus item (stok kembali), dan hitung total gabungan', async () => {
+    const db = prisma()
+    const adminUtama = await db.user.create({
+      data: {
+        email: `utama-multi12-${unik}@example.test`,
+        passwordHash: 'x',
+        name: 'Admin Utama Edit Multi',
+        role: 'ADMIN_UTAMA',
+      },
+    })
+    userIds.push(adminUtama.id)
+    const kategori = await db.category.create({ data: { name: `Multi12-${unik}` } })
+    categoryIds.push(kategori.id)
+
+    const buatBuku = (kode: string, judul: string, stok: number, harga: number, modal: number) =>
+      db.book.create({
+        data: {
+          code: `${kode}-${unik}`,
+          title: judul,
+          author: 'Uji',
+          publisher: 'Uji',
+          publishYear: 2026,
+          sellingPrice: harga,
+          costPrice: modal,
+          stockTotal: stok,
+          stockReserved: 0,
+          status: 'TERSEDIA',
+          categoryId: kategori.id,
+        },
+      })
+
+    const bukuA = await buatBuku('MLA', 'Buku A Multi', 5, 70000, 30000)
+    const bukuB = await buatBuku('MLB', 'Buku B Multi', 4, 50000, 20000)
+    const bukuC = await buatBuku('MLC', 'Buku C Multi', 3, 40000, 15000)
+    bookIds.push(bukuA.id, bukuB.id, bukuC.id)
+
+    const awal = await db.$transaction(
+      async (tx: any) =>
+        catatPenjualanOffline({
+          client: tx,
+          user: { id: adminUtama.id, role: 'ADMIN_UTAMA' },
+          items: [
+            { bookId: bukuA.id, quantity: 2, actualSellingPrice: 70000 },
+            { bookId: bukuC.id, quantity: 2, actualSellingPrice: 40000 },
+            {
+              bookId: '',
+              manualTitle: 'Catatan Awal',
+              quantity: 1,
+              actualSellingPrice: 25000,
+            },
+          ],
+          saluran: 'OFFLINE',
+          sekarang: new Date(),
+        }),
+      { maxWait: 20000, timeout: 30000, isolationLevel: 'Serializable' }
+    )
+    const saleId = awal.penjualan.id
+    saleIds.push(saleId)
+    const itemA = awal.items.find((i: any) => i.bookId === bukuA.id)
+    const itemC = awal.items.find((i: any) => i.bookId === bukuC.id)
+    const itemManual = awal.items.find((i: any) => i.bookId === '')
+    expect(itemA).toBeTruthy()
+    expect(itemC).toBeTruthy()
+    expect(itemManual).toBeTruthy()
+
+    // Stok awal: A 3, B 4, C 1.
+    expect((await db.book.findUnique({ where: { id: bukuA.id } }))?.stockTotal).toBe(3)
+    expect((await db.book.findUnique({ where: { id: bukuB.id } }))?.stockTotal).toBe(4)
+    expect((await db.book.findUnique({ where: { id: bukuC.id } }))?.stockTotal).toBe(1)
+
+    // Validasi multi-item: daftar kosong ditolak 400.
+    const kosong = await kirimPatch(
+      saleId,
+      { adminPassword: SANDI_BENAR, saluran: 'OFFLINE', items: [] },
+      { peran: 'ADMIN_UTAMA', userId: adminUtama.id }
+    )
+    expect(kosong.status).toBe(400)
+
+    // Kenaikan kuantitas melebihi stok tersedia ditolak 409 tanpa perubahan.
+    const stokKurang = await kirimPatch(
+      saleId,
+      {
+        adminPassword: SANDI_BENAR,
+        saluran: 'OFFLINE',
+        items: [
+          {
+            itemId: itemA.id,
+            bookId: bukuA.id,
+            quantity: 99,
+            actualSellingPrice: 70000,
+          },
+        ],
+      },
+      { peran: 'ADMIN_UTAMA', userId: adminUtama.id }
+    )
+    expect(stokKurang.status).toBe(409)
+    expect((await db.book.findUnique({ where: { id: bukuA.id } }))?.stockTotal).toBe(3)
+
+    const hasil = await kirimPatch(
+      saleId,
+      {
+        adminPassword: SANDI_BENAR,
+        saluran: 'ONLINE',
+        items: [
+          {
+            itemId: itemA.id,
+            bookId: bukuA.id,
+            quantity: 3,
+            actualSellingPrice: 65000,
+          },
+          {
+            itemId: itemManual.id,
+            bookId: '',
+            manualTitle: 'Catatan Baru',
+            quantity: 2,
+            actualSellingPrice: 30000,
+          },
+          {
+            bookId: bukuB.id,
+            quantity: 2,
+            actualSellingPrice: 45000,
+          },
+        ],
+        diskonTipe: 'NOMINAL',
+        diskonNilai: 15000,
+        catatan: 'Edit multi-item',
+      },
+      { peran: 'ADMIN_UTAMA', userId: adminUtama.id }
+    )
+
+    expect(hasil.status).toBe(200)
+    expect(hasil.isi.items).toHaveLength(3)
+    // Item C dihapus → stoknya kembali penuh.
+    expect(hasil.isi.items.some((i: any) => i.id === itemC.id)).toBe(false)
+
+    const itemAbaru = hasil.isi.items.find((i: any) => i.id === itemA.id)
+    expect(itemAbaru).toMatchObject({
+      bookId: bukuA.id,
+      quantity: 3,
+      actualSellingPrice: 65000,
+      hargaNormal: 70000,
+      costPrice: 30000,
+      subtotal: 195000,
+    })
+    const itemManualBaru = hasil.isi.items.find((i: any) => i.id === itemManual.id)
+    expect(itemManualBaru).toMatchObject({
+      bookId: '',
+      snapshotTitle: 'Catatan Baru',
+      quantity: 2,
+      actualSellingPrice: 30000,
+      hargaNormal: 30000,
+      nominalDiskon: 0,
+      costPrice: 0,
+      subtotal: 60000,
+    })
+    const itemBBaru = hasil.isi.items.find((i: any) => i.bookId === bukuB.id)
+    expect(itemBBaru).toMatchObject({
+      snapshotTitle: 'Buku B Multi',
+      quantity: 2,
+      actualSellingPrice: 45000,
+      hargaNormal: 50000,
+      nominalDiskon: 5000,
+      costPrice: 20000,
+      subtotal: 90000,
+    })
+
+    expect(hasil.isi.penjualan).toMatchObject({
+      saluran: 'ONLINE',
+      catatan: 'Edit multi-item',
+      diskonTipe: 'NOMINAL',
+      diskonNilai: 15000,
+      totalSebelumDiskon: 345000,
+      nominalDiskonTransaksi: 15000,
+      totalAkhir: 330000,
+    })
+
+    // Stok akhir: A 2 (naik 1), B 2 (baru 2), C 3 (dikembalikan dari 1).
+    expect((await db.book.findUnique({ where: { id: bukuA.id } }))?.stockTotal).toBe(2)
+    expect((await db.book.findUnique({ where: { id: bukuB.id } }))?.stockTotal).toBe(2)
+    expect((await db.book.findUnique({ where: { id: bukuC.id } }))?.stockTotal).toBe(3)
+
+    const movements = await db.stockMovement.findMany({
+      where: { reason: { contains: `Edit penjualan ${saleId}` } },
+    })
+    expect(movements.map((m) => [m.bookId, m.type, m.quantity]).sort()).toEqual(
+      [
+        [bukuA.id, 'KELUAR', 1],
+        [bukuB.id, 'KELUAR', 2],
+        [bukuC.id, 'MASUK', 2],
+      ].sort()
+    )
+
+    const audit = await db.adminAuditLog.findFirst({
+      where: { targetId: saleId, action: 'EDIT_PENJUALAN_ONLINE' },
+    })
+    expect(audit).toBeTruthy()
+    expect(JSON.stringify(audit)).not.toContain(SANDI_BENAR)
+    expect((audit?.oldValue as any)?.items).toHaveLength(3)
+    expect((audit?.newValue as any)?.items).toHaveLength(3)
+    expect((audit?.newValue as any)?.quantity).toBe(7)
+  }, 90000)
 })

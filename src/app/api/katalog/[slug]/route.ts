@@ -69,10 +69,34 @@ export async function GET(
       return NextResponse.json({ books: [], total: 0 })
     }
 
-    const kategori = await client.category.findUnique({
-      where: { id: book.categoryId },
-      select: { name: true },
-    })
+    const [kategori, relasiKategori] = await Promise.all([
+      client.category.findUnique({
+        where: { id: book.categoryId },
+        select: { name: true },
+      }),
+      client.bookCategory.findMany({
+        where: { bookId: book.id },
+        select: { categoryId: true },
+      }),
+    ])
+
+    const idKategoriTambahan = (relasiKategori as Array<{ categoryId: string }>)
+      .map((item) => item.categoryId)
+      .filter((id) => id && id !== book.categoryId)
+    const kategoriTambahan = idKategoriTambahan.length
+      ? await client.category.findMany({
+          where: { id: { in: idKategoriTambahan } },
+          select: { name: true },
+          orderBy: { name: 'asc' },
+        })
+      : []
+
+    const kategoriList: string[] = []
+    const namaUtama = kategori?.name || ''
+    if (namaUtama) kategoriList.push(namaUtama)
+    for (const item of kategoriTambahan as Array<{ name: string }>) {
+      if (item.name && !kategoriList.includes(item.name)) kategoriList.push(item.name)
+    }
 
     const bukuAman = {
       id: book.id,
@@ -80,14 +104,15 @@ export async function GET(
       slug: slugBuku(book.title, book.code),
       title: book.title,
       author: book.author,
-      publisher: book.publisher,
-      publishYear: book.publishYear,
+      publisher: book.publisher ?? null,
+      publishYear: book.publishYear ?? null,
       imageUrl: book.imageUrl,
       description: book.description,
       sellingPrice: book.sellingPrice,
       stockTotal: book.stockTotal,
       status: book.status,
-      kategori: kategori?.name || '',
+      kategori: namaUtama || kategoriList[0] || '',
+      kategoriList,
       discountType: book.discountType ?? null,
       discountValue: book.discountValue ?? null,
       discountStartAt: book.discountStartAt ?? null,
