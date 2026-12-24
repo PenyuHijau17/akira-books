@@ -10,7 +10,6 @@ import path from 'path'
 import { promisify } from 'util'
 import prisma from '@/lib/prisma'
 import { catatAudit } from '@/lib/pembayaranServer'
-import { generateOTP, hashToken, kirimEmailKeTerminal } from '@/lib/auth'
 import {
   apakahKedaluwarsa,
   daftarKedaluwarsa,
@@ -25,7 +24,6 @@ import {
 } from '@/lib/backup'
 
 const jalankanPerintah = promisify(execFile)
-const MASA_BERLAKU_OTP = 5 * 60 * 1000
 
 export type KonfigurasiBackup = {
   direktoriArsip: string
@@ -373,79 +371,3 @@ export async function jalankanBackupHarian(sekarang: Date = new Date()): Promise
   return jalankanBackup({ jenis: 'HARIAN', sekarang, keterangan: 'Backup otomatis harian' })
 }
 
-/** OTP tindakan sensitif khusus backup (terpisah dari OTP QRIS). */
-export async function mintaOtpBackup(params: {
-  userId: string
-  email: string
-  sekarang?: Date
-}): Promise<{ pesan: string }> {
-  const sekarang = params.sekarang ?? new Date()
-  const db = prisma()
-  const aktif = await db.otpAndRecoveryToken.findFirst({
-    where: {
-      userId: params.userId,
-      type: 'OTP_BACKUP',
-      usedAt: null,
-      expiresAt: { gt: sekarang },
-    },
-    orderBy: { expiresAt: 'desc' },
-  })
-  if (aktif && aktif.expiresAt.getTime() - sekarang.getTime() > 60_000) {
-    throw new Error('OTP masih berlaku. Tunggu maksimal 1 menit sebelum meminta ulang.')
-  }
-
-  const otp = generateOTP()
-  await db.otpAndRecoveryToken.create({
-    data: {
-      userId: params.userId,
-      userUserId: params.userId,
-      codeHash: hashToken(otp),
-      type: 'OTP_BACKUP',
-      failedAttempts: 0,
-      expiresAt: new Date(sekarang.getTime() + MASA_BERLAKU_OTP),
-    },
-  })
-  kirimEmailKeTerminal(
-    params.email,
-    'OTP Backup Manual Akira Books',
-    `Kode OTP: ${otp}. Berlaku 5 menit. Jangan bagikan kepada pihak lain.`
-  )
-  return { pesan: 'OTP dikirim ke terminal server dan berlaku selama 5 menit.' }
-}
-
-/** Konsumsi OTP sekali pakai di dalam transaksi yang sama dengan backup (anti-replay). */
-export async function konsumsiOtpBackup(params: {
-  userId: string
-  otp: string
-  sekarang?: Date
-  client?: any
-}): Promise<boolean> {
-  const sekarang = params.sekarang ?? new Date()
-  const db = params.client ?? prisma()
-  const rekaman = await db.otpAndRecoveryToken.findFirst({
-    where: {
-      userId: params.userId,
-      type: 'OTP_BACKUP',
-      usedAt: null,
-      expiresAt: { gt: sekarang },
-    },
-    orderBy: { expiresAt: 'desc' },
-  })
-
-  if (!rekaman || rekaman.codeHash !== hashToken(String(params.otp || ''))) {
-    if (rekaman) {
-      const gagal = rekaman.failedAttempts + 1
-      await db.otpAndRecoveryToken.update({
-        where: { id: rekaman.id },
-        data: { failedAttempts: gagal, ...(gagal >= 5 ? { usedAt: sekarang } : {}) },
-      })
-    }
-    return false
-  }
-
-  const dikonsumsi = await db.otpAndRecoveryToken.updateMany({
-    where: { id: rekaman.id, usedAt: null },
-    data: { usedAt: sekarang },
-  })
-  return dikonsumsi.count === 1
-}

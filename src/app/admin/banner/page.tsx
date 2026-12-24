@@ -19,6 +19,7 @@ import {
   Section,
 } from "@/components/ui"
 import { ModalBannerForm } from "@/components/admin/ModalBannerForm"
+import { tampilkanToastGlobal } from "@/lib/toastGlobal"
 
 type Role = "PENGUNGGUNG" | "CUSTOMER" | "ADMIN_BIASA" | "ADMIN_UTAMA"
 
@@ -69,8 +70,6 @@ export default function AdminBannerPage() {
   const [tab, setTab] = useState<TabKey>("PENDING")
   const [banners, setBanners] = useState<Banner[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [pesan, setPesan] = useState<string | null>(null)
 
   // Modal Tambah/Ajukan Banner (form + live preview).
   const [modalTerbuka, setModalTerbuka] = useState(false)
@@ -102,7 +101,6 @@ export default function AdminBannerPage() {
 
   const muatBanner = useCallback(async (status: TabKey) => {
     setLoading(true)
-    setError(null)
     try {
       const res = await fetch(`/api/admin/banner?status=${status}`, {
         cache: "no-store",
@@ -112,7 +110,10 @@ export default function AdminBannerPage() {
       setBanners(Array.isArray(data?.banners) ? data.banners : [])
     } catch (e) {
       setBanners([])
-      setError(e instanceof Error ? e.message : "Gagal memuat banner")
+      tampilkanToastGlobal({
+        variant: "error",
+        teks: e instanceof Error ? e.message : "Gagal memuat banner",
+      })
     } finally {
       setLoading(false)
     }
@@ -124,14 +125,14 @@ export default function AdminBannerPage() {
   }, [adalahAdmin, tab, muatBanner])
 
   async function aksi(id: string, action: string, extra?: Record<string, unknown>) {
-    setError(null)
-    setPesan(null)
-
     let rejectReason: string | undefined
     if (action === "reject") {
       const alasan = window.prompt("Alasan penolakan banner (wajib diisi):") || ""
       if (!alasan.trim()) {
-        setError("Alasan penolakan wajib diisi")
+        tampilkanToastGlobal({
+          variant: "error",
+          teks: "Alasan penolakan wajib diisi",
+        })
         return
       }
       rejectReason = alasan.trim()
@@ -146,25 +147,35 @@ export default function AdminBannerPage() {
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || "Aksi gagal")
 
-      setPesan(data?.message || "Aksi berhasil dilakukan.")
+      tampilkanToastGlobal({
+        variant: "success",
+        teks: data?.message || "Aksi berhasil dilakukan.",
+      })
       muatBanner(tab)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Aksi gagal")
+      tampilkanToastGlobal({
+        variant: "error",
+        teks: e instanceof Error ? e.message : "Aksi gagal",
+      })
     }
   }
 
   async function hapus(id: string) {
     if (!window.confirm("Hapus banner ini secara permanen?")) return
-    setError(null)
-    setPesan(null)
     try {
       const res = await fetch(`/api/admin/banner/${id}`, { method: "DELETE" })
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || "Gagal menghapus banner")
-      setPesan("Banner berhasil dihapus permanen.")
+      tampilkanToastGlobal({
+        variant: "success",
+        teks: "Banner berhasil dihapus permanen.",
+      })
       muatBanner(tab)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal menghapus banner")
+      tampilkanToastGlobal({
+        variant: "error",
+        teks: e instanceof Error ? e.message : "Gagal menghapus banner",
+      })
     }
   }
 
@@ -208,13 +219,6 @@ export default function AdminBannerPage() {
         noticeVariant="muted"
       />
 
-      {(error || pesan) && (
-        <Section>
-          {error && <AlertBanner type="error" title="Terjadi kesalahan" description={error} />}
-          {pesan && <AlertBanner type="success" title="Berhasil" description={pesan} />}
-        </Section>
-      )}
-
       {/* Pemicu modal Tambah/Ajukan Banner (form + live preview). */}
       <Section
         title={adalahAdminUtama ? "Tambah Banner Baru" : "Ajukan Banner Baru"}
@@ -234,8 +238,6 @@ export default function AdminBannerPage() {
               <Button
                 type="button"
                 onClick={() => {
-                  setPesan(null)
-                  setError(null)
                   setModalTerbuka(true)
                 }}
                 className="px-6 py-2"
@@ -253,8 +255,7 @@ export default function AdminBannerPage() {
         onTutup={() => setModalTerbuka(false)}
         peran={role}
         onBerhasil={(teks) => {
-          setPesan(teks)
-          setError(null)
+          tampilkanToastGlobal({ variant: "success", teks })
           const tabTujuan: TabKey = adalahAdminUtama ? "ACTIVE" : "PENDING"
           setTab(tabTujuan)
           void muatBanner(tabTujuan)

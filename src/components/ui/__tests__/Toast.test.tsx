@@ -7,7 +7,8 @@ describe('Toast mengambang', () => {
     expect(KELAS_TOAST_MENGAMBANG).toContain('fixed')
     expect(KELAS_TOAST_MENGAMBANG).toContain('top-[4.5rem]')
     expect(KELAS_TOAST_MENGAMBANG).toContain('pointer-events-none')
-    expect(KELAS_TOAST_MENGAMBANG).toMatch(/z-\[(5|6)\d\]/)
+    // Harus berada di atas layer modal (z-[60]) agar toast tetap terlihat.
+    expect(KELAS_TOAST_MENGAMBANG).toMatch(/z-\[(7|8|9|1\d)\d\]/)
   })
 
   it('merender pesan status dengan token tema', () => {

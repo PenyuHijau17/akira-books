@@ -285,6 +285,8 @@ export type HasilValidasiEditPenjualan = {
   diskonTipe: 'NOMINAL' | null
   diskonNilai: number
   catatan: string | null
+  /** Timestamp pembelian pada tanggal WIB yang dipilih; null = pertahankan tanggal lama. */
+  soldAt: Date | null
   buyerUserId: string | null
   /** Terisi hanya bila input memakai bentuk multi-item (`items[]`). */
   items?: ItemEditPenjualan[]
@@ -307,6 +309,7 @@ export function validasiEditPenjualan(input: {
   diskonTipe?: unknown
   diskonNilai?: unknown
   catatan?: unknown
+  soldAt?: unknown
   buyerUserId?: unknown
   items?: unknown
 }): HasilValidasiEditPenjualan {
@@ -320,6 +323,7 @@ export function validasiEditPenjualan(input: {
     diskonTipe: null,
     diskonNilai: 0,
     catatan: null,
+    soldAt: null,
     buyerUserId: null,
   })
 
@@ -427,6 +431,11 @@ export function validasiEditPenjualan(input: {
 
   const catatan = String(input?.catatan ?? '').trim().slice(0, 500) || null
 
+  const cekTanggal = validasiTanggalPembelian(input?.soldAt)
+  if (!cekTanggal.valid) {
+    return gagal(cekTanggal.alasan || 'Tanggal pembelian tidak valid')
+  }
+
   const hasil: HasilValidasiEditPenjualan = {
     valid: true,
     saluran: cekSaluran.saluran,
@@ -435,6 +444,7 @@ export function validasiEditPenjualan(input: {
     diskonTipe,
     diskonNilai: diskonTipe ? Math.trunc(diskonNilai) : 0,
     catatan,
+    soldAt: cekTanggal.tanggal,
     buyerUserId,
   }
   if (items) hasil.items = items
@@ -793,6 +803,64 @@ function tanggalValid(tahun: number, bulan: number, hari: number): boolean {
     uji.getUTCMonth() === bulan - 1 &&
     uji.getUTCDate() === hari
   )
+}
+
+/** Tanggal kalender hari ini dalam WIB (format input tanggal YYYY-MM-DD). */
+export function tanggalPembelianWIB(sekarang: Date = new Date()): string {
+  const { tahun, bulan, hari } = bagianWIB(sekarang)
+  return `${String(tahun).padStart(4, '0')}-${String(bulan).padStart(2, '0')}-${String(hari).padStart(2, '0')}`
+}
+
+/**
+ * Validasi input tanggal pembelian (YYYY-MM-DD) dan ubah menjadi timestamp
+ * pada tanggal tersebut dengan jam WIB saat ini. Kosong/undefined dianggap
+ * valid tanpa tanggal (null) agar pemanggil dapat memakai nilai bawaan.
+ * Tanggal setelah hari ini (WIB) ditolak.
+ */
+export function validasiTanggalPembelian(
+  nilai: unknown,
+  sekarang: Date = new Date()
+): { valid: boolean; tanggal: Date | null; alasan?: string } {
+  if (nilai === undefined || nilai === null || String(nilai).trim() === '') {
+    return { valid: true, tanggal: null }
+  }
+  const teks = String(nilai).trim()
+  const cocok = /^(\d{4})-(\d{2})-(\d{2})$/.exec(teks)
+  if (!cocok) {
+    return {
+      valid: false,
+      tanggal: null,
+      alasan: 'Tanggal pembelian tidak valid (gunakan YYYY-MM-DD)',
+    }
+  }
+  const tahun = Number(cocok[1])
+  const bulan = Number(cocok[2])
+  const hari = Number(cocok[3])
+  if (!tanggalValid(tahun, bulan, hari)) {
+    return {
+      valid: false,
+      tanggal: null,
+      alasan: 'Tanggal pembelian tidak valid (gunakan YYYY-MM-DD)',
+    }
+  }
+  const hariIni = bagianWIB(sekarang)
+  const awalHariIni = awalWIB(hariIni.tahun, hariIni.bulan, hariIni.hari)
+  const awalTanggal = awalWIB(tahun, bulan, hari)
+  if (awalTanggal.getTime() > awalHariIni.getTime()) {
+    return {
+      valid: false,
+      tanggal: null,
+      alasan: 'Tanggal pembelian tidak boleh melewati hari ini (WIB)',
+    }
+  }
+  const selisihHariIniMs = Math.max(
+    0,
+    Math.min(86399999, sekarang.getTime() - awalHariIni.getTime())
+  )
+  return {
+    valid: true,
+    tanggal: new Date(awalTanggal.getTime() + selisihHariIniMs),
+  }
 }
 
 /**

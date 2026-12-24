@@ -16,6 +16,7 @@ import {
 } from '@/lib/buku'
 import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { samakanNamaBuku } from '@/lib/normalisasiNama'
+import { pastikanNamaMasterTerdaftar } from '@/lib/masterDataServer'
 import { susunDataDiskon } from '@/lib/diskon'
 
 function gagal(pesan: string, status: number) {
@@ -168,6 +169,9 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
             skipDuplicates: true,
           })
         }
+      }
+      if (!hanyaNonaktifkan) {
+        await pastikanNamaMasterTerdaftar(tx, namaRapi.author, namaRapi.publisher)
       }
       if (
         bolehModal &&

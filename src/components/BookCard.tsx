@@ -59,20 +59,26 @@ export type BukuKartu = {
 
 type Props = {
   buku: BukuKartu
-  href: string
+  /** Tautan fallback bila kartu dirender tanpa handler modal detail. */
+  href?: string
   /** Tampilkan aksi tandai (wishlist) untuk pengunjung/Customer. */
   bolehAksiBelanja?: boolean
   /** Buku sudah ditandai (bookmark) atau belum. */
   terditandai?: boolean
   /** Tampilkan tombol Edit (kelola buku) untuk akun admin, bukan aksi belanja. */
   admin?: boolean
+  /**
+   * Sembunyikan seluruh aksi admin (Edit/Nonaktifkan/Hapus) dan modal form,
+   * mis. saat kartu katalog dipakai sebagai tampilan statistik baca-saja.
+   */
+  tanpaAksiAdmin?: boolean
   /** Peran pengguna; dipakai modal untuk menampilkan harga modal (GR-03). */
   peran?: string | null
   /** Dipanggil setelah status/hapus buku berubah agar halaman induk memuat ulang. */
   onBukuBerubah?: () => void
   /**
    * Bila diisi, klik judul / "Lihat Detail" membuka modal detail di halaman
-   * (tanpa pindah rute). Tautan href tetap ada sebagai fallback URL langsung.
+   * (tanpa pindah rute). Tanpa handler ini dipakai tautan fallback href.
    */
   onLihatDetail?: (buku: BukuKartu) => void
   /** Handler toggle tandaan (wishlist). Wajib agar tombol ikon aktif. */
@@ -132,10 +138,11 @@ function varianStatus(status: string): 'success' | 'warning' | 'danger' | 'neutr
  */
 export function BookCard({
   buku,
-  href,
+  href = '/katalog',
   bolehAksiBelanja = false,
   terditandai = false,
   admin = false,
+  tanpaAksiAdmin = false,
   peran = null,
   onBukuBerubah,
   onLihatDetail,
@@ -200,8 +207,9 @@ export function BookCard({
   const hasImage = imageUrl.length > 0
   const pesanTampil = pesanSunting ?? (pesanPropTertutup ? null : pesan)
   const pesanSukses = Boolean(pesanTampil && pesanTampil.startsWith('Berhasil'))
+  const bolehAksiAdmin = admin && !tanpaAksiAdmin
   // Penghapusan permanen hanya tersedia untuk Admin Utama (sama dengan API).
-  const bolehHapus = admin && peran === 'ADMIN_UTAMA'
+  const bolehHapus = bolehAksiAdmin && peran === 'ADMIN_UTAMA'
 
   // Badge kategori: utamakan daftar multi-kategori, fallback ke kategori tunggal.
   const daftarKategoriKartu = useMemo(() => {
@@ -282,13 +290,14 @@ export function BookCard({
     error instanceof Error && error.message ? error.message : cadangan
 
   /**
-   * Buka modal detail tanpa pindah halaman. Klik dengan modifier (Ctrl/Cmd/Shift)
-   * atau tombol tengah dibiarkan mengikuti tautan agar tetap bisa dibuka di tab baru.
+   * Buka modal detail tanpa pindah halaman. Modifier (Ctrl/Cmd/Shift) atau
+   * klik tengah hanya relevan pada tautan fallback dan dibiarkan default.
    */
-  function tanganiKlikDetail(e: MouseEvent<HTMLAnchorElement>) {
+  function tanganiKlikDetail(e: MouseEvent<HTMLElement>) {
     if (!onLihatDetail) return
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
     e.preventDefault()
+    e.stopPropagation()
     onLihatDetail(dataBuku)
   }
 
@@ -478,19 +487,30 @@ export function BookCard({
             ))}
           </div>
 
-          <Link
-            href={href}
-            className="block"
-            aria-label={`Lihat detail ${dataBuku.title}`}
-            onClick={tanganiKlikDetail}
+          <h3
+            className="line-clamp-2 break-words text-sm font-bold leading-snug text-white transition group-hover:text-stone-200 title"
+            title={dataBuku.title}
           >
-            <h3
-              className="line-clamp-2 break-words text-sm font-bold leading-snug text-white transition group-hover:text-stone-200 title"
-              title={dataBuku.title}
-            >
-              {dataBuku.title}
-            </h3>
-          </Link>
+            {onLihatDetail ? (
+              <button
+                type="button"
+                onClick={tanganiKlikDetail}
+                aria-label={`Lihat detail ${dataBuku.title}`}
+                className="cursor-pointer text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-300"
+                style={{ color: 'inherit', font: 'inherit' }}
+              >
+                {dataBuku.title}
+              </button>
+            ) : (
+              <Link
+                href={href}
+                className="block"
+                aria-label={`Lihat detail ${dataBuku.title}`}
+              >
+                {dataBuku.title}
+              </Link>
+            )}
+          </h3>
 
           {dataBuku.author && (
             <p className="mt-0.5 line-clamp-1 text-xs text-stone-300">
@@ -520,14 +540,24 @@ export function BookCard({
 
         {/* Tombol aksi di sisi kiri (z-10) agar tetap kontras di atas gradien */}
         <div className="relative z-10 mt-4 flex flex-wrap items-end justify-start gap-1.5">
-          <Link
-            href={href}
-            className="inline-flex items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:border-stone-500 hover:bg-stone-700 hover:text-stone-50"
-            aria-label={`Lihat detail ${dataBuku.title}`}
-            onClick={tanganiKlikDetail}
-          >
-            Lihat Detail
-          </Link>
+          {onLihatDetail ? (
+            <button
+              type="button"
+              onClick={tanganiKlikDetail}
+              aria-label={`Lihat detail ${dataBuku.title}`}
+              className="inline-flex cursor-pointer items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:border-stone-500 hover:bg-stone-700 hover:text-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400"
+            >
+              Lihat Detail
+            </button>
+          ) : (
+            <Link
+              href={href}
+              className="inline-flex items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:border-stone-500 hover:bg-stone-700 hover:text-stone-50"
+              aria-label={`Lihat detail ${dataBuku.title}`}
+            >
+              Lihat Detail
+            </Link>
+          )}
 
           {bolehAksiBelanja && (
             <button
@@ -565,7 +595,7 @@ export function BookCard({
             </button>
           )}
 
-          {admin && (
+          {bolehAksiAdmin && (
             <>
               <button
                 type="button"
@@ -624,7 +654,7 @@ export function BookCard({
         {pesanTampil}
       </Toast>
 
-      {admin && (
+      {bolehAksiAdmin && (
         <BookFormModal
           open={modalTerbuka}
           mode="edit"

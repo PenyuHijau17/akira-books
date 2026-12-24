@@ -13,7 +13,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import {
-  AlertBanner,
   Badge,
   Input,
   NoticeBox,
@@ -21,6 +20,7 @@ import {
   PageHeader,
   Section,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   TAB_PROSES_PESANAN,
   gabungkanDaftarPesanan,
@@ -66,7 +66,6 @@ export default function PesananTerpaduKlien({ role }: { role: 'ADMIN_BIASA' | 'A
   const [orderTerbuka, setOrderTerbuka] = useState<string | null>(() => parameter.get('order'))
   const [daftar, setDaftar] = useState<ItemPesananTerpadu[]>([])
   const [pencarian, setPencarian] = useState('')
-  const [pesan, setPesan] = useState<{ jenis: 'success' | 'warning'; teks: string } | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
 
   const muat = useCallback(async () => {
@@ -77,7 +76,10 @@ export default function PesananTerpaduKlien({ role }: { role: 'ADMIN_BIASA' | 'A
       if (!res.ok) throw new Error(isi?.error || 'Gagal memuat daftar pesanan')
       setDaftar(gabungkanDaftarPesanan({ semua: isi?.daftar || [] }))
     } catch (error: any) {
-      setPesan({ jenis: 'warning', teks: error?.message || 'Gagal memuat daftar pesanan' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Gagal memuat daftar pesanan',
+      })
     } finally {
       setSedangMemuat(false)
     }
@@ -136,18 +138,6 @@ export default function PesananTerpaduKlien({ role }: { role: 'ADMIN_BIASA' | 'A
         subtitle="Satu antrean kerja: verifikasi bayar, konfirmasi jadwal, pembatalan, lalu serah terima."
         actions={<Badge variant="neutral">{role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin'}</Badge>}
       />
-
-      {pesan && (
-        <Section>
-          <AlertBanner
-            type={pesan.jenis === 'success' ? 'success' : 'warning'}
-            title={pesan.jenis === 'success' ? 'Berhasil' : 'Perhatian'}
-            description={pesan.teks}
-            autoDismissMs={pesan.jenis === 'success' ? 3500 : undefined}
-            onClose={() => setPesan(null)}
-          />
-        </Section>
-      )}
 
       <Section>
         <div

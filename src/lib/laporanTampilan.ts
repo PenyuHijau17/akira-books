@@ -1,8 +1,8 @@
 // src/lib/laporanTampilan.ts
 // Penyaringan payload laporan untuk halaman /admin/laporan.
-// Sesuai penyederhanaan tampilan: hanya pemasukan, penjualan, transaksi, buku
-// terjual, dan pembatalan yang dikirim ke komponen halaman. Rincian laba,
-// modal, dan refund sengaja dibuang sebelum masuk state React.
+// Sesuai penyederhanaan tampilan: hanya pemasukan, penjualan, transaksi, dan
+// buku terjual yang dikirim ke komponen halaman. Rincian laba, modal, refund,
+// dan metrik pembatalan sengaja dibuang sebelum masuk state React.
 // Hak akses tetap diverifikasi server: ADMIN_UTAMA saja (GR-02/GR-03).
 
 import { normalisasiTopPembeli } from '@/lib/penjualanOffline'
@@ -14,8 +14,6 @@ export type RingkasanTampilan = {
   totalUnit: number
   jumlahOrderSelesai: number
   jumlahPenjualanOffline: number
-  pembatalan: number
-  nominalPembatalan: number
 }
 
 export type EntriRiwayatTampilan = {
@@ -32,9 +30,24 @@ export type TitikStatistikTampilan = {
 }
 
 export type TopBukuTampilan = {
+  id: string
   judul: string
   kode: string
   unit: number
+  slug: string
+  author: string | null
+  publisher: string | null
+  publishYear: number | null
+  kategori: string
+  kategoriList: string[]
+  imageUrl: string | null
+  sellingPrice: number
+  stockTotal: number
+  status: string
+  discountType: string | null
+  discountValue: number | null
+  discountStartAt: string | null
+  discountEndAt: string | null
 }
 
 export type TopPembeliTampilan = {
@@ -82,13 +95,11 @@ export type LaporanTampilan = {
 /** Label ringkasan yang benar-benar tampil di halaman laporan. */
 export const LABEL_RINGKASAN_TAMPILAN = [
   'Total Pemasukan',
+  'Total Buku Terjual',
   'Penjualan Online',
   'Penjualan Offline',
-  'Total Buku Terjual',
   'Jumlah Transaksi Online',
   'Jumlah Transaksi Offline',
-  'Pesanan Dibatalkan',
-  'Nominal Pembatalan',
 ] as const
 
 const INFO_RIWAYAT: Record<string, { label: string; kanal: 'Online' | 'Offline' }> = {
@@ -145,8 +156,6 @@ export function saringLaporanUntukTampilan(laporan: any): LaporanTampilan {
       totalUnit: Number(ringkasan.totalUnit ?? 0),
       jumlahOrderSelesai: Number(ringkasan.jumlahOrderSelesai ?? 0),
       jumlahPenjualanOffline: Number(ringkasan.jumlahPenjualanOffline ?? 0),
-      pembatalan: Number(ringkasan.pembatalan ?? 0),
-      nominalPembatalan: Number(ringkasan.nominalPembatalan ?? 0),
     },
     statistik: {
       saluran: {
@@ -161,11 +170,46 @@ export function saringLaporanUntukTampilan(laporan: any): LaporanTampilan {
           }))
         : [],
       topBuku: Array.isArray(statistik?.topBuku)
-        ? statistik.topBuku.slice(0, 5).map((buku: any) => ({
-            judul: String(buku?.judul ?? ''),
-            kode: String(buku?.kode ?? ''),
-            unit: Number(buku?.unit ?? 0),
-          }))
+        ? statistik.topBuku.slice(0, 5).map((buku: any) => {
+            const judul = String(buku?.judul ?? buku?.title ?? '')
+            const kode = String(buku?.kode ?? buku?.code ?? '')
+            const id = String(buku?.id ?? '').trim()
+            const angkaAtauNull = (nilai: unknown): number | null => {
+              if (nilai === null || nilai === undefined || nilai === '') return null
+              const angka = Number(nilai)
+              return Number.isFinite(angka) ? angka : null
+            }
+            const teksAtauNull = (nilai: unknown): string | null => {
+              if (typeof nilai !== 'string') return null
+              const teks = nilai.trim()
+              return teks ? teks : null
+            }
+            const kategoriList = Array.isArray(buku?.kategoriList)
+              ? buku.kategoriList
+                  .map((nama: unknown) => String(nama ?? '').trim())
+                  .filter((nama: string) => nama.length > 0)
+              : []
+            return {
+              id: id || `manual:${judul}`,
+              judul,
+              kode,
+              unit: Number(buku?.unit ?? 0) || 0,
+              slug: String(buku?.slug ?? ''),
+              author: teksAtauNull(buku?.author),
+              publisher: teksAtauNull(buku?.publisher),
+              publishYear: angkaAtauNull(buku?.publishYear),
+              kategori: String(buku?.kategori ?? ''),
+              kategoriList,
+              imageUrl: teksAtauNull(buku?.imageUrl),
+              sellingPrice: Number(buku?.sellingPrice ?? 0) || 0,
+              stockTotal: Number(buku?.stockTotal ?? 0) || 0,
+              status: String(buku?.status ?? 'TERSEDIA') || 'TERSEDIA',
+              discountType: teksAtauNull(buku?.discountType),
+              discountValue: angkaAtauNull(buku?.discountValue),
+              discountStartAt: teksAtauNull(buku?.discountStartAt),
+              discountEndAt: teksAtauNull(buku?.discountEndAt),
+            }
+          })
         : [],
       topPembeli: {
         berdasarkanJumlah: topPembeliBersih(topPembeliMentah?.berdasarkanJumlah),

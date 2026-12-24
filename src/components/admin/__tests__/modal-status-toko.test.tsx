@@ -28,7 +28,9 @@ describe('ModalStatusToko — UX & keamanan Nomor WhatsApp Toko', () => {
     expect(html).toContain('Nomor tersimpan')
     expect(html).toContain('6281234567890')
     expect(html).toContain('Ganti Nomor')
-    expect(html).toContain('Tutup')
+    expect(html).toContain('Tutup Toko')
+    expect(html).toContain('aria-label="Tutup dialog"')
+    expect(html).not.toContain('>Tutup</button>')
     expect(html).not.toContain('Nomor WhatsApp Baru')
     expect(html).not.toContain('Simpan Perubahan')
     expect(html).not.toContain('Simpan Nomor WhatsApp')
@@ -46,5 +48,22 @@ describe('ModalStatusToko — UX & keamanan Nomor WhatsApp Toko', () => {
     expect(html).toContain('Simpan Nomor WhatsApp')
     expect(html).not.toContain('Ganti Nomor')
     expect(html).not.toContain('Nomor tersimpan')
+  })
+
+  it('menampilkan tombol Buka Toko Kembali di footer saat toko tutup', () => {
+    const html = render({
+      terbuka: true,
+      onTutup: () => {},
+      statusAwal: {
+        ...statusDasar,
+        isOpen: false,
+        activeClosureReason: 'Stok habis',
+        whatsappNumber: '6281234567890',
+      },
+    })
+
+    expect(html).toContain('Buka Toko Kembali')
+    expect(html).toContain('Stok habis')
+    expect(html).not.toContain('>Tutup</button>')
   })
 })

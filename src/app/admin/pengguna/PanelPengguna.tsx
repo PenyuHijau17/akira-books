@@ -8,7 +8,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  AlertBanner,
   Badge,
   Button,
   Card,
@@ -27,6 +26,7 @@ import {
   Tabel,
   TabelGulir,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   labelPeranKelola,
   statistikHeaderPengguna,
@@ -116,7 +116,6 @@ export default function PanelPengguna() {
   const [memuat, setMemuat] = useState(true)
   const [memproses, setMemproses] = useState<string | null>(null)
   const [kataSandi, setKataSandi] = useState('')
-  const [pesan, setPesan] = useState<{ teks: string; sukses: boolean } | null>(null)
   const [riwayatPembelian, setRiwayatPembelian] = useState<RiwayatPembelianAkun | null>(null)
   const [memuatRiwayat, setMemuatRiwayat] = useState<string | null>(null)
 
@@ -133,9 +132,11 @@ export default function PanelPengguna() {
       if (!res.ok) throw new Error(hasil?.error || 'Gagal memuat daftar pengguna')
       setDaftar((hasil.akun ?? []) as AkunPengguna[])
       setRingkasan((hasil.ringkasan ?? ringkasanKosong) as RingkasanPeran)
-      setPesan(null)
     } catch (error: unknown) {
-      setPesan({ teks: pesanDari(error, 'Gagal memuat daftar pengguna'), sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: pesanDari(error, 'Gagal memuat daftar pengguna'),
+      })
     } finally {
       setMemuat(false)
     }
@@ -149,9 +150,9 @@ export default function PanelPengguna() {
     const peranBaru = akun.peran === 'CUSTOMER' ? 'ADMIN_BIASA' : 'CUSTOMER'
     const kunci = `peran:${akun.id}`
     if (!kataSandi) {
-      setPesan({
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: 'Kata Sandi Admin Utama wajib diisi untuk mengubah peran.',
-        sukses: false,
       })
       return
     }
@@ -173,9 +174,15 @@ export default function PanelPengguna() {
       const hasil = await res.json()
       if (!res.ok) throw new Error(hasil?.error || 'Gagal mengubah peran')
       await muat()
-      setPesan({ teks: hasil.pesan || 'Peran berhasil diubah.', sukses: true })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: hasil.pesan || 'Peran berhasil diubah.',
+      })
     } catch (error: unknown) {
-      setPesan({ teks: pesanDari(error, 'Gagal mengubah peran'), sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: pesanDari(error, 'Gagal mengubah peran'),
+      })
     } finally {
       setMemproses(null)
     }
@@ -189,14 +196,17 @@ export default function PanelPengguna() {
       const jawaban = window.prompt('Alasan penonaktifan akun (wajib):', '')
       alasan = String(jawaban ?? '').trim()
       if (!alasan) {
-        setPesan({ teks: 'Alasan penonaktifan wajib diisi.', sukses: false })
+        tampilkanToastGlobal({
+          variant: 'error',
+          teks: 'Alasan penonaktifan wajib diisi.',
+        })
         return
       }
     }
     if (!kataSandi) {
-      setPesan({
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: 'Kata Sandi Admin Utama wajib diisi untuk mengubah status akun.',
-        sukses: false,
       })
       return
     }
@@ -224,9 +234,15 @@ export default function PanelPengguna() {
       const hasil = await res.json()
       if (!res.ok) throw new Error(hasil?.error || 'Gagal mengubah status akun')
       await muat()
-      setPesan({ teks: hasil.pesan || 'Status akun berhasil diubah.', sukses: true })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: hasil.pesan || 'Status akun berhasil diubah.',
+      })
     } catch (error: unknown) {
-      setPesan({ teks: pesanDari(error, 'Gagal mengubah status akun'), sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: pesanDari(error, 'Gagal mengubah status akun'),
+      })
     } finally {
       setMemproses(null)
     }
@@ -243,7 +259,10 @@ export default function PanelPengguna() {
       if (!res.ok) throw new Error(hasil?.error || 'Gagal memuat riwayat pembelian')
       setRiwayatPembelian(hasil as RiwayatPembelianAkun)
     } catch (error: unknown) {
-      setPesan({ teks: pesanDari(error, 'Gagal memuat riwayat pembelian'), sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: pesanDari(error, 'Gagal memuat riwayat pembelian'),
+      })
     } finally {
       setMemuatRiwayat(null)
     }
@@ -351,12 +370,6 @@ export default function PanelPengguna() {
           ))}
         </dl>
       </PageHeader>
-
-      {pesan && (
-        <Section>
-          <AlertBanner type={pesan.sukses ? 'success' : 'error'}>{pesan.teks}</AlertBanner>
-        </Section>
-      )}
 
       <Section>
         <Card>

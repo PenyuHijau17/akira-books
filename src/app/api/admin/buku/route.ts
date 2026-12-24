@@ -17,8 +17,8 @@ import {
 import { statusBukuOtomatis } from '@/lib/bukuTampilan'
 import { kodeBukuBerikutnya } from '@/lib/kodeBuku'
 import { susunDataDiskon } from '@/lib/diskon'
-import { daftarNamaUnik } from '@/lib/namaBuku'
 import { samakanNamaBuku } from '@/lib/normalisasiNama'
+import { daftarNamaMasterBuku, pastikanNamaMasterTerdaftar } from '@/lib/masterDataServer'
 import { PATCH as patchBukuId } from './[id]/route'
 
 function gagal(pesan: string, status: number) {
@@ -71,10 +71,10 @@ export async function GET(request: Request) {
 
     // Daftar Penulis/Penerbit unik diambil dari seluruh buku (tanpa filter)
     // agar dropdown selalu berisi pilihan yang pernah tersimpan.
-    const [books, semuaBuku, relasiKategori] = await Promise.all([
+    const [books, relasiKategori, masterNama] = await Promise.all([
       prisma().book.findMany({ where, orderBy: { title: 'asc' } }),
-      prisma().book.findMany({ select: { author: true, publisher: true } }),
       prisma().bookCategory.findMany({ select: { bookId: true, categoryId: true } }),
+      daftarNamaMasterBuku(prisma()),
     ])
 
     const petaKategoriBuku = new Map<string, string[]>()
@@ -91,8 +91,8 @@ export async function GET(request: Request) {
         ...dtoBuku(book, user.role, petaKategoriBuku.get(book.id)),
         status: statusBukuOtomatis(book.status, book.stockTotal),
       })),
-      penulis: daftarNamaUnik(semuaBuku.map((book) => book.author)),
-      penerbit: daftarNamaUnik(semuaBuku.map((book) => book.publisher)),
+      penulis: masterNama.penulis,
+      penerbit: masterNama.penerbit,
     })
   } catch (error) {
     console.error('Error fetching admin buku:', error)
@@ -177,6 +177,7 @@ export async function POST(request: Request) {
               skipDuplicates: true,
             })
           }
+          await pastikanNamaMasterTerdaftar(tx, namaRapi.author, namaRapi.publisher)
           if (Number(stockTotal || 0) > 0) {
             await tx.stockMovement.create({
               data: {

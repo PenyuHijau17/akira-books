@@ -7,10 +7,10 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
-import { BookCard } from '@/components/BookCard'
+import { BookCard, type BukuKartu } from '@/components/BookCard'
 import { BatasanPelanggan } from '@/components/BatasanPelanggan'
+import { ModalDetailBuku } from '@/components/ModalDetailBuku'
 import { Button, Card, NoticeBox, Page, PageHeader, Section, BookGrid, Toast } from '@/components/ui'
-import { slugBuku } from '@/lib/slugBuku'
 import { bukaModalAuth } from '@/lib/authKlien'
 
 type BukuDitandai = {
@@ -51,6 +51,7 @@ function DaftarBukuDitandai() {
   const [books, setBooks] = useState<BukuDitandai[]>([])
   const [sedangMuat, setSedangMuat] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [detailBuku, setDetailBuku] = useState<BukuKartu | null>(null)
   // Satu slot umpan balik aksi: tampil sebagai toast mengambang di bawah navbar.
   const [pesanAksi, setPesanAksi] = useState<{
     jenis: 'success' | 'error' | 'info'
@@ -186,26 +187,28 @@ function DaftarBukuDitandai() {
           <Section>
             <BookGrid>
               {daftarTampil.map((book) => {
-                const slug = encodeURIComponent(
-                  book.slug || slugBuku(book.title, book.code) || book.code || book.id
-                )
-
                 return (
                   <BookCard
                     key={book.id}
                     buku={book}
-                    href={`/katalog/${slug}`}
+                    href="/katalog"
                     bolehAksiBelanja
                     terditandai
                     onTandai={() => toggleTandai(book.id, book.title)}
                     sedangMenandai={sedangMenandaiId === book.id}
+                    onLihatDetail={(buku) => setDetailBuku(buku)}
                   />
                 )
-              })
-              }
+              })}
             </BookGrid>
           </Section>
         )}
+
+        <ModalDetailBuku
+          buku={detailBuku}
+          terbuka={Boolean(detailBuku)}
+          onTutup={() => setDetailBuku(null)}
+        />
     </Page>
   )
 }

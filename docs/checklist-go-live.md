@@ -83,7 +83,7 @@ Salin `.env.example` ke `.env`, lalu isi **tanpa memakai nilai contoh**. Periksa
 - [ ] Login sebagai **Admin Utama**, buka **Backup & Pemulihan**.
 - [ ] Badge **"Kunci publik age sudah terpasang"** berwarna sukses.
 - [ ] Jam backup harian dan retensi sesuai kebijakan (default `02:00 WIB`, `30 hari`).
-- [ ] Jalankan **backup manual** lewat panel (konfirmasi `YA`, kata sandi, OTP dari log terminal) **atau** CLI:
+- [ ] Jalankan **backup manual** lewat modal **Backup & Pemulihan** (konfirmasi `YA` + kata sandi Admin Utama) **atau** CLI:
       `docker compose exec app sh scripts/backup-cli.sh`.
 - [ ] Arsip `.age` muncul di riwayat dengan status **Berhasil** dan memiliki checksum SHA-256.
 - [ ] Jalankan uji pemulihan terisolasi:

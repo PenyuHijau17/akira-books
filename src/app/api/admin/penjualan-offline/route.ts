@@ -17,6 +17,7 @@ import {
   normalisasiFilterSaluran,
   pendapatanPenjualanOffline,
   validasiSaluranPenjualan,
+  validasiTanggalPembelian,
 } from '@/lib/penjualanOffline'
 
 function gagal(pesan: string, status: number) {
@@ -212,6 +213,11 @@ export async function POST(request: Request) {
     if (items.length > 20) return gagal('Maksimal 20 judul per transaksi', 400)
 
     const catatan = String(body.catatan || '').trim().slice(0, 500) || null
+    const cekTanggal = validasiTanggalPembelian(body.soldAt)
+    if (!cekTanggal.valid) {
+      return gagal(cekTanggal.alasan || 'Tanggal pembelian tidak valid', 400)
+    }
+    const soldAt = cekTanggal.tanggal ?? new Date()
     const diskonTipeMentah = String(body.diskonTipe || '').trim().toUpperCase()
     if (diskonTipeMentah === 'PERSEN') {
       return gagal('Diskon persen sudah tidak didukung. Gunakan diskon nominal (Rp).', 400)
@@ -271,7 +277,7 @@ export async function POST(request: Request) {
           diskonNilai,
           buyerUserId,
           idempotencyKey,
-          sekarang: new Date(),
+          sekarang: soldAt,
         })
 
         if (!ditulis.sudahAda) {
@@ -295,6 +301,7 @@ export async function POST(request: Request) {
                 (jumlah: number, i: any) => jumlah + Number(i.quantity || 0),
                 0
               ),
+              soldAt: soldAt.toISOString(),
               jumlahKeranjangTerdampak: ditulis.penyesuaian.length,
             },
             reason: catatan,

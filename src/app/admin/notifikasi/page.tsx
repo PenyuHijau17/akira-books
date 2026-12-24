@@ -7,7 +7,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  AlertBanner,
   Badge,
   Button,
   Card,
@@ -19,6 +18,7 @@ import {
   PageHeader,
   Section,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 
 type OutboxGagal = {
   id: string
@@ -44,7 +44,6 @@ export default function HalamanPanelNotifikasi() {
   const [catatan, setCatatan] = useState<Record<string, string>>({})
   const [memuat, setMemuat] = useState(true)
   const [memproses, setMemproses] = useState<string | null>(null)
-  const [pesan, setPesan] = useState<{ teks: string; sukses: boolean } | null>(null)
 
   const muat = useCallback(async () => {
     setMemuat(true)
@@ -53,9 +52,11 @@ export default function HalamanPanelNotifikasi() {
       const hasil = await res.json()
       if (!res.ok) throw new Error(hasil?.error || 'Gagal memuat panel notifikasi')
       setDaftar((hasil.daftar ?? []) as OutboxGagal[])
-      setPesan(null)
     } catch (error: any) {
-      setPesan({ teks: String(error?.message || 'Gagal memuat panel notifikasi'), sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: String(error?.message || 'Gagal memuat panel notifikasi'),
+      })
     } finally {
       setMemuat(false)
     }
@@ -68,7 +69,10 @@ export default function HalamanPanelNotifikasi() {
   async function tindakLanjut(id: string) {
     const alasan = String(catatan[id] || '').trim()
     if (!alasan) {
-      setPesan({ teks: 'Catatan tindak lanjut wajib diisi.', sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Catatan tindak lanjut wajib diisi.',
+      })
       return
     }
     setMemproses(id)
@@ -80,10 +84,16 @@ export default function HalamanPanelNotifikasi() {
       })
       const hasil = await res.json()
       if (!res.ok) throw new Error(hasil?.error || 'Gagal menindaklanjuti pengiriman')
-      setPesan({ teks: 'Kegagalan pengiriman ditandai sudah ditindaklanjuti.', sukses: true })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: 'Kegagalan pengiriman ditandai sudah ditindaklanjuti.',
+      })
       await muat()
     } catch (error: any) {
-      setPesan({ teks: String(error?.message || 'Gagal menindaklanjuti pengiriman'), sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: String(error?.message || 'Gagal menindaklanjuti pengiriman'),
+      })
     } finally {
       setMemproses(null)
     }
@@ -101,12 +111,6 @@ export default function HalamanPanelNotifikasi() {
           </Button>
         }
       />
-
-      {pesan && (
-        <Section>
-          <AlertBanner type={pesan.sukses ? 'success' : 'error'}>{pesan.teks}</AlertBanner>
-        </Section>
-      )}
 
       {memuat && (
         <Section>

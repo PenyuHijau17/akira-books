@@ -34,8 +34,9 @@ import {
   ringkasanLaporanKeuangan,
   ringkasanPemasukanPenjualan,
 } from '@/lib/penjualanServer'
-import { parsePeriodeLaporan } from '@/lib/penjualanOffline'
+import { parsePeriodeLaporan, tanggalPembelianWIB } from '@/lib/penjualanOffline'
 import { GET, PATCH } from '@/app/api/admin/penjualan-offline/[saleId]/route'
+import { POST } from '@/app/api/admin/penjualan-offline/route'
 
 const SANDI_BENAR = 'SandiUtama!23'
 
@@ -57,6 +58,22 @@ async function kirimPatch(
       body: JSON.stringify(body),
     }),
     param(saleId)
+  )
+  return { status: respons.status, isi: await respons.json() }
+}
+
+async function kirimPost(
+  body: Record<string, unknown>,
+  opsi: { peran?: string; userId?: string } = {}
+) {
+  sesi.role = opsi.peran ?? 'ADMIN_UTAMA'
+  sesi.id = opsi.userId ?? ''
+  const respons = await POST(
+    new Request('http://localhost/api/admin/penjualan-offline', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
   )
   return { status: respons.status, isi: await respons.json() }
 }
@@ -667,5 +684,133 @@ describe('Edit Transaksi penjualan — khusus Admin Utama + konfirmasi kata sand
     expect((audit?.oldValue as any)?.items).toHaveLength(3)
     expect((audit?.newValue as any)?.items).toHaveLength(3)
     expect((audit?.newValue as any)?.quantity).toBe(7)
+  }, 90000)
+
+  it('memakai Tanggal Pembelian mundur saat catat & edit transaksi sebagai waktu laporan', async () => {
+    const db = prisma()
+    const admin = await db.user.create({
+      data: {
+        email: `utama-tanggal-${unik}@example.test`,
+        passwordHash: 'x',
+        name: 'Admin Utama Tanggal',
+        role: 'ADMIN_UTAMA',
+      },
+    })
+    userIds.push(admin.id)
+    const kategori = await db.category.create({
+      data: { name: `Tanggal-${unik}` },
+    })
+    categoryIds.push(kategori.id)
+    const buku = await db.book.create({
+      data: {
+        code: `TGL-${unik}`,
+        title: 'Buku Uji Tanggal Pembelian',
+        author: 'Uji',
+        publisher: 'Uji',
+        publishYear: 2026,
+        sellingPrice: 60000,
+        costPrice: 25000,
+        stockTotal: 3,
+        stockReserved: 0,
+        status: 'TERSEDIA',
+        categoryId: kategori.id,
+      },
+    })
+    bookIds.push(buku.id)
+
+    // Tanggal masa depan (WIB) ditolak 400.
+    const tanggalMasaDepan = tanggalPembelianWIB(
+      new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+    )
+    const tolak = await kirimPost(
+      {
+        idempotencyKey: `kunci-tanggal-tolak-${unik}`,
+        saluran: 'OFFLINE',
+        soldAt: tanggalMasaDepan,
+        items: [{ bookId: buku.id, quantity: 1, actualSellingPrice: 60000 }],
+      },
+      { userId: admin.id }
+    )
+    expect(tolak.status).toBe(400)
+    expect(String(tolak.isi.error)).toContain('Tanggal pembelian')
+
+    // Catat transaksi bertanggal 7 hari lalu (WIB).
+    const tanggalLama = tanggalPembelianWIB(
+      new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+    )
+    const buat = await kirimPost(
+      {
+        idempotencyKey: `kunci-tanggal-buat-${unik}`,
+        saluran: 'OFFLINE',
+        soldAt: tanggalLama,
+        items: [{ bookId: buku.id, quantity: 1, actualSellingPrice: 60000 }],
+      },
+      { userId: admin.id }
+    )
+    expect(buat.status).toBe(201)
+    const saleId = String(buat.isi.penjualan.id)
+    saleIds.push(saleId)
+    expect(tanggalPembelianWIB(new Date(buat.isi.penjualan.soldAt))).toBe(tanggalLama)
+
+    // Laporan harian tanggal tersebut memuat transaksi; laporan hari ini tidak.
+    const laporanTanggalLama = await ringkasanLaporanKeuangan(
+      db,
+      parsePeriodeLaporan('harian', tanggalLama)
+    )
+    expect(laporanTanggalLama.riwayat.some((r) => r.referensi === saleId)).toBe(true)
+    expect(laporanTanggalLama.ringkasan.penjualanOffline).toBeGreaterThanOrEqual(60000)
+
+    const laporanHariIni = await ringkasanLaporanKeuangan(
+      db,
+      parsePeriodeLaporan('harian', tanggalPembelianWIB(new Date()))
+    )
+    expect(laporanHariIni.riwayat.some((r) => r.referensi === saleId)).toBe(false)
+
+    // Edit transaksi memindahkan Tanggal Pembelian ke 9 hari lalu.
+    const tanggalBaru = tanggalPembelianWIB(
+      new Date(Date.now() - 9 * 24 * 60 * 60 * 1000)
+    )
+    const edit = await kirimPatch(
+      saleId,
+      {
+        adminPassword: SANDI_BENAR,
+        saluran: 'OFFLINE',
+        soldAt: tanggalBaru,
+        items: [
+          {
+            bookId: buku.id,
+            quantity: 1,
+            actualSellingPrice: 60000,
+          },
+        ],
+        diskonTipe: null,
+        diskonNilai: 0,
+      },
+      { peran: 'ADMIN_UTAMA', userId: admin.id }
+    )
+    expect(edit.status).toBe(200)
+    expect(tanggalPembelianWIB(new Date(edit.isi.penjualan.soldAt))).toBe(tanggalBaru)
+
+    const laporanTanggalBaru = await ringkasanLaporanKeuangan(
+      db,
+      parsePeriodeLaporan('harian', tanggalBaru)
+    )
+    expect(laporanTanggalBaru.riwayat.some((r) => r.referensi === saleId)).toBe(true)
+    const laporanTanggalLamaSetelah = await ringkasanLaporanKeuangan(
+      db,
+      parsePeriodeLaporan('harian', tanggalLama)
+    )
+    expect(laporanTanggalLamaSetelah.riwayat.some((r) => r.referensi === saleId)).toBe(false)
+
+    const audit = await db.adminAuditLog.findFirst({
+      where: { targetId: saleId, action: 'EDIT_PENJUALAN_OFFLINE' },
+    })
+    expect(audit).toBeTruthy()
+    expect(
+      tanggalPembelianWIB(new Date((audit?.oldValue as any)?.soldAt))
+    ).toBe(tanggalLama)
+    expect(
+      tanggalPembelianWIB(new Date((audit?.newValue as any)?.soldAt))
+    ).toBe(tanggalBaru)
   }, 90000)
 })

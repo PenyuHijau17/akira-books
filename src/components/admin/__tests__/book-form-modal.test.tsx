@@ -226,4 +226,54 @@ describe('BookFormModal', () => {
     expect(html).not.toContain('Data buku ada')
     expect(html).not.toContain('Judul serupa')
   })
+
+  it('menempatkan Kode Buku di area header (sebelum form) dan chip kategori dapat digulir', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="edit"
+        peran="ADMIN_UTAMA"
+        buku={bukuContoh}
+        kategoriAwal={[
+          { id: 'kat-1', name: 'Novel' },
+          { id: 'kat-2', name: 'Fiksi' },
+        ]}
+        onClose={() => {}}
+      />
+    )
+
+    expect(html.indexOf('Kode Buku')).toBeGreaterThanOrEqual(0)
+    expect(html.indexOf('Kode Buku')).toBeLessThan(html.indexOf('id="form-buku-modal"'))
+    expect(html.indexOf('Kode Buku')).toBeLessThan(html.indexOf('Judul *'))
+    expect(html).toContain('BK-0001')
+    expect(html).toContain('max-h-40')
+    expect(html).toContain('overflow-y-auto')
+  })
+
+  it('menempatkan Pratinjau Harga di footer sticky bersama tombol Batal/Simpan Buku', () => {
+    const html = renderToStaticMarkup(
+      <BookFormModal
+        open
+        mode="edit"
+        peran="ADMIN_UTAMA"
+        buku={{
+          ...bukuContoh,
+          discountType: 'NOMINAL',
+          discountValue: 10000,
+        }}
+        onClose={() => {}}
+      />
+    )
+
+    const indeksForm = html.indexOf('id="form-buku-modal"')
+    const indeksPratinjau = html.indexOf('Pratinjau Harga')
+    const indeksBatal = html.indexOf('Batal')
+    const indeksSimpan = html.indexOf('Simpan Buku')
+
+    expect(indeksPratinjau).toBeGreaterThan(indeksForm)
+    expect(indeksBatal).toBeGreaterThan(indeksPratinjau)
+    expect(indeksSimpan).toBeGreaterThan(indeksBatal)
+    expect(html).toContain('sticky bottom-0')
+    expect(html).toContain('form="form-buku-modal"')
+  })
 })

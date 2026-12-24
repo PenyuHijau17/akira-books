@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useState, type FocusEvent, type FormEvent } from "react"
 import { AlertBanner, Button, Input, Modal, Select, Textarea } from "@/components/ui"
+import { tampilkanToastGlobal } from "@/lib/toastGlobal"
 import { saranKoreksi } from "@/lib/namaBuku"
 import { analisisJudulBuku } from "@/lib/judulSerupa"
 import { formatRupiah } from "@/lib/timezone"
@@ -193,9 +194,7 @@ export function BookFormModal({
   const [kategoriBaru, setKategoriBaru] = useState("")
   const [menambahKategori, setMenambahKategori] = useState(false)
   const [mengunggah, setMengunggah] = useState(false)
-  const [pesanUnggah, setPesanUnggah] = useState<{ teks: string; sukses: boolean } | null>(null)
   const [memproses, setMemproses] = useState(false)
-  const [pesan, setPesan] = useState<{ teks: string; sukses: boolean } | null>(null)
 
   // Setiap kali modal dibuka: reset form, lalu muat referensi & (mode edit)
   // data buku terbaru dari server agar form benar-benar terisi lengkap.
@@ -205,8 +204,6 @@ export function BookFormModal({
 
     setForm(dariBuku(buku))
     setKodeBuku(buku?.code ?? "")
-    setPesan(null)
-    setPesanUnggah(null)
     setPenulisBaru("")
     setPenerbitBaru("")
     setKategoriBaru("")
@@ -330,7 +327,10 @@ export function BookFormModal({
       )
       setKategoriBaru("")
     } catch (error: any) {
-      setPesan({ teks: String(error?.message || "Gagal menambah kategori"), sukses: false })
+      tampilkanToastGlobal({
+        variant: "error",
+        teks: String(error?.message || "Gagal menambah kategori"),
+      })
     } finally {
       setMenambahKategori(false)
     }
@@ -338,7 +338,6 @@ export function BookFormModal({
 
   async function unggahSampul(berkas: File) {
     setMengunggah(true)
-    setPesanUnggah(null)
     try {
       const data = new FormData()
       data.append("file", berkas)
@@ -346,9 +345,12 @@ export function BookFormModal({
       const hasil = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(hasil?.error || "Gagal mengunggah sampul")
       ubah("imageUrl", String(hasil.imageUrl || ""))
-      setPesanUnggah({ teks: "Sampul berhasil diunggah.", sukses: true })
+      tampilkanToastGlobal({ variant: "success", teks: "Sampul berhasil diunggah." })
     } catch (error: any) {
-      setPesanUnggah({ teks: String(error?.message || "Gagal mengunggah sampul"), sukses: false })
+      tampilkanToastGlobal({
+        variant: "error",
+        teks: String(error?.message || "Gagal mengunggah sampul"),
+      })
     } finally {
       setMengunggah(false)
     }
@@ -357,11 +359,14 @@ export function BookFormModal({
   async function simpan(e: FormEvent) {
     e.preventDefault()
     if (!form.title.trim() || !form.author.trim()) {
-      setPesan({ teks: "Judul dan penulis wajib diisi.", sukses: false })
+      tampilkanToastGlobal({ variant: "error", teks: "Judul dan penulis wajib diisi." })
       return
     }
     if (form.categoryIds.length === 0) {
-      setPesan({ teks: "Pilih kategori buku terlebih dahulu.", sukses: false })
+      tampilkanToastGlobal({
+        variant: "error",
+        teks: "Pilih kategori buku terlebih dahulu.",
+      })
       return
     }
 
@@ -375,13 +380,15 @@ export function BookFormModal({
         akhir: form.discountEndAt || null,
       })
       if (!cekDiskon.valid) {
-        setPesan({ teks: cekDiskon.alasan || "Diskon produk tidak valid.", sukses: false })
+        tampilkanToastGlobal({
+          variant: "error",
+          teks: cekDiskon.alasan || "Diskon produk tidak valid.",
+        })
         return
       }
     }
 
     setMemproses(true)
-    setPesan(null)
     try {
       const tahunTerbit = form.publishYear.trim()
       const payload: Record<string, unknown> = {
@@ -415,7 +422,10 @@ export function BookFormModal({
       await onSaved?.(hasil?.book ?? payload, mode)
       onClose()
     } catch (error: any) {
-      setPesan({ teks: String(error?.message || "Gagal menyimpan buku"), sukses: false })
+      tampilkanToastGlobal({
+        variant: "error",
+        teks: String(error?.message || "Gagal menyimpan buku"),
+      })
     } finally {
       setMemproses(false)
     }
@@ -451,23 +461,8 @@ export function BookFormModal({
       }}
       title={judul}
       size="xl"
-      footer={
-        <div className="flex w-full flex-wrap items-center justify-end gap-2.5">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={memproses}>
-            Batal
-          </Button>
-          <Button type="submit" form={idForm} isLoading={memproses}>
-            Simpan Buku
-          </Button>
-        </div>
-      }
-    >
-      <form id={idForm} onSubmit={simpan} className="space-y-4" noValidate>
-        {pesan && (
-          <AlertBanner type={pesan.sukses ? "success" : "error"}>{pesan.teks}</AlertBanner>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+      headerExtra={
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
           <span className="font-semibold uppercase tracking-wide">Kode Buku</span>
           {mode === "edit" ? (
             <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2 py-0.5 font-mono text-[var(--text-primary)]">
@@ -476,8 +471,47 @@ export function BookFormModal({
           ) : (
             <span>Dibuat otomatis oleh sistem.</span>
           )}
+        </span>
+      }
+      footer={
+        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {form.discountType && (
+            <div className="min-w-0 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Pratinjau Harga
+                </span>
+                <span className="text-xs text-[var(--text-muted)] line-through">
+                  {formatRupiah(hargaJualAngka)}
+                </span>
+                <span className="text-base font-bold text-[var(--text-primary)]">
+                  {formatRupiah(hargaFinalPratinjau)}
+                </span>
+                {labelPratinjau && (
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
+                    {labelPratinjau}
+                  </span>
+                )}
+              </div>
+              {nominalPratinjau <= 0 && (
+                <p className="mt-0.5 text-[11px] text-[var(--status-danger-text)]">
+                  Nilai diskon belum valid untuk harga jual ini.
+                </p>
+              )}
+            </div>
+          )}
+          <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2.5">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={memproses}>
+              Batal
+            </Button>
+            <Button type="submit" form={idForm} isLoading={memproses}>
+              Simpan Buku
+            </Button>
+          </div>
         </div>
-
+      }
+    >
+      <form id={idForm} onSubmit={simpan} className="space-y-4" noValidate>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Baris 1: Judul & Tahun Terbit */}
           <Input
@@ -534,7 +568,7 @@ export function BookFormModal({
               Kategori * <span className="font-normal">(boleh lebih dari satu)</span>
             </p>
             <div
-              className="flex flex-wrap gap-2"
+              className="flex max-h-40 flex-wrap gap-2 overflow-y-auto pr-1"
               role="group"
               aria-label="Pilih kategori buku"
             >
@@ -735,17 +769,6 @@ export function BookFormModal({
                 />
                 <p className="text-xs text-[var(--accent-primary)]">JPEG, PNG, atau WebP · maksimal 5 MB.</p>
                 {mengunggah && <p className="text-xs text-[var(--accent-primary)]">Mengunggah sampul…</p>}
-                {pesanUnggah && (
-                  <p
-                    className={`text-xs ${
-                      pesanUnggah.sukses
-                        ? "text-[var(--status-success-text)]"
-                        : "text-[var(--status-danger-text)]"
-                    }`}
-                  >
-                    {pesanUnggah.teks}
-                  </p>
-                )}
               </div>
               <div className="w-24 shrink-0">
                 <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]">
@@ -818,31 +841,6 @@ export function BookFormModal({
               disabled={!form.discountType}
             />
           </div>
-          {form.discountType && (
-            <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-              <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                Pratinjau Harga
-              </p>
-              <div className="mt-1 flex flex-wrap items-baseline gap-2">
-                <span className="text-sm text-[var(--text-muted)] line-through">
-                  {formatRupiah(hargaJualAngka)}
-                </span>
-                <span className="text-lg font-bold text-[var(--text-primary)]">
-                  {formatRupiah(hargaFinalPratinjau)}
-                </span>
-                {labelPratinjau && (
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)]">
-                    {labelPratinjau}
-                  </span>
-                )}
-              </div>
-              {nominalPratinjau <= 0 && (
-                <p className="mt-1 text-xs text-[var(--status-danger-text)]">
-                  Nilai diskon belum valid untuk harga jual ini.
-                </p>
-              )}
-            </div>
-          )}
         </div>
       </form>
     </Modal>

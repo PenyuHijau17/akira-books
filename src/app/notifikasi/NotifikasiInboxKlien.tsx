@@ -8,7 +8,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  AlertBanner,
   Badge,
   Button,
   Card,
@@ -17,6 +16,7 @@ import {
   PageHeader,
   Section,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { EVENT_NOTIFIKASI_BERUBAH, formatWaktuWIB } from '@/lib/notifikasi'
 import type { KartuNotifikasi } from '@/lib/notifikasiKartu'
 
@@ -52,7 +52,6 @@ export default function NotifikasiInboxKlien() {
   const [jenis, setJenis] = useState<'proses' | 'selesai'>('proses')
   const [memuat, setMemuat] = useState(true)
   const [memproses, setMemproses] = useState(false)
-  const [pesan, setPesan] = useState<{ teks: string; sukses: boolean } | null>(null)
 
   const muatNotifikasi = useCallback(async () => {
     setMemuat(true)
@@ -74,11 +73,10 @@ export default function NotifikasiInboxKlien() {
           ? 'selesai'
           : sekarang
       )
-      setPesan(null)
     } catch (error) {
-      setPesan({
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: pesanError(error, 'Gagal memuat notifikasi'),
-        sukses: false,
       })
       setData({ belumDibaca: 0, kartu: [] })
     } finally {
@@ -124,14 +122,14 @@ export default function NotifikasiInboxKlien() {
       await muatNotifikasi()
       // Sinkronkan penghitung lencana notifikasi di Header.
       window.dispatchEvent(new Event(EVENT_NOTIFIKASI_BERUBAH))
-      setPesan({
+      tampilkanToastGlobal({
+        variant: 'success',
         teks: `${hasil?.berubah ?? ids.length} notifikasi ditandai sudah dibaca.`,
-        sukses: true,
       })
     } catch (error) {
-      setPesan({
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: pesanError(error, 'Gagal menandai notifikasi'),
-        sukses: false,
       })
     } finally {
       setMemproses(false)
@@ -169,17 +167,6 @@ export default function NotifikasiInboxKlien() {
           </div>
         }
       />
-
-      {pesan && (
-        <Section>
-          <AlertBanner
-            type={pesan.sukses ? 'success' : 'error'}
-            description={pesan.teks}
-            autoDismissMs={pesan.sukses ? 3500 : undefined}
-            onClose={() => setPesan(null)}
-          />
-        </Section>
-      )}
 
       <Section aria-label="Daftar notifikasi">
         <div className="grid gap-3">

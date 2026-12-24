@@ -7,6 +7,7 @@ import prisma from '@/lib/prisma'
 import { getSessionUser } from '@/lib/auth'
 import { butuhAksesAdmin } from '@/lib/rbac'
 import { catatAudit } from '@/lib/pembayaranServer'
+import { KesalahanMaster, tambahMaster } from '@/lib/masterDataServer'
 
 function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
@@ -38,12 +39,16 @@ export async function POST(request: Request) {
     if (!butuhAksesAdmin(user.role)) return gagal('Hanya admin yang dapat menambah kategori', 403)
 
     const body = await request.json().catch(() => null)
-    const nama = String(body?.name ?? '').trim()
-    if (!nama) return gagal('Nama kategori wajib diisi', 400)
-    if (nama.length > 80) return gagal('Nama kategori maksimal 80 karakter', 400)
-
     try {
-      const kategori = await prisma().category.create({ data: { name: nama } })
+      const hasil = await tambahMaster(prisma(), 'kategori', body?.name)
+      if (hasil.status === 'sudah_ada') {
+        return NextResponse.json({
+          success: true,
+          category: { id: hasil.item.id, name: hasil.item.name },
+          message: 'Kategori sudah tersedia',
+        })
+      }
+      const kategori = { id: hasil.item.id, name: hasil.item.name }
       await catatAudit({
         actorId: user.id,
         actorRole: user.role,
@@ -58,14 +63,9 @@ export async function POST(request: Request) {
         { success: true, category: kategori, message: 'Kategori berhasil ditambahkan' },
         { status: 201 }
       )
-    } catch (error: any) {
-      const bentrok =
-        error?.code === 'P2002' || String(error?.message || '').includes('Unique constraint')
-      if (bentrok) {
-        const ada = await prisma().category.findUnique({ where: { name: nama } })
-        if (ada) {
-          return NextResponse.json({ success: true, category: ada, message: 'Kategori sudah tersedia' })
-        }
+    } catch (error) {
+      if (error instanceof KesalahanMaster) {
+        return gagal(error.message, error.status)
       }
       throw error
     }

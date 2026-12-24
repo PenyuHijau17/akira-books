@@ -223,11 +223,10 @@ Pemasukan dihitung dari pembayaran terverifikasi. Pembayaran yang bukunya belum 
 - Arsip disimpan di `/app/backup-arsip` (di dalam container) dan **tidak boleh di-commit** (`.gitignore` sudah melindunginya).
 
 ### 12.3 Backup manual lewat panel
-1. Buka **Backup & Pemulihan**.
+1. Buka **Menu Admin → Backup & Pemulihan** (modal pop-up).
 2. Pastikan badge **"Kunci publik age sudah terpasang"**.
-3. Klik **Minta OTP**—OTP 6 digit muncul di log terminal server dan berlaku 5 menit.
-4. Isi **YA** pada kolom konfirmasi, **kata sandi Admin Utama**, dan **OTP**. Keterangan opsional.
-5. Klik **Jalankan Backup Sekarang**.
+3. Isi **YA** pada kolom konfirmasi dan **kata sandi Admin Utama**. Keterangan opsional.
+4. Klik **Jalankan Backup Sekarang**.
 
 ### 12.4 Backup manual lewat CLI
 ```bash

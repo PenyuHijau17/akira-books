@@ -65,14 +65,14 @@ describe('Penyaringan tampilan Laporan Keuangan', () => {
   it('menampilkan hanya label ringkasan yang diminta', () => {
     expect(LABEL_RINGKASAN_TAMPILAN).toEqual([
       'Total Pemasukan',
+      'Total Buku Terjual',
       'Penjualan Online',
       'Penjualan Offline',
-      'Total Buku Terjual',
       'Jumlah Transaksi Online',
       'Jumlah Transaksi Offline',
-      'Pesanan Dibatalkan',
-      'Nominal Pembatalan',
     ])
+    expect(LABEL_RINGKASAN_TAMPILAN).not.toContain('Pesanan Dibatalkan')
+    expect(LABEL_RINGKASAN_TAMPILAN).not.toContain('Nominal Pembatalan')
   })
 
   it('membuang laba, modal, dan rincian refund dari payload halaman', () => {
@@ -90,8 +90,10 @@ describe('Penyaringan tampilan Laporan Keuangan', () => {
     expect(hasil.ringkasan.penjualanOnline).toBe(700_000)
     expect(hasil.ringkasan.penjualanOffline).toBe(350_000)
     expect(hasil.ringkasan.totalUnit).toBe(9)
-    expect(hasil.ringkasan.pembatalan).toBe(1)
-    expect(hasil.ringkasan.nominalPembatalan).toBe(150_000)
+    expect('pembatalan' in hasil.ringkasan).toBe(false)
+    expect('nominalPembatalan' in hasil.ringkasan).toBe(false)
+    expect(payload).not.toContain('pembatalan')
+    expect(payload).not.toContain('Pembatalan')
   })
 
   it('menyaring entri refund dari riwayat transaksi', () => {
@@ -167,12 +169,75 @@ describe('Penyaringan tampilan Laporan Keuangan', () => {
     expect(hasil.statistik.titik[1]).toEqual({ label: '09.00', online: 500_000, offline: 350_000 })
     expect(hasil.statistik.topBuku).toHaveLength(5)
     expect(hasil.statistik.topBuku[0].judul).toBe('Buku A')
+    expect(hasil.statistik.topBuku[0]).toMatchObject({
+      id: 'manual:Buku A',
+      slug: '',
+      kategoriList: [],
+      sellingPrice: 0,
+      status: 'TERSEDIA',
+    })
     expect(hasil.riwayatHalaman).toEqual({
       halaman: 2,
       perHalaman: 20,
       total: 41,
       totalHalaman: 3,
     })
+  })
+
+  it('menyertakan data kartu aman pada Top 5 Buku tanpa modal/laba', () => {
+    const hasil = saringLaporanUntukTampilan({
+      ...laporanMentah,
+      statistik: {
+        topBuku: [
+          {
+            id: 'b-1',
+            judul: 'Buku A',
+            kode: 'A-1',
+            unit: 4,
+            slug: 'buku-a-a-1',
+            author: 'Penulis A',
+            publisher: 'Penerbit A',
+            publishYear: 2024,
+            kategori: 'Fiksi',
+            kategoriList: ['Fiksi', 'Novel'],
+            imageUrl: 'https://contoh.test/a.jpg',
+            sellingPrice: 95_000,
+            stockTotal: 7,
+            status: 'TERSEDIA',
+            discountType: 'PERSEN',
+            discountValue: 10,
+            discountStartAt: '2026-11-01T00:00:00.000Z',
+            discountEndAt: '2026-12-31T23:59:59.000Z',
+            costPrice: 60_000,
+            labaHistoris: 150_000,
+          },
+        ],
+      },
+    })
+
+    expect(hasil.statistik.topBuku[0]).toEqual({
+      id: 'b-1',
+      judul: 'Buku A',
+      kode: 'A-1',
+      unit: 4,
+      slug: 'buku-a-a-1',
+      author: 'Penulis A',
+      publisher: 'Penerbit A',
+      publishYear: 2024,
+      kategori: 'Fiksi',
+      kategoriList: ['Fiksi', 'Novel'],
+      imageUrl: 'https://contoh.test/a.jpg',
+      sellingPrice: 95_000,
+      stockTotal: 7,
+      status: 'TERSEDIA',
+      discountType: 'PERSEN',
+      discountValue: 10,
+      discountStartAt: '2026-11-01T00:00:00.000Z',
+      discountEndAt: '2026-12-31T23:59:59.000Z',
+    })
+    const payload = JSON.stringify(hasil.statistik.topBuku)
+    expect(payload).not.toContain('costPrice')
+    expect(payload).not.toContain('laba')
   })
 
   it('menyaring Top Pembeli: field sensitif dibuang dan pembeli umum diabaikan', () => {

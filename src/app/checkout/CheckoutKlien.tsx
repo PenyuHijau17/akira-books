@@ -20,6 +20,7 @@ import {
   Input,
   NoticeBox,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { TEKS_BATAS_PENGAMBILAN } from '@/lib/detailPesanan'
 import { bukaModalAuth } from '@/lib/authKlien'
 import {
@@ -79,7 +80,6 @@ export default function CheckoutKlien({ onKembali }: PropsCheckout) {
   const [keranjang, setKeranjang] = useState<PayloadKeranjang | null>(null)
   const [memuat, setMemuat] = useState(true)
   const [sedangProses, setSedangProses] = useState(false)
-  const [pesanError, setPesanError] = useState<string | null>(null)
   const [perluLogin, setPerluLogin] = useState(false)
   const [tokoLibur, setTokoLibur] = useState(false)
   const [alasanLibur, setAlasanLibur] = useState<string | null>(null)
@@ -107,7 +107,6 @@ export default function CheckoutKlien({ onKembali }: PropsCheckout) {
 
   const muat = useCallback(async () => {
     setMemuat(true)
-    setPesanError(null)
     try {
       const [resKeranjang, resStatus] = await Promise.all([
         fetch('/api/keranjang', { cache: 'no-store' }),
@@ -137,7 +136,10 @@ export default function CheckoutKlien({ onKembali }: PropsCheckout) {
         setAlasanLibur('Status toko belum dapat diverifikasi. Silakan coba lagi nanti.')
       }
     } catch (error: any) {
-      setPesanError(error?.message || 'Terjadi kesalahan saat memuat checkout')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Terjadi kesalahan saat memuat checkout',
+      })
     } finally {
       setMemuat(false)
     }
@@ -171,15 +173,20 @@ export default function CheckoutKlien({ onKembali }: PropsCheckout) {
     }
     if (!TIPE_BUKTI.includes(berkas.type)) {
       setBerkasBukti(null)
-      setPesanError('Format bukti transfer harus JPG, PNG, atau WebP.')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Format bukti transfer harus JPG, PNG, atau WebP.',
+      })
       return
     }
     if (berkas.size > UKURAN_MAKS_BUKTI) {
       setBerkasBukti(null)
-      setPesanError('Ukuran bukti transfer maksimal 5 MB.')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Ukuran bukti transfer maksimal 5 MB.',
+      })
       return
     }
-    setPesanError(null)
     setBerkasBukti(berkas)
   }
 
@@ -198,7 +205,6 @@ export default function CheckoutKlien({ onKembali }: PropsCheckout) {
   async function buatPesanan() {
     if (sedangProses) return
     setSedangProses(true)
-    setPesanError(null)
     try {
       let idPesanan = pesananDibuatId
 
@@ -238,10 +244,12 @@ export default function CheckoutKlien({ onKembali }: PropsCheckout) {
             error instanceof Error && error.message
               ? error.message
               : 'Gagal mengunggah bukti transfer'
-          setPesanError(
-            `Pesanan berhasil dibuat, tetapi bukti transfer gagal diunggah: ${pesan}. ` +
-              'Silakan pilih ulang berkas lalu tekan "Unggah Bukti & Selesai".'
-          )
+          tampilkanToastGlobal({
+            variant: 'error',
+            teks:
+              `Pesanan berhasil dibuat, tetapi bukti transfer gagal diunggah: ${pesan}. ` +
+              'Silakan pilih ulang berkas lalu tekan "Unggah Bukti & Selesai".',
+          })
           setSedangProses(false)
           return
         }
@@ -250,7 +258,10 @@ export default function CheckoutKlien({ onKembali }: PropsCheckout) {
       router.push(`/pesanan/${idPesanan}?berhasil=1`)
     } catch (error: any) {
       // Kunci idempotensi sengaja tidak diganti agar retry tidak membuat pesanan ganda.
-      setPesanError(error?.message || 'Checkout gagal. Keranjang Anda tetap tersimpan.')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Checkout gagal. Keranjang Anda tetap tersimpan.',
+      })
       setSedangProses(false)
     }
   }
@@ -289,10 +300,6 @@ export default function CheckoutKlien({ onKembali }: PropsCheckout) {
             'Checkout tidak dapat diproses saat toko tutup. Keranjang Anda tetap tersimpan.'
           }
         />
-      )}
-
-      {pesanError && (
-        <AlertBanner type="error" title="Checkout tidak berhasil" description={pesanError} />
       )}
 
       {perluLogin ? (

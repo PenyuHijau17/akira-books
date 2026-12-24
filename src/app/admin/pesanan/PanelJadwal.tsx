@@ -18,6 +18,7 @@ import {
   Input,
   NoticeBox,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { labelStatusBukti, labelStatusJadwal, labelStatusPesanan } from '@/lib/pesanan'
 import {
   aksiKeputusanJadwal,
@@ -118,7 +119,6 @@ export default function PanelJadwal({
   const [tanggalUsulan, setTanggalUsulan] = useState('')
   const [tenggatTahan, setTenggatTahan] = useState('')
   const [orderIdsText, setOrderIdsText] = useState('')
-  const [pesan, setPesan] = useState<{ jenis: 'success' | 'error'; teks: string } | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
   const [sedangMemproses, setSedangMemproses] = useState(false)
 
@@ -149,7 +149,10 @@ export default function PanelJadwal({
         (isi?.grup || []).filter((g: any) => g.id !== orderId).map((g: any) => g.id).join(', ')
       )
     } catch (error: any) {
-      setPesan({ jenis: 'error', teks: error?.message || 'Gagal memuat detail jadwal' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Gagal memuat detail jadwal',
+      })
       setDetail(null)
     } finally {
       setSedangMemuat(false)
@@ -203,28 +206,27 @@ export default function PanelJadwal({
     setDraftJenis(jenis)
     setDraftAlasan('')
     setPenolakanDicatat(false)
-    setPesan(null)
   }
 
   function simpanPenolakanLokal() {
     if (!draftKeputusanLengkap({ jenis: 'DITOLAK', alasan: draftAlasan })) {
-      setPesan({ jenis: 'error', teks: 'Alasan Menolak wajib diisi minimal 3 karakter' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Alasan Menolak wajib diisi minimal 3 karakter',
+      })
       return
     }
     setPenolakanDicatat(true)
-    setPesan(null)
   }
 
   function batalPilih() {
     setDraftJenis(null)
     setDraftAlasan('')
     setPenolakanDicatat(false)
-    setPesan(null)
   }
 
   async function kirim(body: Record<string, unknown>) {
     setSedangMemproses(true)
-    setPesan(null)
     try {
       const res = await fetch(`/api/admin/jadwal/${encodeURIComponent(orderId)}`, {
         method: 'POST',
@@ -233,12 +235,18 @@ export default function PanelJadwal({
       })
       const isi = await res.json()
       if (!res.ok) throw new Error(isi?.error || 'Tindakan jadwal gagal')
-      setPesan({ jenis: 'success', teks: isi.pesan || 'Keputusan jadwal berhasil dicatat.' })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: isi.pesan || 'Keputusan jadwal berhasil dicatat.',
+      })
       setAlasan('')
       await muatDetail()
       onAksiLanjutan?.()
     } catch (error: any) {
-      setPesan({ jenis: 'error', teks: error?.message || 'Tindakan jadwal gagal' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Tindakan jadwal gagal',
+      })
     } finally {
       setSedangMemproses(false)
     }
@@ -246,22 +254,34 @@ export default function PanelJadwal({
 
   async function kirimKeputusanLanjutan() {
     if (!aksi) {
-      setPesan({ jenis: 'error', teks: 'Pilih tindakan terlebih dahulu' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Pilih tindakan terlebih dahulu',
+      })
       return
     }
     if (
       ['TOLAK_TANGGAL', 'TOLAK_PERUBAHAN', 'USUL_UBAH', 'PERPANJANG_TENGGAT_TAHAN'].includes(aksi) &&
       alasan.trim().length < 3
     ) {
-      setPesan({ jenis: 'error', teks: 'Alasan wajib diisi minimal 3 karakter' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Alasan wajib diisi minimal 3 karakter',
+      })
       return
     }
     if (['USUL_UBAH', 'GABUNG'].includes(aksi) && !tanggalUsulan) {
-      setPesan({ jenis: 'error', teks: 'Pilih tanggal Minggu pengganti terlebih dahulu' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Pilih tanggal Minggu pengganti terlebih dahulu',
+      })
       return
     }
     if (aksi === 'PERPANJANG_TENGGAT_TAHAN' && !tenggatTahan) {
-      setPesan({ jenis: 'error', teks: 'Tenggat penahanan baru wajib diisi' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Tenggat penahanan baru wajib diisi',
+      })
       return
     }
 
@@ -293,15 +313,6 @@ export default function PanelJadwal({
           <p className="text-sm text-[var(--status-danger-text)]">Detail jadwal tidak tersedia.</p>
         ) : (
           <>
-            {pesan && (
-              <AlertBanner
-                type={pesan.jenis}
-                title={pesan.jenis === 'error' ? 'Perhatian' : 'Informasi'}
-                description={pesan.teks}
-                autoDismissMs={pesan.jenis === 'success' ? 3500 : undefined}
-                onClose={() => setPesan(null)}
-              />
-            )}
             <div className="flex flex-wrap gap-2">
               <Badge variant="info">{labelStatusPesanan(detail.pesanan.orderStatus)}</Badge>
               <Badge variant={statusKeputusan === 'TERSIMPAN' ? 'success' : 'warning'}>

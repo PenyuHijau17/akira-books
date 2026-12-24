@@ -6,7 +6,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  AlertBanner,
   Badge,
   Button,
   Input,
@@ -15,6 +14,7 @@ import {
   PageHeader,
   Section,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { toWIBString } from '@/lib/timezone'
 import {
   CONTOH_ALASAN_TUTUP,
@@ -49,8 +49,6 @@ export default function StoreStatusPage() {
   const [sedangMemuat, setSedangMemuat] = useState(true)
   const [sedangMenyimpan, setSedangMenyimpan] = useState(false)
   const [sedangMenyimpanWa, setSedangMenyimpanWa] = useState(false)
-  const [pesanError, setPesanError] = useState('')
-  const [pesanSukses, setPesanSukses] = useState('')
 
   const muatStatus = useCallback(async () => {
     try {
@@ -68,7 +66,10 @@ export default function StoreStatusPage() {
       setSandiAdmin('')
       setAlasanTutup(data.isOpen ? '' : data.activeClosureReason || '')
     } catch (error: any) {
-      setPesanError(error?.message || 'Gagal memuat status toko')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Gagal memuat status toko',
+      })
     } finally {
       setSedangMemuat(false)
     }
@@ -91,15 +92,15 @@ export default function StoreStatusPage() {
   }, [muatStatus])
 
   async function ubahStatus(akanBuka: boolean) {
-    setPesanError('')
-    setPesanSukses('')
-
     let alasan = ''
     if (!akanBuka) {
       const hasil = validasiAlasanTutup(alasanTutup)
       if (!hasil.valid) {
         // Validasi klien hanya untuk umpan balik cepat; server tetap memvalidasi.
-        setPesanError(hasil.pesan ?? 'Alasan tutup toko wajib diisi')
+        tampilkanToastGlobal({
+          variant: 'error',
+          teks: hasil.pesan ?? 'Alasan tutup toko wajib diisi',
+        })
         return
       }
       alasan = hasil.alasan
@@ -127,9 +128,15 @@ export default function StoreStatusPage() {
         whatsappNumber: data?.data?.whatsappNumber ?? status.whatsappNumber ?? null,
       })
       setAlasanTutup('')
-      setPesanSukses(data?.message || pesanHasilStatusToko(akanBuka))
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: data?.message || pesanHasilStatusToko(akanBuka),
+      })
     } catch (error: any) {
-      setPesanError(error?.message || 'Gagal memperbarui status toko')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Gagal memperbarui status toko',
+      })
     } finally {
       setSedangMenyimpan(false)
     }
@@ -139,8 +146,6 @@ export default function StoreStatusPage() {
     setModeEditNomor(true)
     setNomorWhatsapp('')
     setSandiAdmin('')
-    setPesanError('')
-    setPesanSukses('')
   }
 
   function batalGantiNomor() {
@@ -148,20 +153,22 @@ export default function StoreStatusPage() {
     setModeEditNomor(false)
     setNomorWhatsapp('')
     setSandiAdmin('')
-    setPesanError('')
   }
 
   async function simpanNomorWhatsapp() {
-    setPesanError('')
-    setPesanSukses('')
-
     const hasil = validasiNomorWhatsapp(nomorWhatsapp)
     if (!hasil.valid) {
-      setPesanError(hasil.pesan ?? 'Nomor WhatsApp tidak valid')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: hasil.pesan ?? 'Nomor WhatsApp tidak valid',
+      })
       return
     }
     if (!sandiAdmin.trim()) {
-      setPesanError('Masukkan Kata Sandi Admin Utama untuk menyimpan nomor WhatsApp.')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Masukkan Kata Sandi Admin Utama untuk menyimpan nomor WhatsApp.',
+      })
       return
     }
 
@@ -188,9 +195,15 @@ export default function StoreStatusPage() {
         lastUpdated: data?.data?.updatedAt || sebelumnya.lastUpdated,
         whatsappNumber: nomorTersimpan,
       }))
-      setPesanSukses(data?.message || 'Nomor WhatsApp toko berhasil disimpan')
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: data?.message || 'Nomor WhatsApp toko berhasil disimpan',
+      })
     } catch (error: any) {
-      setPesanError(error?.message || 'Gagal menyimpan nomor WhatsApp')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Gagal menyimpan nomor WhatsApp',
+      })
     } finally {
       setSedangMenyimpanWa(false)
     }
@@ -206,24 +219,6 @@ export default function StoreStatusPage() {
       />
 
       <Section>
-        {pesanError && (
-          <AlertBanner
-            type="error"
-            title="Gagal memperbarui status"
-            description={pesanError}
-            onClose={() => setPesanError('')}
-          />
-        )}
-        {pesanSukses && (
-          <AlertBanner
-            type="success"
-            title="Status berhasil diperbarui"
-            description={pesanSukses}
-            autoDismissMs={3500}
-            onClose={() => setPesanSukses('')}
-          />
-        )}
-
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-6 shadow-sm sm:p-8">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -310,7 +305,6 @@ export default function StoreStatusPage() {
                   value={nomorWhatsapp}
                   onChange={(event) => {
                     setNomorWhatsapp(event.target.value)
-                    setPesanError('')
                   }}
                 />
                 <Input
@@ -324,7 +318,6 @@ export default function StoreStatusPage() {
                   value={sandiAdmin}
                   onChange={(event) => {
                     setSandiAdmin(event.target.value)
-                    setPesanError('')
                   }}
                 />
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -372,7 +365,6 @@ export default function StoreStatusPage() {
                   value={alasanTutup}
                   onChange={(event) => {
                     setAlasanTutup(event.target.value)
-                    setPesanError('')
                   }}
                 />
               </div>

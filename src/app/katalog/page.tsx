@@ -18,7 +18,6 @@ import {
   Section,
   Toast,
 } from '@/components/ui'
-import { slugBuku } from '@/lib/slugBuku'
 import { filterBukuTandaan } from '@/lib/tandaiBuku'
 import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja'
 
@@ -26,6 +25,11 @@ import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja
 // pengunjung/Customer tidak mengunduh bundel pengelolaan buku.
 const BookFormModal = dynamic(
   () => import('@/components/admin/BookFormModal').then((mod) => mod.BookFormModal),
+  { ssr: false }
+)
+
+const ModalMasterData = dynamic(
+  () => import('@/components/admin/ModalMasterData').then((mod) => mod.ModalMasterData),
   { ssr: false }
 )
 
@@ -98,8 +102,9 @@ function KatalogKonten() {
   // Penanda muat ulang untuk perubahan buku oleh admin (tambah/ubah/hapus).
   const [versiData, setVersiData] = useState(0)
   const [modalTambah, setModalTambah] = useState(false)
+  const [modalMaster, setModalMaster] = useState(false)
   // Modal pop-up detail buku: dibuka dari kartu tanpa pindah halaman sehingga
-  // filter & posisi scroll tetap terjaga. Route /katalog/[slug] tetap fallback.
+  // filter & posisi scroll tetap terjaga.
   const [detailBuku, setDetailBuku] = useState<BukuKartu | null>(null)
   const [bukuKelola, setBukuKelola] = useState<BukuModalData | null>(null)
   // Satu slot umpan balik aksi: tampil sebagai toast mengambang di bawah
@@ -189,15 +194,28 @@ function KatalogKonten() {
         subtitle="Cari dan filter koleksi buku Akira Books. Pembelian langsung di booth CFD Klaten setiap Minggu pagi."
         actions={
           admin ? (
-            <Button
-              onClick={() => {
-                setPesanAksi(null)
-                setModalTambah(true)
-              }}
-              disabled={sedangMuatSesi}
-            >
-              + Tambah Buku Baru
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setPesanAksi(null)
+                  setModalMaster(true)
+                }}
+                disabled={sedangMuatSesi}
+              >
+                Kelola Data Master
+              </Button>
+              <Button
+                onClick={() => {
+                  setPesanAksi(null)
+                  setModalTambah(true)
+                }}
+                disabled={sedangMuatSesi}
+              >
+                + Tambah Buku Baru
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -350,16 +368,11 @@ function KatalogKonten() {
           {!loading && daftarTampil.length > 0 && (
             <BookGrid>
               {daftarTampil.map((book) => {
-                // Slug deterministik dari judul + kode; kode tetap jadi fallback.
-                const slug = encodeURIComponent(
-                  String(book.slug || slugBuku(book.title, book.code) || book.code || book.id)
-                )
-
                 return (
                   <BookCard
                     key={book.id}
                     buku={book}
-                    href={`/katalog/${slug}`}
+                    href="/katalog"
                     bolehAksiBelanja={bolehAksiBelanja}
                     admin={admin}
                     peran={pengguna?.role ?? null}
@@ -418,6 +431,14 @@ function KatalogKonten() {
             setPesanAksi({ jenis: 'success', teks: 'Buku baru berhasil ditambahkan.' })
             setVersiData((nilai) => nilai + 1)
           }}
+        />
+      )}
+
+      {admin && (
+        <ModalMasterData
+          open={modalMaster}
+          onClose={() => setModalMaster(false)}
+          onBerubah={() => setVersiData((nilai) => nilai + 1)}
         />
       )}
 

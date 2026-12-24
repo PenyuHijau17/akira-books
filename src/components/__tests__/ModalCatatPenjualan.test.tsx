@@ -16,7 +16,7 @@ describe('ModalCatatPenjualan — modal form Catat Penjualan tanpa riwayat', () 
     expect(render({ terbuka: false, onTutup: () => {} })).toBe('')
   })
 
-  it('menampilkan form saluran, buku, kuantitas, harga, diskon, dan catatan', () => {
+  it('menampilkan form saluran, buku, kuantitas, harga terkunci, diskon, dan tanggal pembelian', () => {
     const html = render({ terbuka: true, onTutup: () => {} })
 
     expect(html).toContain('role="dialog"')
@@ -28,10 +28,16 @@ describe('ModalCatatPenjualan — modal form Catat Penjualan tanpa riwayat', () 
     expect(html).toContain('Judul Manual (non-katalog)')
     expect(html).toContain('Kuantitas')
     expect(html).toContain('Harga jual aktual per unit')
-    expect(html).toContain('Diskon Transaksi')
+    expect(html).toContain('Terisi otomatis dari harga katalog; tidak dapat diubah.')
+    expect(html).toContain('readOnly=""')
+    expect(html).not.toContain('boleh diubah')
+    expect(html).toContain('Berikan diskon transaksi')
+    expect(html).not.toContain('Nilai Diskon (Rp)')
     expect(html).not.toContain('Persen (%)')
     expect(html).toContain('Pembeli (opsional)')
-    expect(html).toContain('Catatan (opsional)')
+    expect(html).toContain('Tanggal Pembelian')
+    expect(html).toContain('type="date"')
+    expect(html).not.toContain('Catatan (opsional)')
     expect(html).toContain('Simpan Penjualan')
   })
 

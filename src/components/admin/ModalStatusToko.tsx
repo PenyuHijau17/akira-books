@@ -13,7 +13,8 @@
 // GR-03: tidak ada data modal/laba pada modal ini.
 
 import { useEffect, useState } from 'react'
-import { AlertBanner, Badge, Button, Input, Modal, NoticeBox } from '@/components/ui'
+import { Badge, Button, Input, Modal, NoticeBox } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { toWIBString } from '@/lib/timezone'
 import {
   CONTOH_ALASAN_TUTUP,
@@ -55,10 +56,6 @@ export function ModalStatusToko({
   const [memuat, setMemuat] = useState(false)
   const [menyimpan, setMenyimpan] = useState(false)
   const [menyimpanWa, setMenyimpanWa] = useState(false)
-  const [judulError, setJudulError] = useState('Gagal memperbarui status')
-  const [pesanError, setPesanError] = useState('')
-  const [judulSukses, setJudulSukses] = useState('Berhasil')
-  const [pesanSukses, setPesanSukses] = useState('')
 
   // Muat ulang setiap modal dibuka agar tidak memakai data basi.
   // Seluruh perubahan state terjadi setelah await di dalam fungsi async lokal,
@@ -88,8 +85,10 @@ export function ModalStatusToko({
         setAlasanTutup(data?.isOpen ? '' : data?.activeClosureReason || '')
       } catch (error) {
         if (aktif) {
-          setJudulError('Gagal memuat status toko')
-          setPesanError(error instanceof Error ? error.message : 'Gagal memuat status toko')
+          tampilkanToastGlobal({
+            variant: 'error',
+            teks: error instanceof Error ? error.message : 'Gagal memuat status toko',
+          })
         }
       } finally {
         if (aktif) setMemuat(false)
@@ -104,16 +103,14 @@ export function ModalStatusToko({
   }, [terbuka])
 
   async function ubahStatus(akanBuka: boolean) {
-    setJudulError('Gagal memperbarui status')
-    setPesanError('')
-    setPesanSukses('')
-
     let alasan = ''
     if (!akanBuka) {
       const hasil = validasiAlasanTutup(alasanTutup)
       if (!hasil.valid) {
-        setJudulError('Alasan tutup toko wajib diisi')
-        setPesanError(hasil.pesan ?? 'Alasan tutup toko wajib diisi')
+        tampilkanToastGlobal({
+          variant: 'error',
+          teks: hasil.pesan ?? 'Alasan tutup toko wajib diisi',
+        })
         return
       }
       alasan = hasil.alasan
@@ -138,12 +135,16 @@ export function ModalStatusToko({
       }
       setStatus(statusBaru)
       setAlasanTutup('')
-      setJudulSukses('Status berhasil diperbarui')
-      setPesanSukses(data?.message || pesanHasilStatusToko(akanBuka))
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: data?.message || pesanHasilStatusToko(akanBuka),
+      })
       onBerhasil?.(statusBaru)
     } catch (error) {
-      setJudulError('Gagal memperbarui status')
-      setPesanError(error instanceof Error ? error.message : 'Gagal memperbarui status toko')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error instanceof Error ? error.message : 'Gagal memperbarui status toko',
+      })
     } finally {
       setMenyimpan(false)
     }
@@ -153,8 +154,6 @@ export function ModalStatusToko({
     setModeEditNomor(true)
     setNomorWhatsapp('')
     setSandiAdmin('')
-    setPesanError('')
-    setPesanSukses('')
   }
 
   function batalGantiNomor() {
@@ -162,22 +161,22 @@ export function ModalStatusToko({
     setModeEditNomor(false)
     setNomorWhatsapp('')
     setSandiAdmin('')
-    setPesanError('')
   }
 
   async function simpanNomorWhatsapp() {
-    setPesanError('')
-    setPesanSukses('')
-
     const hasil = validasiNomorWhatsapp(nomorWhatsapp)
     if (!hasil.valid) {
-      setJudulError('Nomor WhatsApp tidak valid')
-      setPesanError(hasil.pesan ?? 'Nomor WhatsApp tidak valid')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: hasil.pesan ?? 'Nomor WhatsApp tidak valid',
+      })
       return
     }
     if (!sandiAdmin.trim()) {
-      setJudulError('Kata sandi wajib diisi')
-      setPesanError('Masukkan Kata Sandi Admin Utama untuk menyimpan nomor WhatsApp.')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Masukkan Kata Sandi Admin Utama untuk menyimpan nomor WhatsApp.',
+      })
       return
     }
 
@@ -206,29 +205,26 @@ export function ModalStatusToko({
       setSandiAdmin('')
       setModeEditNomor(false)
       setStatus(statusBaru)
-      setJudulSukses(
-        nomorTersimpan ? 'Nomor WhatsApp berhasil disimpan' : 'Nomor WhatsApp dinonaktifkan'
-      )
-      setPesanSukses(
-        data?.message ||
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks:
+          data?.message ||
           (nomorTersimpan
             ? 'Nomor WhatsApp toko berhasil disimpan'
-            : 'Nomor WhatsApp toko dinonaktifkan')
-      )
+            : 'Nomor WhatsApp toko dinonaktifkan'),
+      })
       onBerhasil?.(statusBaru)
     } catch (error) {
-      setJudulError('Gagal menyimpan nomor WhatsApp')
-      setPesanError(
-        error instanceof Error ? error.message : 'Gagal menyimpan nomor WhatsApp'
-      )
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error instanceof Error ? error.message : 'Gagal menyimpan nomor WhatsApp',
+      })
     } finally {
       setMenyimpanWa(false)
     }
   }
 
   function tutupModal() {
-    setPesanError('')
-    setPesanSukses('')
     onTutup()
   }
 
@@ -244,9 +240,29 @@ export function ModalStatusToko({
       title="Pengaturan Status Toko"
       size="md"
       footer={
-        <Button type="button" variant="secondary" onClick={tutupModal}>
-          Tutup
-        </Button>
+        status.isOpen ? (
+          <Button
+            type="button"
+            variant="danger"
+            isLoading={menyimpan}
+            loadingText="Menutup toko…"
+            onClick={() => ubahStatus(false)}
+            className="w-full"
+          >
+            {labelTombolStatusToko(true)}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="primary"
+            isLoading={menyimpan}
+            loadingText="Membuka toko…"
+            onClick={() => ubahStatus(true)}
+            className="w-full"
+          >
+            {labelTombolStatusToko(false)}
+          </Button>
+        )
       }
     >
       <div className="space-y-4">
@@ -280,65 +296,22 @@ export function ModalStatusToko({
           <NoticeBox variant="warning">Alasan tutup aktif: {status.activeClosureReason}</NoticeBox>
         )}
 
-        {pesanError && (
-          <AlertBanner
-            type="error"
-            title={judulError}
-            description={pesanError}
-            onClose={() => setPesanError('')}
-          />
-        )}
-        {pesanSukses && (
-          <AlertBanner
-            type="success"
-            title={judulSukses}
-            description={pesanSukses}
-            autoDismissMs={3500}
-            onClose={() => setPesanSukses('')}
-          />
-        )}
-
         {status.isOpen ? (
-          <div className="space-y-3">
-            <Input
-              as="textarea"
-              label="Alasan Tutup Toko"
-              helperText={`Wajib diisi saat menutup toko. Contoh: ${CONTOH_ALASAN_TUTUP}`}
-              placeholder={CONTOH_ALASAN_TUTUP}
-              rows={3}
-              value={alasanTutup}
-              onChange={(event) => {
-                setAlasanTutup(event.target.value)
-                setPesanError('')
-              }}
-            />
-            <Button
-              type="button"
-              variant="danger"
-              isLoading={menyimpan}
-              loadingText="Menutup toko…"
-              onClick={() => ubahStatus(false)}
-              className="w-full py-3"
-            >
-              {labelTombolStatusToko(true)}
-            </Button>
-          </div>
+          <Input
+            as="textarea"
+            label="Alasan Tutup Toko"
+            helperText={`Wajib diisi saat menutup toko. Contoh: ${CONTOH_ALASAN_TUTUP}`}
+            placeholder={CONTOH_ALASAN_TUTUP}
+            rows={3}
+            value={alasanTutup}
+            onChange={(event) => {
+              setAlasanTutup(event.target.value)
+            }}
+          />
         ) : (
-          <div className="space-y-3">
-            <NoticeBox variant="warning">
-              Toko sedang tutup. Buka kembali setelah lapak siap melayani pelanggan.
-            </NoticeBox>
-            <Button
-              type="button"
-              variant="primary"
-              isLoading={menyimpan}
-              loadingText="Membuka toko…"
-              onClick={() => ubahStatus(true)}
-              className="w-full py-3"
-            >
-              {labelTombolStatusToko(false)}
-            </Button>
-          </div>
+          <NoticeBox variant="warning">
+            Toko sedang tutup. Buka kembali setelah lapak siap melayani pelanggan.
+          </NoticeBox>
         )}
 
         <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4">
@@ -380,7 +353,6 @@ export function ModalStatusToko({
                 value={nomorWhatsapp}
                 onChange={(event) => {
                   setNomorWhatsapp(event.target.value)
-                  setPesanError('')
                 }}
               />
               <Input
@@ -394,7 +366,6 @@ export function ModalStatusToko({
                 value={sandiAdmin}
                 onChange={(event) => {
                   setSandiAdmin(event.target.value)
-                  setPesanError('')
                 }}
               />
               <div className="flex flex-col gap-2 sm:flex-row">

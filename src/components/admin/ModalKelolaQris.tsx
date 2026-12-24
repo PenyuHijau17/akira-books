@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertBanner, Badge, Button, Input, Modal, NoticeBox } from '@/components/ui'
 import { BATAS_RIWAYAT_QRIS, batasiRiwayatQris } from '@/lib/riwayatQris'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 
 type QrisRingkas = {
   id: string
@@ -54,9 +55,6 @@ export function ModalKelolaQris({ terbuka, onTutup, onBerhasil }: ModalKelolaQri
   const [konfirmasi, setKonfirmasi] = useState('')
   const [kataSandi, setKataSandi] = useState('')
   const [keterangan, setKeterangan] = useState('')
-  const [pesan, setPesan] = useState<{ jenis: 'success' | 'error' | 'info'; teks: string } | null>(
-    null
-  )
   const [sedangMemuat, setSedangMemuat] = useState(false)
   const [sedangMenyimpan, setSedangMenyimpan] = useState(false)
   const [tampilkanKonfirmasi, setTampilkanKonfirmasi] = useState(false)
@@ -71,8 +69,8 @@ export function ModalKelolaQris({ terbuka, onTutup, onBerhasil }: ModalKelolaQri
       if (!res.ok) throw new Error(isi?.error || 'Gagal memuat QRIS')
       setData(isi as DataQris)
     } catch (error) {
-      setPesan({
-        jenis: 'error',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: error instanceof Error ? error.message : 'Gagal memuat QRIS',
       })
     } finally {
@@ -89,7 +87,6 @@ export function ModalKelolaQris({ terbuka, onTutup, onBerhasil }: ModalKelolaQri
     async function muatAwal() {
       await Promise.resolve()
       if (!aktif) return
-      setPesan(null)
       setTampilkanKonfirmasi(false)
       setSedangMemuat(true)
       try {
@@ -99,8 +96,8 @@ export function ModalKelolaQris({ terbuka, onTutup, onBerhasil }: ModalKelolaQri
         if (aktif) setData(isi as DataQris)
       } catch (error) {
         if (aktif) {
-          setPesan({
-            jenis: 'error',
+          tampilkanToastGlobal({
+            variant: 'error',
             teks: error instanceof Error ? error.message : 'Gagal memuat QRIS',
           })
         }
@@ -128,17 +125,22 @@ export function ModalKelolaQris({ terbuka, onTutup, onBerhasil }: ModalKelolaQri
   }
 
   function periksaSebelumSimpan() {
-    setPesan(null)
     if (!berkas) {
-      setPesan({ jenis: 'error', teks: 'Pilih gambar QRIS terlebih dahulu' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Pilih gambar QRIS terlebih dahulu' })
       return
     }
     if (!kataSandi.trim()) {
-      setPesan({ jenis: 'error', teks: 'Kata sandi Admin Utama wajib diisi' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Kata sandi Admin Utama wajib diisi',
+      })
       return
     }
     if (konfirmasi.trim().toUpperCase() !== 'YA') {
-      setPesan({ jenis: 'error', teks: 'Ketik "YA" untuk mengonfirmasi penggantian QRIS' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Ketik "YA" untuk mengonfirmasi penggantian QRIS',
+      })
       return
     }
     setTampilkanKonfirmasi(true)
@@ -146,11 +148,10 @@ export function ModalKelolaQris({ terbuka, onTutup, onBerhasil }: ModalKelolaQri
 
   async function simpanQris() {
     if (!berkas) {
-      setPesan({ jenis: 'error', teks: 'Pilih gambar QRIS terlebih dahulu' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Pilih gambar QRIS terlebih dahulu' })
       return
     }
     setSedangMenyimpan(true)
-    setPesan(null)
     try {
       const form = new FormData()
       form.append('file', berkas)
@@ -162,13 +163,16 @@ export function ModalKelolaQris({ terbuka, onTutup, onBerhasil }: ModalKelolaQri
       const isi = await res.json()
       if (!res.ok) throw new Error(isi?.error || 'Gagal menyimpan QRIS')
 
-      setPesan({ jenis: 'success', teks: isi.pesan })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: isi.pesan || 'QRIS berhasil disimpan',
+      })
       resetFormulir()
       await muat()
       onBerhasil?.()
     } catch (error) {
-      setPesan({
-        jenis: 'error',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: error instanceof Error ? error.message : 'Gagal menyimpan QRIS',
       })
     } finally {
@@ -206,15 +210,6 @@ export function ModalKelolaQris({ terbuka, onTutup, onBerhasil }: ModalKelolaQri
           Hanya Admin Utama yang dapat mengganti QRIS. Wajib kata sandi Admin Utama dan mengetik
           &ldquo;YA&rdquo;. Riwayat QRIS menyimpan maksimal {BATAS_RIWAYAT_QRIS} entri terbaru.
         </NoticeBox>
-
-        {pesan && (
-          <AlertBanner
-            type={pesan.jenis}
-            title={pesan.jenis === 'error' ? 'Perhatian' : 'Informasi'}
-            description={pesan.teks}
-            onClose={() => setPesan(null)}
-          />
-        )}
 
         {data?.peringatan && (
           <AlertBanner

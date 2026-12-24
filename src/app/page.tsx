@@ -9,6 +9,7 @@ import {
   AlertBanner,
   Badge,
   Page as BasePage,
+  KELAS_KONTAINER,
   Section,
   BookGrid,
 } from '@/components/ui'
@@ -19,7 +20,6 @@ import { ModalDetailBuku } from '@/components/ModalDetailBuku'
 import { ModalStatusToko, type StatusTokoRingkas } from '@/components/admin/ModalStatusToko'
 import { ModalBannerForm } from '@/components/admin/ModalBannerForm'
 import { toWIBString } from '@/lib/timezone'
-import { slugBuku } from '@/lib/slugBuku'
 import { bannerTokoLibur } from '@/lib/statusToko'
 import { adminDilarangBelanja } from '@/lib/aksesBelanja'
 import { adalahRoleAdmin } from '@/lib/navigasiAdmin'
@@ -182,13 +182,26 @@ export default function Page() {
     <BasePage>
       {/* ===================== PEMBERITAHUAN TOKO TUTUP ===================== */}
       {bannerLibur && (
-        <Section title="Pemberitahuan Toko Tutup">
-          <AlertBanner
-            type="warning"
-            title={bannerLibur.judul}
-            description={bannerLibur.deskripsi}
-          />
-        </Section>
+        <div className="sticky top-[65px] z-40">
+          <div className={KELAS_KONTAINER}>
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2.5 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)]/95 px-3.5 py-2 text-[var(--status-warning-text)] shadow-[var(--shadow-soft)] backdrop-blur-sm"
+            >
+              <span
+                aria-hidden="true"
+                className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-current text-[11px] font-bold leading-none"
+              >
+                !
+              </span>
+              <p className="line-clamp-2 min-w-0 flex-1 text-xs leading-5 sm:text-[13px]">
+                <span className="font-semibold">{bannerLibur.judul}</span>{' '}
+                <span className="opacity-90">· {bannerLibur.deskripsi}</span>
+              </p>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ===================== HERO EDITORIAL + SOROTAN TOKO ===================== */}
@@ -352,9 +365,7 @@ export default function Page() {
               <BookCard
                 key={buku.id}
                 buku={buku}
-                href={`/katalog/${encodeURIComponent(
-                  buku.slug || slugBuku(buku.title, buku.code) || buku.code
-                )}`}
+                href="/katalog"
                 admin={adminDilarangBelanja(peran)}
                 peran={peran}
                 onLihatDetail={(buku) => setDetailBuku(buku)}

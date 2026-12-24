@@ -11,7 +11,7 @@ export type ToastVariant = "success" | "error" | "warning" | "info"
 
 /** Kelas wadah overlay: menempel di bawah navbar (56–60 px) dan di atas konten. */
 export const KELAS_TOAST_MENGAMBANG =
-  "pointer-events-none fixed inset-x-0 top-[4.5rem] z-[60] flex justify-center px-4"
+  "pointer-events-none fixed inset-x-0 top-[4.5rem] z-[100] flex justify-center px-4"
 
 export interface ToastProps {
   open?: boolean

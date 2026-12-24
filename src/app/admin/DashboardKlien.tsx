@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { AlertBanner, Badge, Card, Page, PageHeader, Section } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   type KartuKpiDashboard,
   type PintasanAdmin,
@@ -55,14 +56,12 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
   const [ringkasan, setRingkasan] = useState<RingkasanDashboard | null>(null)
   const [kartuKpi, setKartuKpi] = useState<KartuKpiDashboard[]>([])
   const [pintasan, setPintasan] = useState<PintasanAdmin[]>([])
-  const [pesan, setPesan] = useState<string | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
 
   const labelPeran = role === 'ADMIN_UTAMA' ? 'Admin Utama' : 'Admin Biasa'
 
   const muat = useCallback(async () => {
     setSedangMemuat(true)
-    setPesan(null)
     try {
       const res = await fetch('/api/admin/dashboard', { cache: 'no-store' })
       const isi = (await res.json()) as ResponsDashboard & { error?: string }
@@ -74,7 +73,10 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
       setRingkasan(null)
       setKartuKpi([])
       setPintasan([])
-      setPesan(pesanDari(error, 'Gagal memuat ringkasan dashboard'))
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: pesanDari(error, 'Gagal memuat ringkasan dashboard'),
+      })
     } finally {
       setSedangMemuat(false)
     }
@@ -99,12 +101,6 @@ export default function DashboardKlien({ role }: { role: RoleDashboard }) {
         title="Dashboard Admin"
         subtitle={`Masuk sebagai ${labelPeran} · Waktu Indonesia Barat (WIB)`}
       />
-
-      {pesan && (
-        <Section>
-          <AlertBanner type="error" title="Ringkasan belum tersedia" description={pesan} />
-        </Section>
-      )}
 
       {!sedangMemuat && ringkasan && !ringkasan.tokoBuka && (
         <Section>

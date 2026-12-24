@@ -4,8 +4,8 @@
 // Modal pop-up detail buku yang dipakai dari Beranda & Katalog agar pengguna
 // dapat melihat detail tanpa pindah halaman (filter & posisi scroll tetap).
 // Data diambil dari /api/katalog/[slug] (DTO publik tanpa modal/laba, GR-03).
-// Seluruh informasi sudah tampil di modal; route /katalog/[slug] tetap
-// dipertahankan sebagai URL fallback langsung tanpa tautan di dalam modal.
+// Seluruh informasi sudah tampil di modal; rute /katalog/[slug] kini
+// dialihkan ke /katalog sehingga tautan lama tidak membuka tampilan ganda.
 
 import { useEffect, useState } from "react"
 import { Badge, NoticeBox, Modal } from "@/components/ui"

@@ -22,7 +22,8 @@
 // - 100% Bahasa Indonesia; tanpa data modal/laba (GR-03).
 
 import { useEffect, useState } from 'react'
-import { AlertBanner, Button, Input } from '@/components/ui'
+import { Button, Input } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { KolomSandi } from '@/components/auth/KolomSandi'
 
 type Props = {
@@ -34,7 +35,6 @@ type Props = {
   tujuanSetelahBerhasil?: string
 }
 
-type Pesan = { jenis: 'success' | 'error' | 'info'; teks: string } | null
 type Tahap = 'email' | 'kode' | 'sandi' | 'selesai'
 
 export function FormLupaSandi({
@@ -49,7 +49,6 @@ export function FormLupaSandi({
   const [konfirmasi, setKonfirmasi] = useState('')
   const [sisaDetik, setSisaDetik] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [pesan, setPesan] = useState<Pesan>(null)
 
   // Hitung mundur kirim ulang (1 detik per langkah) tanpa mengubah state
   // ketika komponen tidak lagi menampilkan tahap kode.
@@ -65,7 +64,6 @@ export function FormLupaSandi({
     setOtp('')
     setSandi('')
     setKonfirmasi('')
-    setPesan(null)
   }
 
   function ubahEmail() {
@@ -76,7 +74,6 @@ export function FormLupaSandi({
   function kembaliKeVerifikasi() {
     setSandi('')
     setKonfirmasi('')
-    setPesan(null)
     setTahap('kode')
   }
 
@@ -92,16 +89,16 @@ export function FormLupaSandi({
       const detik = Math.ceil(Number(hasil?.sisaDetik))
       setSisaDetik(Number.isFinite(detik) && detik > 0 ? detik : 60)
       setTahap('kode')
-      setPesan({
-        jenis: 'error',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: hasil?.error || 'Tunggu sebentar sebelum meminta kode baru.',
       })
       return false
     }
 
     if (!respons.ok || !hasil?.success) {
-      setPesan({
-        jenis: 'error',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: hasil?.error || 'Kode gagal dikirim. Silakan coba lagi.',
       })
       return false
@@ -112,8 +109,8 @@ export function FormLupaSandi({
     setKonfirmasi('')
     setSisaDetik(60)
     setTahap('kode')
-    setPesan({
-      jenis: 'success',
+    tampilkanToastGlobal({
+      variant: 'success',
       teks:
         hasil?.message ||
         'Jika email terdaftar, kode OTP telah dikirim. Periksa kotak masuk Anda.',
@@ -127,17 +124,19 @@ export function FormLupaSandi({
 
     const alamatEmail = email.trim().toLowerCase()
     if (!alamatEmail) {
-      setPesan({ jenis: 'error', teks: 'Email wajib diisi.' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Email wajib diisi.' })
       return
     }
 
     setLoading(true)
-    setPesan(null)
     try {
       const berhasil = await mintaKode(alamatEmail)
       if (berhasil) setEmail(alamatEmail)
     } catch {
-      setPesan({ jenis: 'error', teks: 'Terjadi kesalahan, silakan coba lagi.' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Terjadi kesalahan, silakan coba lagi.',
+      })
     } finally {
       setLoading(false)
     }
@@ -146,11 +145,13 @@ export function FormLupaSandi({
   async function kirimUlangKode() {
     if (loading || sisaDetik > 0) return
     setLoading(true)
-    setPesan(null)
     try {
       await mintaKode(email.trim().toLowerCase())
     } catch {
-      setPesan({ jenis: 'error', teks: 'Terjadi kesalahan, silakan coba lagi.' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Terjadi kesalahan, silakan coba lagi.',
+      })
     } finally {
       setLoading(false)
     }
@@ -161,12 +162,11 @@ export function FormLupaSandi({
     if (loading) return
 
     if (!/^\d{6}$/.test(otp.trim())) {
-      setPesan({ jenis: 'error', teks: 'Kode OTP harus 6 digit angka.' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Kode OTP harus 6 digit angka.' })
       return
     }
 
     setLoading(true)
-    setPesan(null)
     try {
       const respons = await fetch('/api/auth/forgot-password/verify-otp', {
         method: 'POST',
@@ -179,8 +179,8 @@ export function FormLupaSandi({
       const hasil = await respons.json().catch(() => null)
 
       if (!respons.ok || !hasil?.success) {
-        setPesan({
-          jenis: 'error',
+        tampilkanToastGlobal({
+          variant: 'error',
           teks: hasil?.error || 'Kode OTP salah atau sudah kedaluwarsa.',
         })
         return
@@ -190,14 +190,17 @@ export function FormLupaSandi({
       setSandi('')
       setKonfirmasi('')
       setTahap('sandi')
-      setPesan({
-        jenis: 'success',
+      tampilkanToastGlobal({
+        variant: 'success',
         teks:
           hasil?.message ||
           'Kode OTP terverifikasi. Silakan buat kata sandi baru.',
       })
     } catch {
-      setPesan({ jenis: 'error', teks: 'Terjadi kesalahan, silakan coba lagi.' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Terjadi kesalahan, silakan coba lagi.',
+      })
     } finally {
       setLoading(false)
     }
@@ -208,19 +211,18 @@ export function FormLupaSandi({
     if (loading) return
 
     if (sandi.length < 8) {
-      setPesan({ jenis: 'error', teks: 'Kata sandi minimal 8 karakter.' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Kata sandi minimal 8 karakter.' })
       return
     }
     if (sandi !== konfirmasi) {
-      setPesan({
-        jenis: 'error',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: 'Kata sandi dan konfirmasi tidak cocok.',
       })
       return
     }
 
     setLoading(true)
-    setPesan(null)
     try {
       const respons = await fetch('/api/auth/forgot-password/reset', {
         method: 'POST',
@@ -234,8 +236,8 @@ export function FormLupaSandi({
       const hasil = await respons.json().catch(() => null)
 
       if (!respons.ok || !hasil?.success) {
-        setPesan({
-          jenis: 'error',
+        tampilkanToastGlobal({
+          variant: 'error',
           teks: hasil?.error || 'Kata sandi gagal diperbarui. Silakan coba lagi.',
         })
         return
@@ -245,11 +247,12 @@ export function FormLupaSandi({
       setOtp('')
       setSandi('')
       setKonfirmasi('')
-      setPesan({
-        jenis: 'success',
+      tampilkanToastGlobal({
+        variant: 'success',
         teks:
           hasil?.message ||
           'Kata sandi berhasil diperbarui. Silakan masuk kembali.',
+        durasiMs: 4000,
       })
 
       // Beri waktu membaca pesan sukses, lalu buka formulir Masuk.
@@ -259,7 +262,10 @@ export function FormLupaSandi({
         }
       }, 1800)
     } catch {
-      setPesan({ jenis: 'error', teks: 'Terjadi kesalahan, silakan coba lagi.' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Terjadi kesalahan, silakan coba lagi.',
+      })
     } finally {
       setLoading(false)
     }
@@ -267,15 +273,6 @@ export function FormLupaSandi({
 
   return (
     <div className="grid gap-4">
-      {pesan && (
-        <AlertBanner
-          type={pesan.jenis === 'info' ? 'info' : pesan.jenis}
-          description={pesan.teks}
-          autoDismissMs={pesan.jenis === 'success' ? 8000 : undefined}
-          onClose={() => setPesan(null)}
-        />
-      )}
-
       {tahap === 'email' ? (
         <form onSubmit={kirimKode} className="grid gap-4" noValidate>
           <div>

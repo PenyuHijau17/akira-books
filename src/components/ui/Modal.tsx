@@ -21,6 +21,8 @@ export interface ModalProps {
   size?: ModalSize
   /** Isi footer kustom (mis. dua tombol aksi). Menggantikan tombol bawaan. */
   footer?: React.ReactNode
+  /** Elemen tambahan di header, di sebelah judul (mis. kode buku). */
+  headerExtra?: React.ReactNode
 }
 
 const kelasUkuran: Record<ModalSize, string> = {
@@ -41,6 +43,7 @@ export const Modal = ({
   cancelText,
   size = "md",
   footer,
+  headerExtra,
 }: ModalProps) => {
   const tutup = React.useCallback(() => {
     onCancel?.()
@@ -79,10 +82,13 @@ export const Modal = ({
           kelasUkuran[size] ?? kelasUkuran.md,
         ].join(" ")}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4 sm:px-6">
-          <h3 className="m-0 font-serif text-lg font-semibold leading-snug text-[var(--text-primary)]">
-            {title}
-          </h3>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 className="m-0 font-serif text-lg font-semibold leading-snug text-[var(--text-primary)]">
+              {title}
+            </h3>
+            {headerExtra}
+          </div>
           <button
             type="button"
             onClick={tutup}

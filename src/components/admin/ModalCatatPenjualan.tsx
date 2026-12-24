@@ -9,7 +9,7 @@
 // GR-02/GR-03: otorisasi tetap di API; tidak memuat data modal/laba.
 
 import { useEffect, useState } from 'react'
-import { AlertBanner, Button, Input, Modal, NoticeBox } from '@/components/ui'
+import { Button, Input, Modal, NoticeBox } from '@/components/ui'
 import { PilihBukuCombobox } from '@/components/PilihBukuCombobox'
 import { PilihPembeli } from '@/components/admin/PilihPembeli'
 import { hitungDiskonTransaksi } from '@/lib/diskon'
@@ -21,6 +21,7 @@ import {
   formatRupiahPenjualan as rupiah,
   hargaAwalPenjualan,
   saringBukuFormPenjualan,
+  tanggalPembelianWIB,
   teksHargaKatalog,
   type BukuFormPenjualan,
   type PembeliRingkas,
@@ -62,19 +63,14 @@ function barisKosong(): BarisItem {
 export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
   const [daftarBuku, setDaftarBuku] = useState<BukuFormPenjualan[]>([])
   const [memuatBuku, setMemuatBuku] = useState(false)
-  const [galatMuat, setGalatMuat] = useState<string | null>(null)
   const [saluran, setSaluran] = useState<SaluranPenjualan>('OFFLINE')
   const [items, setItems] = useState<BarisItem[]>(() => [barisKosong()])
-  const [catatan, setCatatan] = useState('')
+  const [tanggalPembelian, setTanggalPembelian] = useState(() => tanggalPembelianWIB())
   const [pembeli, setPembeli] = useState<PembeliRingkas | null>(null)
-  const [diskonTipe, setDiskonTipe] = useState('')
+  const [pakaiDiskon, setPakaiDiskon] = useState(false)
   const [diskonNilai, setDiskonNilai] = useState('0')
   const [idempotencyKey, setIdempotencyKey] = useState('')
   const [sedangMemproses, setSedangMemproses] = useState(false)
-  const [pesan, setPesan] = useState<{
-    jenis: 'success' | 'error' | 'info'
-    teks: string
-  } | null>(null)
 
   const cariBuku = (id: string) => daftarBuku.find((b) => b.id === id) ?? null
 
@@ -106,17 +102,16 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
   }, 0)
   const pratinjauDiskon = hitungDiskonTransaksi(
     subtotalPratinjau,
-    diskonTipe || null,
+    pakaiDiskon ? 'NOMINAL' : null,
     Number(diskonNilai || 0)
   )
 
   // Muat daftar buku katalog yang tersedia setiap modal dibuka.
   useEffect(() => {
-    setPesan(null)
-    setGalatMuat(null)
     if (!terbuka) return
     let aktif = true
     setMemuatBuku(true)
+    setTanggalPembelian(tanggalPembelianWIB())
     setIdempotencyKey((kunci) => kunci || kunciBaru())
 
     async function muatBuku() {
@@ -128,9 +123,10 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       } catch (error: unknown) {
         if (aktif) {
           setDaftarBuku([])
-          setGalatMuat(
-            error instanceof Error ? error.message : 'Gagal memuat daftar buku'
-          )
+          tampilkanToastGlobal({
+            variant: 'error',
+            teks: error instanceof Error ? error.message : 'Gagal memuat daftar buku',
+          })
         }
       } finally {
         if (aktif) setMemuatBuku(false)
@@ -144,14 +140,21 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
   }, [terbuka])
 
   async function catatPenjualan() {
+    if (!tanggalPembelian) {
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Tanggal pembelian wajib diisi',
+      })
+      return
+    }
     const hargaPerBaris: number[] = []
     for (let i = 0; i < items.length; i++) {
       const baris = items[i]
       const nomor = i + 1
       const kuantitas = Number(baris.kuantitas)
       if (!Number.isInteger(kuantitas) || kuantitas < 1) {
-        setPesan({
-          jenis: 'error',
+        tampilkanToastGlobal({
+          variant: 'error',
           teks: `Item #${nomor}: kuantitas harus bilangan bulat minimal 1`,
         })
         return
@@ -159,8 +162,8 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       let harga: number
       if (baris.modeManual) {
         if (baris.judulManual.trim().length < 2) {
-          setPesan({
-            jenis: 'error',
+          tampilkanToastGlobal({
+            variant: 'error',
             teks: `Item #${nomor}: judul buku manual wajib diisi minimal 2 karakter`,
           })
           return
@@ -169,8 +172,8 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       } else {
         const buku = cariBuku(baris.bookId)
         if (!buku) {
-          setPesan({
-            jenis: 'error',
+          tampilkanToastGlobal({
+            variant: 'error',
             teks: `Item #${nomor}: pilih judul buku terlebih dahulu`,
           })
           return
@@ -181,8 +184,8 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
             : Number(baris.hargaJual)
       }
       if (!Number.isFinite(harga) || !Number.isInteger(harga) || harga <= 0) {
-        setPesan({
-          jenis: 'error',
+        tampilkanToastGlobal({
+          variant: 'error',
           teks: `Item #${nomor}: harga jual aktual per unit harus bilangan bulat lebih dari 0`,
         })
         return
@@ -191,7 +194,6 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
     }
 
     setSedangMemproses(true)
-    setPesan(null)
     try {
       const itemsPayload = items.map((baris, indeks) => {
         if (baris.modeManual) {
@@ -215,10 +217,10 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
         body: JSON.stringify({
           idempotencyKey: idempotencyKey || kunciBaru(),
           saluran,
-          catatan,
+          soldAt: tanggalPembelian,
           buyerUserId: pembeli?.id || null,
-          diskonTipe: diskonTipe || null,
-          diskonNilai: diskonTipe ? Number(diskonNilai || 0) : 0,
+          diskonTipe: pakaiDiskon ? 'NOMINAL' : null,
+          diskonNilai: pakaiDiskon ? Number(diskonNilai || 0) : 0,
           items: itemsPayload,
         }),
       })
@@ -227,12 +229,11 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       const teks = isi.pesan || 'Penjualan berhasil dicatat.'
       // Sukses: reset form, segarkan laporan/riwayat, tampilkan toast global,
       // lalu tutup modal otomatis. Pesan sukses tidak lagi di dalam modal.
-      setPesan(null)
       setSaluran('OFFLINE')
       setItems([barisKosong()])
-      setCatatan('')
+      setTanggalPembelian(tanggalPembelianWIB())
       setPembeli(null)
-      setDiskonTipe('')
+      setPakaiDiskon(false)
       setDiskonNilai('0')
       setIdempotencyKey(kunciBaru())
       beritahuPenjualanBerubah()
@@ -240,8 +241,8 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       onBerhasil?.(teks)
       onTutup()
     } catch (error: unknown) {
-      setPesan({
-        jenis: 'error',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: error instanceof Error ? error.message : 'Penjualan gagal dicatat',
       })
     } finally {
@@ -298,17 +299,6 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
       }
     >
       <div style={{ display: 'grid', gap: '0.65rem' }}>
-        {pesan && (
-          <AlertBanner type={pesan.jenis} title="Informasi" description={pesan.teks} />
-        )}
-        {galatMuat && (
-          <AlertBanner
-            type="error"
-            title="Daftar buku belum tersedia"
-            description={galatMuat}
-          />
-        )}
-
         <Input
           as="select"
           label="Saluran"
@@ -360,7 +350,13 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
                 <button
                   type="button"
                   aria-pressed={!baris.modeManual}
-                  onClick={() => ubahBaris(baris.id, { modeManual: false, judulManual: '' })}
+                  onClick={() =>
+                    ubahBaris(baris.id, {
+                      modeManual: false,
+                      judulManual: '',
+                      hargaJual: '',
+                    })
+                  }
                   className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                     !baris.modeManual
                       ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
@@ -441,9 +437,15 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
                   type="number"
                   min={1}
                   label="Harga jual aktual per unit"
-                  helperText="Diisi otomatis dari katalog; boleh diubah"
+                  helperText={
+                    baris.modeManual
+                      ? 'Isi harga jual aktual untuk judul manual.'
+                      : 'Terisi otomatis dari harga katalog; tidak dapat diubah.'
+                  }
                   value={baris.hargaJual}
+                  readOnly={!baris.modeManual}
                   onChange={(e) => ubahBaris(baris.id, { hargaJual: e.target.value })}
+                  className={!baris.modeManual ? 'cursor-not-allowed opacity-75' : ''}
                 />
               </div>
             </div>
@@ -462,32 +464,38 @@ export function ModalCatatPenjualan({ terbuka, onTutup, onBerhasil }: Props) {
         </div>
 
         <Input
-          type="text"
-          label="Catatan (opsional)"
-          value={catatan}
-          onChange={(e) => setCatatan(e.target.value)}
+          type="date"
+          label="Tanggal Pembelian"
+          max={tanggalPembelianWIB()}
+          value={tanggalPembelian}
+          onChange={(e) => setTanggalPembelian(e.target.value)}
+          helperText="Default hari ini (WIB). Pilih tanggal lebih awal untuk transaksi mundur."
         />
         <PilihPembeli value={pembeli} onChange={setPembeli} />
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
-          <Input
-            as="select"
-            label="Diskon Transaksi"
-            value={diskonTipe}
-            onChange={(e) => setDiskonTipe(e.target.value)}
-            options={[
-              { value: '', label: 'Tanpa diskon' },
-              { value: 'NOMINAL', label: 'Nominal (Rp)' },
-            ]}
-          />
-          <Input
-            type="number"
-            min={0}
-            label="Nilai Diskon (Rp)"
-            value={diskonNilai}
-            onChange={(e) => setDiskonNilai(e.target.value)}
-            disabled={!diskonTipe}
-          />
+        <div style={{ display: 'grid', gap: '0.65rem' }}>
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
+            <input
+              type="checkbox"
+              checked={pakaiDiskon}
+              onChange={(e) => {
+                const aktif = e.target.checked
+                setPakaiDiskon(aktif)
+                if (!aktif) setDiskonNilai('0')
+              }}
+              className="h-4 w-4 cursor-pointer accent-[var(--accent-primary)]"
+            />
+            Berikan diskon transaksi
+          </label>
+          {pakaiDiskon && (
+            <Input
+              type="number"
+              min={0}
+              label="Nilai Diskon (Rp)"
+              value={diskonNilai}
+              onChange={(e) => setDiskonNilai(e.target.value)}
+            />
+          )}
         </div>
       </div>
     </Modal>

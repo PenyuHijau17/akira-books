@@ -15,14 +15,8 @@
 // 100% Bahasa Indonesia; Mode Gelap & Cerah; tanpa data modal/laba (GR-03).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  AlertBanner,
-  Badge,
-  Button,
-  Input,
-  Modal,
-  NoticeBox,
-} from '@/components/ui'
+import { Badge, Button, Input, Modal, NoticeBox } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { AvatarPengguna } from '@/components/AvatarPengguna'
 import { PemotongAvatar, PratinjauAvatarUrl } from '@/components/profil/PemotongAvatar'
 import {
@@ -51,7 +45,6 @@ type Props = {
   pengguna?: PenggunaProfil | null
 }
 
-type Pesan = { teks: string; sukses: boolean } | null
 type ModeTampilan = 'lihat' | 'edit'
 
 function labelPeran(peran: string): string {
@@ -72,7 +65,6 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
   const [peran, setPeran] = useState('')
   const [menyimpan, setMenyimpan] = useState(false)
   const [sedangFoto, setSedangFoto] = useState(false)
-  const [pesan, setPesan] = useState<Pesan>(null)
   const [modeFoto, setModeFoto] = useState<'unggah' | 'url'>('unggah')
   const [urlGambar, setUrlGambar] = useState('')
   const [pratinjauCrop, setPratinjauCrop] = useState<string | null>(null)
@@ -80,7 +72,6 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
 
   const muat = useCallback(async () => {
     setMemuat(true)
-    setPesan(null)
     try {
       const res = await fetch('/api/auth', { cache: 'no-store' })
       const data = await res.json().catch(() => null)
@@ -101,7 +92,10 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
       setModeFoto('unggah')
       setModeTampilan('lihat')
     } catch {
-      setPesan({ teks: 'Gagal memuat profil. Silakan coba lagi.', sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Gagal memuat profil. Silakan coba lagi.',
+      })
     } finally {
       setMemuat(false)
     }
@@ -126,7 +120,6 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
     event.preventDefault()
     if (menyimpan) return
     setMenyimpan(true)
-    setPesan(null)
     try {
       const res = await fetch('/api/auth', {
         method: 'POST',
@@ -141,13 +134,16 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
       setWhatsapp(hasil.user?.whatsapp || '')
       setAvatarUrl(hasil.user?.avatarUrl ?? avatarUrl)
       setCrop(cropAvatarPengguna(hasil.user))
-      setPesan({ teks: 'Perubahan profil berhasil disimpan.', sukses: true })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: 'Perubahan profil berhasil disimpan.',
+      })
       setModeTampilan('lihat')
       beritahuProfilBerubah()
     } catch (error) {
-      setPesan({
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: error instanceof Error && error.message ? error.message : 'Gagal menyimpan profil',
-        sukses: false,
       })
     } finally {
       setMenyimpan(false)
@@ -164,14 +160,12 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
     const berkas = event.target.files?.[0]
     event.target.value = ''
     if (!berkas) return
-    setPesan(null)
     if (pratinjauCrop) URL.revokeObjectURL(pratinjauCrop)
     setPratinjauCrop(URL.createObjectURL(berkas))
   }
 
   async function unggahFoto(berkas: File) {
     setSedangFoto(true)
-    setPesan(null)
     try {
       const bytes = new Uint8Array(await berkas.arrayBuffer())
       const cek = validasiAvatar({ size: berkas.size, type: berkas.type, bytes })
@@ -186,12 +180,18 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
       setAvatarUrl(hasil.avatarUrl)
       setCrop(null)
       setUrlGambar('')
-      setPesan({ teks: 'Foto profil berhasil diperbarui.', sukses: true })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: 'Foto profil berhasil diperbarui.',
+      })
       beritahuProfilBerubah()
     } catch (error) {
-      setPesan({
-        teks: error instanceof Error && error.message ? error.message : 'Gagal menyimpan foto profil',
-        sukses: false,
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks:
+          error instanceof Error && error.message
+            ? error.message
+            : 'Gagal menyimpan foto profil',
       })
     } finally {
       setSedangFoto(false)
@@ -202,11 +202,13 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
   async function simpanUrlFoto() {
     const cek = validasiUrlGambarAvatar(urlGambar)
     if (!cek.valid || !cek.url) {
-      setPesan({ teks: cek.alasan || 'Link gambar tidak valid.', sukses: false })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: cek.alasan || 'Link gambar tidak valid.',
+      })
       return
     }
     setSedangFoto(true)
-    setPesan(null)
     try {
       const res = await fetch('/api/account/avatar', {
         method: 'POST',
@@ -220,12 +222,16 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
       setAvatarUrl(hasil.avatarUrl || cek.url)
       setCrop(normalkanCropAvatar(hasil.crop) ?? crop)
       setUrlGambar(hasil.avatarUrl || cek.url)
-      setPesan({ teks: 'Link foto profil berhasil disimpan.', sukses: true })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: 'Link foto profil berhasil disimpan.',
+      })
       beritahuProfilBerubah()
     } catch (error) {
-      setPesan({
-        teks: error instanceof Error && error.message ? error.message : 'Gagal menyimpan link foto',
-        sukses: false,
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks:
+          error instanceof Error && error.message ? error.message : 'Gagal menyimpan link foto',
       })
     } finally {
       setSedangFoto(false)
@@ -235,7 +241,6 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
   async function hapusFoto() {
     if (sedangFoto) return
     setSedangFoto(true)
-    setPesan(null)
     try {
       const res = await fetch('/api/account/avatar', { method: 'DELETE' })
       const hasil = await res.json().catch(() => null)
@@ -244,12 +249,15 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
       setCrop(null)
       setUrlGambar('')
       setModeFoto('unggah')
-      setPesan({ teks: 'Foto profil berhasil dihapus.', sukses: true })
+      tampilkanToastGlobal({ variant: 'success', teks: 'Foto profil berhasil dihapus.' })
       beritahuProfilBerubah()
     } catch (error) {
-      setPesan({
-        teks: error instanceof Error && error.message ? error.message : 'Gagal menghapus foto profil',
-        sukses: false,
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks:
+          error instanceof Error && error.message
+            ? error.message
+            : 'Gagal menghapus foto profil',
       })
     } finally {
       setSedangFoto(false)
@@ -270,15 +278,6 @@ export function ModalProfilAkun({ terbuka, onTutup, pengguna }: Props) {
       size="lg"
     >
       <div className="grid gap-5">
-        {pesan && (
-          <AlertBanner
-            type={pesan.sukses ? 'success' : 'error'}
-            description={pesan.teks}
-            autoDismissMs={pesan.sukses ? 3500 : undefined}
-            onClose={() => setPesan(null)}
-          />
-        )}
-
         {modeTampilan === 'lihat' ? (
           /* ===== Mode Lihat Profil: kartu vertikal rata tengah ===== */
           <section aria-label="Identitas akun" className="grid gap-4">

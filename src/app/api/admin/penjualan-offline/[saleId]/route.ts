@@ -311,12 +311,14 @@ export async function PATCH(
       diskonTipe: body.diskonTipe,
       diskonNilai: body.diskonNilai,
       catatan: body.catatan,
+      soldAt: body.soldAt,
       buyerUserId: body.buyerUserId,
       items: body.items,
     })
     if (!cek.valid) return gagal(cek.alasan || 'Data edit penjualan tidak valid', 400)
     const data = cek
     const pakaiMultiItem = Array.isArray(data.items)
+    const adaCatatan = Object.prototype.hasOwnProperty.call(body, 'catatan')
 
     const hasil = await prisma().$transaction(
       async (tx: any) => {
@@ -616,12 +618,15 @@ export async function PATCH(
           data.diskonNilai
         )
 
+        const catatanBaru = adaCatatan ? data.catatan : sale.catatan
+        const soldAtBaru = data.soldAt ?? sale.soldAt
         const saleBaru = await tx.offlineSale.update({
           where: { id: saleId },
           data: {
             saluran: data.saluran,
             buyerUserId: data.buyerUserId,
-            catatan: data.catatan,
+            ...(data.soldAt ? { soldAt: data.soldAt } : {}),
+            ...(adaCatatan ? { catatan: data.catatan } : {}),
             diskonTipe: diskonTransaksi.tipe,
             diskonNilai: diskonTransaksi.nilai,
             nominalDiskonTransaksi: diskonTransaksi.nominalDiskon,
@@ -654,6 +659,7 @@ export async function PATCH(
             saluran: sale.saluran,
             buyerUserId: sale.buyerUserId ?? null,
             catatan: sale.catatan,
+            soldAt: new Date(sale.soldAt).toISOString(),
             itemId: (itemsLama as Array<any>)[0]?.id ?? null,
             quantity: (itemsLama as Array<any>).reduce(
               (jumlah, i) => jumlah + Number(i.quantity || 0),
@@ -668,7 +674,8 @@ export async function PATCH(
           newValue: {
             saluran: data.saluran,
             buyerUserId: data.buyerUserId,
-            catatan: data.catatan,
+            catatan: catatanBaru,
+            soldAt: new Date(soldAtBaru).toISOString(),
             itemId: (semuaItem as Array<any>)[0]?.id ?? null,
             quantity: (semuaItem as Array<any>).reduce(
               (jumlah, i) => jumlah + Number(i.quantity || 0),

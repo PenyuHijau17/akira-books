@@ -89,6 +89,21 @@ model Category {
   name      String      @unique
 }
 
+// Master data Penulis & Penerbit (dikelola dari halaman Katalog admin).
+// Buku tetap menyimpan nama sebagai string agar riwayat/snapshot aman;
+// perubahan nama master ikut menyinkronkan seluruh Book yang memakai nama tsb.
+model Author {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model Publisher {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
 // Stock movement history untuk mencatat setiap perubahan stok
 model StockMovement {
   id            String      @id @default(uuid())

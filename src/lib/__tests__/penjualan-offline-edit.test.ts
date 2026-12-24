@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   hitungPenyesuaianStokEdit,
+  tanggalPembelianWIB,
   validasiEditPenjualan,
+  validasiTanggalPembelian,
 } from '@/lib/penjualanOffline'
 
 describe('Validasi Edit Transaksi penjualan (khusus Admin Utama)', () => {
@@ -22,6 +24,7 @@ describe('Validasi Edit Transaksi penjualan (khusus Admin Utama)', () => {
       diskonTipe: 'NOMINAL',
       diskonNilai: 10000,
       catatan: 'Koreksi nota lapak',
+      soldAt: null,
       buyerUserId: null,
     })
   })
@@ -251,6 +254,64 @@ describe('Validasi Edit Transaksi penjualan (khusus Admin Utama)', () => {
     const hasil = validasiEditPenjualan({ saluran: 'OFFLINE', items })
     expect(hasil.valid).toBe(false)
     expect(hasil.alasan).toContain('Maksimal 20 item')
+  })
+
+  it('menerima Tanggal Pembelian lampau dan menolak tanggal tidak valid/masa depan', () => {
+    const valid = validasiEditPenjualan({
+      saluran: 'OFFLINE',
+      quantity: 1,
+      actualSellingPrice: 50000,
+      soldAt: '2020-01-15',
+    })
+    expect(valid.valid).toBe(true)
+    expect(valid.soldAt).toBeInstanceOf(Date)
+    expect(tanggalPembelianWIB(valid.soldAt as Date)).toBe('2020-01-15')
+
+    for (const soldAt of ['2999-12-31', '2020-02-31', '15-01-2020', 'bukan-tanggal']) {
+      const hasil = validasiEditPenjualan({
+        saluran: 'OFFLINE',
+        quantity: 1,
+        actualSellingPrice: 50000,
+        soldAt,
+      })
+      expect(hasil.valid).toBe(false)
+      expect(hasil.alasan).toContain('Tanggal pembelian')
+    }
+  })
+})
+
+describe('Tanggal Pembelian WIB', () => {
+  it('memformat tanggal hari ini menurut WIB (bukan UTC)', () => {
+    // 2026-12-23T17:30Z = 2026-12-24 00:30 WIB.
+    const sekarang = new Date('2026-12-23T17:30:00.000Z')
+    expect(tanggalPembelianWIB(sekarang)).toBe('2026-12-24')
+  })
+
+  it('memvalidasi format, tanggal kalender nyata, dan batas hari ini WIB', () => {
+    const sekarang = new Date('2026-12-23T17:30:00.000Z') // 2026-12-24 00:30 WIB
+
+    expect(validasiTanggalPembelian(undefined, sekarang)).toEqual({
+      valid: true,
+      tanggal: null,
+    })
+    expect(validasiTanggalPembelian('', sekarang)).toEqual({
+      valid: true,
+      tanggal: null,
+    })
+
+    const hariIni = validasiTanggalPembelian('2026-12-24', sekarang)
+    expect(hariIni.valid).toBe(true)
+    expect(tanggalPembelianWIB(hariIni.tanggal as Date)).toBe('2026-12-24')
+
+    const kemarin = validasiTanggalPembelian('2026-12-23', sekarang)
+    expect(kemarin.valid).toBe(true)
+    expect(tanggalPembelianWIB(kemarin.tanggal as Date)).toBe('2026-12-23')
+
+    for (const nilai of ['2026-12-25', '2026-02-30', '24-12-2026', 'abc']) {
+      const hasil = validasiTanggalPembelian(nilai, sekarang)
+      expect(hasil.valid).toBe(false)
+      expect(hasil.tanggal).toBeNull()
+    }
   })
 })
 

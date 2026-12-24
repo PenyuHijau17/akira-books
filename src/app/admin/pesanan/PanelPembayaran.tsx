@@ -17,6 +17,7 @@ import {
   Input,
   NoticeBox,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   aksiDasarPembayaran,
   labelStatusReview,
@@ -87,7 +88,6 @@ export default function PanelPembayaran({
   const [alasanLanjutan, setAlasanLanjutan] = useState('')
   const [tenggatBaru, setTenggatBaru] = useState('')
   const [metodeKoreksi, setMetodeKoreksi] = useState('QRIS')
-  const [pesan, setPesan] = useState<{ jenis: 'success' | 'error'; teks: string } | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
   const [sedangMemproses, setSedangMemproses] = useState(false)
 
@@ -107,7 +107,10 @@ export default function PanelPembayaran({
       setAlasanLanjutan('')
       setTenggatBaru('')
     } catch (error: any) {
-      setPesan({ jenis: 'error', teks: error?.message || 'Gagal memuat detail pembayaran' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Gagal memuat detail pembayaran',
+      })
       setDetail(null)
     } finally {
       setSedangMemuat(false)
@@ -158,28 +161,27 @@ export default function PanelPembayaran({
     setDraftJenis(jenis)
     setDraftAlasan('')
     setPenolakanDicatat(false)
-    setPesan(null)
   }
 
   function simpanPenolakanLokal() {
     if (!draftKeputusanLengkap({ jenis: 'DITOLAK', alasan: draftAlasan })) {
-      setPesan({ jenis: 'error', teks: 'Alasan Menolak wajib diisi minimal 3 karakter' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Alasan Menolak wajib diisi minimal 3 karakter',
+      })
       return
     }
     setPenolakanDicatat(true)
-    setPesan(null)
   }
 
   function batalPilih() {
     setDraftJenis(null)
     setDraftAlasan('')
     setPenolakanDicatat(false)
-    setPesan(null)
   }
 
   async function kirim(body: Record<string, unknown>) {
     setSedangMemproses(true)
-    setPesan(null)
     try {
       const res = await fetch(`/api/admin/pembayaran/${encodeURIComponent(orderId)}`, {
         method: 'POST',
@@ -188,11 +190,17 @@ export default function PanelPembayaran({
       })
       const isi = await res.json()
       if (!res.ok) throw new Error(isi?.error || 'Tindakan gagal')
-      setPesan({ jenis: 'success', teks: isi.pesan || 'Tindakan berhasil dicatat.' })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: isi.pesan || 'Tindakan berhasil dicatat.',
+      })
       await muatDetail()
       onAksiLanjutan?.()
     } catch (error: any) {
-      setPesan({ jenis: 'error', teks: error?.message || 'Tindakan gagal' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Tindakan gagal',
+      })
     } finally {
       setSedangMemproses(false)
     }
@@ -209,7 +217,10 @@ export default function PanelPembayaran({
 
   async function kirimTindakanLanjutan() {
     if (!aksiLanjutan) {
-      setPesan({ jenis: 'error', teks: 'Pilih tindakan lanjutan terlebih dahulu' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Pilih tindakan lanjutan terlebih dahulu',
+      })
       return
     }
     if (
@@ -219,7 +230,10 @@ export default function PanelPembayaran({
         aksiLanjutan === 'KOREKSI' ||
         aksiLanjutan === 'AMBIL_ALIH')
     ) {
-      setPesan({ jenis: 'error', teks: 'Alasan wajib diisi untuk tindakan ini' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Alasan wajib diisi untuk tindakan ini',
+      })
       return
     }
     await kirim(bodiAksiLanjutan(aksiLanjutan))
@@ -246,15 +260,6 @@ export default function PanelPembayaran({
           <p className="text-sm text-[var(--status-danger-text)]">Detail pembayaran tidak tersedia.</p>
         ) : (
           <>
-            {pesan && (
-              <AlertBanner
-                type={pesan.jenis}
-                title={pesan.jenis === 'error' ? 'Perhatian' : 'Informasi'}
-                description={pesan.teks}
-                autoDismissMs={pesan.jenis === 'success' ? 3500 : undefined}
-                onClose={() => setPesan(null)}
-              />
-            )}
             <div className="flex flex-wrap gap-2">
               <Badge variant="info">{labelStatusPesanan(detail.pesanan.orderStatus)}</Badge>
               <Badge variant={sudahFinal ? 'success' : 'warning'}>

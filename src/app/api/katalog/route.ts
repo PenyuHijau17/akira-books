@@ -49,12 +49,15 @@ export async function GET(request: Request) {
     const orderBy = bangunOrderKatalog(sort)
 
     // Opsi filter diambil dari seluruh buku, bukan hanya hasil yang sedang difilter.
-    const [books, semuaBuku, daftarKategori, relasiKategori] = await Promise.all([
-      prisma().book.findMany({ where, orderBy, take: 50 }),
-      prisma().book.findMany({ select: { author: true, publisher: true } }),
-      prisma().category.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
-      prisma().bookCategory.findMany({ select: { bookId: true, categoryId: true } }),
-    ])
+    const [books, semuaBuku, daftarKategori, relasiKategori, daftarPenulis, daftarPenerbit] =
+      await Promise.all([
+        prisma().book.findMany({ where, orderBy, take: 50 }),
+        prisma().book.findMany({ select: { author: true, publisher: true } }),
+        prisma().category.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+        prisma().bookCategory.findMany({ select: { bookId: true, categoryId: true } }),
+        prisma().author.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+        prisma().publisher.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+      ])
 
     const petaKategori = new Map(daftarKategori.map((item) => [item.id, item.name]))
     const petaKategoriBuku = new Map<string, string[]>()
@@ -81,8 +84,14 @@ export async function GET(request: Request) {
       filters: { query, kategori, penulis, penerbit, status: status || 'TERSEDIA', sort },
       facets: {
         kategori: daftarKategori.map((item) => ({ value: item.id, label: item.name })),
-        penulis: daftarNamaUnik(semuaBuku.map((book) => book.author)),
-        penerbit: daftarNamaUnik(semuaBuku.map((book) => book.publisher)),
+        penulis: daftarNamaUnik([
+          ...daftarPenulis.map((item) => item.name),
+          ...semuaBuku.map((book) => book.author),
+        ]),
+        penerbit: daftarNamaUnik([
+          ...daftarPenerbit.map((item) => item.name),
+          ...semuaBuku.map((book) => book.publisher),
+        ]),
       },
     })
   } catch (error) {

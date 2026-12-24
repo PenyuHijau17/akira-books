@@ -5,13 +5,7 @@
 import { NextResponse } from 'next/server'
 import { getSessionUser, validasiKredensial } from '@/lib/auth'
 import { bolehKelolaBackup } from '@/lib/backup'
-import {
-  daftarRiwayatBackup,
-  jalankanBackup,
-  konsumsiOtpBackup,
-  mintaOtpBackup,
-} from '@/lib/backupServer'
-import { catatAudit } from '@/lib/pembayaranServer'
+import { daftarRiwayatBackup, jalankanBackup } from '@/lib/backupServer'
 import { validasiKonfirmasiSensitif } from '@/lib/pembayaran'
 import prisma from '@/lib/prisma'
 
@@ -54,43 +48,20 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     const action = String(body?.action || 'jalankan')
 
-    if (action === 'minta-otp') {
-      await mintaOtpBackup({ userId: user.id, email: user.email })
-      await catatAudit({
-        actorId: user.id,
-        actorRole: 'ADMIN_UTAMA',
-        action: 'OTP_BACKUP_DIMINTA',
-        targetEntity: 'BackupArsip',
-        targetId: user.id,
-        oldValue: {},
-        newValue: { berhasil: true },
-        reason: 'Permintaan OTP backup manual',
-      })
-      return NextResponse.json({
-        berhasil: true,
-        pesan: 'OTP dikirim ke terminal server dan berlaku selama 5 menit.',
-      })
-    }
-
     if (action !== 'jalankan') return gagal('Aksi tidak dikenal', 400)
 
     const konfirmasi = String(body?.konfirmasi || '')
     const password = String(body?.password || '')
-    const otp = String(body?.otp || '')
     const keterangan = String(body?.keterangan || '').slice(0, 300)
 
-    const cek = validasiKonfirmasiSensitif({ konfirmasi, password, otp })
+    // Cukup konfirmasi "YA" + kata sandi Admin Utama; OTP 6 digit dihapus.
+    const cek = validasiKonfirmasiSensitif({ konfirmasi, password })
     if (!cek.valid) return gagal(cek.alasan || 'Konfirmasi tidak lengkap', 400)
 
     const admin = await prisma().user.findUnique({ where: { id: user.id } })
     if (!admin || !validasiKredensial(password, admin.passwordHash)) {
       return gagal('Kata sandi tidak benar', 401)
     }
-
-    const otpSah = await prisma().$transaction(async (tx: any) =>
-      konsumsiOtpBackup({ userId: user.id, otp, client: tx })
-    )
-    if (!otpSah) return gagal('OTP tidak valid atau sudah kedaluarsa', 401)
 
     const hasil = await jalankanBackup({
       jenis: 'MANUAL',
@@ -100,7 +71,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ berhasil: true, backup: hasil })
   } catch (error: any) {
     const pesan = String(error?.message || 'Gagal menjalankan backup')
-    if (pesan.includes('OTP masih berlaku')) return gagal(pesan, 429)
     if (pesan.includes('Kunci publik') || pesan.includes('DATABASE_URL')) {
       return gagal(pesan, 400)
     }

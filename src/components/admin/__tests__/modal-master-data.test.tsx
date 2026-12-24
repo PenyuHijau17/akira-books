@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { ModalMasterData } from '@/components/admin/ModalMasterData'
+
+describe('ModalMasterData', () => {
+  it('menampilkan tiga tab data master dan formulir tambah', () => {
+    const html = renderToStaticMarkup(
+      <ModalMasterData open onClose={() => {}} />
+    )
+
+    expect(html).toContain('Kelola Data Master')
+    expect(html).toContain('role="tablist"')
+    expect(html).toContain('role="tab"')
+    expect(html).toContain('Kategori')
+    expect(html).toContain('Penulis')
+    expect(html).toContain('Penerbit')
+    expect(html).toContain('Tambah Kategori baru')
+    expect(html).toContain('Tutup')
+  })
+
+  it('menampilkan daftar dengan aksi ubah dan hapus; hapus nonaktif bila masih dipakai', () => {
+    const html = renderToStaticMarkup(
+      <ModalMasterData
+        open
+        onClose={() => {}}
+        dataAwal={{
+          kategori: [
+            { id: 'k1', name: 'Sastra', jumlahBuku: 2 },
+            { id: 'k2', name: 'Kosong', jumlahBuku: 0 },
+          ],
+          penulis: [],
+          penerbit: [],
+        }}
+      />
+    )
+
+    expect(html).toContain('Sastra')
+    expect(html).toContain('Dipakai 2 buku')
+    expect(html).toContain('Kosong')
+    expect(html).toContain('Belum dipakai buku')
+    expect(html).toContain('Ubah')
+    expect(html).toContain('Hapus')
+    expect(html).toContain('Tidak dapat dihapus karena masih dipakai 2 buku')
+  })
+
+  it('mendukung tab awal Penulis/Penerbit', () => {
+    const html = renderToStaticMarkup(
+      <ModalMasterData
+        open
+        onClose={() => {}}
+        tabAwal="penerbit"
+        dataAwal={{
+          kategori: [],
+          penulis: [],
+          penerbit: [{ id: 'p1', name: 'Pustaka Akira', jumlahBuku: 1 }],
+        }}
+      />
+    )
+    expect(html).toContain('Tambah Penerbit baru')
+    expect(html).toContain('Pustaka Akira')
+  })
+})

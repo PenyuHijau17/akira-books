@@ -62,7 +62,7 @@ Aturan permanen untuk setiap sesi pengerjaan di repositori ini:
    - Langsung baca file target yang disebut pengguna (`read`/`grep` terarah) sebelum menjelajah repo; jangan membaca seluruh `plans/` bila tugas hanya menyentuh satu halaman.
    - Gunakan `grep`/`glob` untuk menemukan simbol, lalu baca hanya rentang baris yang relevan.
    - Jangan mengulang pembacaan file yang isinya sudah ada di konteks dan jangan menyalin isi file ke jawaban.
-   - Verifikasi akhir cukup sekali per perubahan: `docker compose exec -T app npx tsc --noEmit` + test terkait; jalankan full suite/`npm run build` hanya bila perubahan lintas modul atau diminta pengguna.
+   - Verifikasi akhir cukup sekali per perubahan: `docker compose exec -T app npx tsc --noEmit` + test terkait; jalankan full suite/npm run build hanya bila perubahan lintas modul atau diminta pengguna. Setelah verifikasi PASS, otomatis jalankan `docker compose restart app` (atau docker compose up -d --build jika ada perubahan dependensi/build/env) agar perubahan langsung aktif di localhost:3000.
    - Laporkan hasil ringkas (file berubah, perintah verifikasi, status PASS/FAIL), bukan log mentah.
 3. **Larangan editor encoding:** jangan mengganti teks non-ASCII (em dash, titik tengah, panah) lewat replace massal PowerShell; gunakan `edit` tool agar UTF-8 tetap bersih.
 

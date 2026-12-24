@@ -24,6 +24,7 @@ import {
 } from '@/lib/penjualanOffline'
 import { buatBucketStatistik } from '@/lib/laporanStatistik'
 import { hitungDiskonSatuan, hitungDiskonTransaksi } from '@/lib/diskon'
+import { slugBuku } from '@/lib/slugBuku'
 
 type Klien = any
 
@@ -539,19 +540,23 @@ export async function ringkasanLaporanKeuangan(
   const sqlTopBuku = `
     WITH item AS (
       SELECT NULLIF(oi."bookId", '') AS book_id, oi."snapshotTitle" AS judul,
-             oi."snapshotCode" AS kode, oi.quantity AS qty
+             oi."snapshotCode" AS kode, oi.quantity AS qty,
+             oi."snapshotSellingPrice" AS harga
       FROM "OrderItem" oi
       JOIN "Order" o ON o.id = oi."orderId"
       WHERE o."orderStatus" = 'SELESAI' AND o."completedAt" >= $1 AND o."completedAt" < $2
       UNION ALL
-      SELECT NULLIF(si."bookId", ''), si."snapshotTitle", si."snapshotCode", si.quantity
+      SELECT NULLIF(si."bookId", ''), si."snapshotTitle", si."snapshotCode", si.quantity,
+             si."actualSellingPrice"
       FROM "OfflineSaleItem" si
       JOIN "OfflineSale" s ON s.id = si."offlineSaleId"
       WHERE s.status = 'SELESAI' AND s."soldAt" >= $1 AND s."soldAt" < $2
     )
     SELECT COALESCE(book_id, 'manual:' || judul) AS kunci,
+           MAX(book_id) AS book_id,
            MAX(judul) AS judul,
            MAX(COALESCE(kode, '')) AS kode,
+           MAX(COALESCE(harga, 0))::int AS harga,
            SUM(qty)::int AS unit
     FROM item
     WHERE judul IS NOT NULL AND judul <> ''
@@ -684,11 +689,141 @@ export async function ringkasanLaporanKeuangan(
     offline: petaOffline.get(bucket.kunci) || 0,
   }))
 
-  const topBuku = (topBukuRows as Array<any>).map((baris) => ({
-    judul: String(baris.judul ?? ''),
-    kode: String(baris.kode ?? ''),
-    unit: Number(baris.unit || 0),
-  }))
+  const barisTopBuku = topBukuRows as Array<any>
+  const idBukuTop = Array.from(
+    new Set(
+      barisTopBuku
+        .map((baris) => String(baris.book_id ?? '').trim())
+        .filter((id) => id !== '')
+    )
+  )
+  const petaBukuTop = new Map<string, any>()
+  if (idBukuTop.length > 0) {
+    const [bukuTopRows, relasiKategoriTop] = await Promise.all([
+      client.book.findMany({
+        where: { id: { in: idBukuTop } },
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          author: true,
+          publisher: true,
+          publishYear: true,
+          imageUrl: true,
+          sellingPrice: true,
+          stockTotal: true,
+          status: true,
+          categoryId: true,
+          discountType: true,
+          discountValue: true,
+          discountStartAt: true,
+          discountEndAt: true,
+        },
+      }),
+      client.bookCategory.findMany({
+        where: { bookId: { in: idBukuTop } },
+        select: { bookId: true, categoryId: true },
+      }),
+    ])
+    const idKategoriTop = Array.from(
+      new Set(
+        [
+          ...(bukuTopRows as Array<any>).map((b) => String(b.categoryId ?? '').trim()),
+          ...(relasiKategoriTop as Array<any>).map((r) => String(r.categoryId ?? '').trim()),
+        ].filter((id) => id !== '')
+      )
+    )
+    const kategoriTopRows = idKategoriTop.length
+      ? await client.category.findMany({
+          where: { id: { in: idKategoriTop } },
+          select: { id: true, name: true },
+        })
+      : []
+    const petaNamaKategori = new Map<string, string>(
+      (kategoriTopRows as Array<any>).map((k) => [String(k.id), String(k.name ?? '').trim()])
+    )
+    const relasiPerBuku = new Map<string, string[]>()
+    for (const relasi of relasiKategoriTop as Array<any>) {
+      const nama = petaNamaKategori.get(String(relasi.categoryId))
+      const bookId = String(relasi.bookId ?? '')
+      if (!nama || !bookId) continue
+      const daftar = relasiPerBuku.get(bookId) ?? []
+      if (!daftar.includes(nama)) daftar.push(nama)
+      relasiPerBuku.set(bookId, daftar)
+    }
+    for (const buku of bukuTopRows as Array<any>) {
+      const id = String(buku.id)
+      const utama = petaNamaKategori.get(String(buku.categoryId ?? '')) || ''
+      const kategoriList: string[] = []
+      if (utama) kategoriList.push(utama)
+      for (const nama of relasiPerBuku.get(id) ?? []) {
+        if (!kategoriList.includes(nama)) kategoriList.push(nama)
+      }
+      const judul = String(buku.title ?? '').trim()
+      const kode = String(buku.code ?? '').trim()
+      petaBukuTop.set(id, {
+        id,
+        kode,
+        slug: slugBuku(judul, kode),
+        title: judul,
+        author: String(buku.author ?? '').trim() || null,
+        publisher: buku.publisher ? String(buku.publisher) : null,
+        publishYear: buku.publishYear ?? null,
+        kategori: utama || kategoriList[0] || '',
+        kategoriList,
+        imageUrl: buku.imageUrl ? String(buku.imageUrl) : null,
+        sellingPrice: Number(buku.sellingPrice || 0),
+        stockTotal: Number(buku.stockTotal || 0),
+        status: String(buku.status || 'TERSEDIA'),
+        discountType: buku.discountType ?? null,
+        discountValue:
+          buku.discountValue === null || buku.discountValue === undefined
+            ? null
+            : Number(buku.discountValue),
+        discountStartAt: buku.discountStartAt
+          ? new Date(buku.discountStartAt).toISOString()
+          : null,
+        discountEndAt: buku.discountEndAt ? new Date(buku.discountEndAt).toISOString() : null,
+      })
+    }
+  }
+
+  const topBuku = barisTopBuku.map((baris) => {
+    const idBuku = String(baris.book_id ?? '').trim()
+    const judul = String(baris.judul ?? '')
+    const kode = String(baris.kode ?? '')
+    const unit = Number(baris.unit || 0)
+    const dariKatalog = idBuku ? petaBukuTop.get(idBuku) : null
+    if (dariKatalog) {
+      return {
+        ...dariKatalog,
+        judul: dariKatalog.title || judul,
+        kode: dariKatalog.kode || kode,
+        unit,
+      }
+    }
+    return {
+      id: idBuku || `manual:${judul}`,
+      judul,
+      kode,
+      unit,
+      slug: slugBuku(judul, kode),
+      title: judul,
+      author: null,
+      publisher: null,
+      publishYear: null,
+      kategori: '',
+      kategoriList: [] as string[],
+      imageUrl: null,
+      sellingPrice: Number(baris.harga || 0),
+      stockTotal: 0,
+      status: 'TERJUAL',
+      discountType: null,
+      discountValue: null,
+      discountStartAt: null,
+      discountEndAt: null,
+    }
+  })
 
   const topPembeli = susunTopPembeli(topPembeliRows, 5)
 

@@ -15,7 +15,8 @@
 // divalidasi server lewat /api/auth (GR-02).
 
 import { useEffect, useState } from 'react'
-import { AlertBanner, Button, Input, Modal } from '@/components/ui'
+import { Button, Input, Modal } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { tentukanTujuanSetelahLogin } from '@/lib/admin-dashboard'
 import { KolomSandi } from '@/components/auth/KolomSandi'
 import { FormLupaSandi } from '@/components/auth/FormLupaSandi'
@@ -31,8 +32,6 @@ type Props = {
   onTutup: () => void
 }
 
-type Pesan = { jenis: 'success' | 'error'; teks: string } | null
-
 export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
   const [mode, setMode] = useState<ModeAuth>(modeAwal)
   const [nama, setNama] = useState('')
@@ -40,7 +39,6 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
   const [password, setPassword] = useState('')
   const [konfirmasi, setKonfirmasi] = useState('')
   const [loading, setLoading] = useState(false)
-  const [pesan, setPesan] = useState<Pesan>(null)
 
   // Setiap kali modal dibuka: pakai tab yang diminta dan kosongkan sandi.
   useEffect(() => {
@@ -48,7 +46,6 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
     setMode(modeAwal)
     setPassword('')
     setKonfirmasi('')
-    setPesan(null)
   }, [terbuka, modeAwal])
 
   function gantiMode(berikutnya: ModeAuth) {
@@ -56,14 +53,12 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
     setMode(berikutnya)
     setPassword('')
     setKonfirmasi('')
-    setPesan(null)
   }
 
   async function kirimMasuk(event: React.FormEvent) {
     event.preventDefault()
     if (loading) return
     setLoading(true)
-    setPesan(null)
 
     try {
       const respons = await fetch('/api/auth', {
@@ -74,8 +69,8 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
       const hasil = await respons.json().catch(() => null)
 
       if (!respons.ok || !hasil?.success || !hasil?.user) {
-        setPesan({
-          jenis: 'error',
+        tampilkanToastGlobal({
+          variant: 'error',
           teks: hasil?.error || 'Email atau kata sandi tidak sesuai.',
         })
         return
@@ -92,7 +87,10 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
 
       window.location.assign(alamat)
     } catch {
-      setPesan({ jenis: 'error', teks: 'Terjadi kesalahan, silakan coba lagi.' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Terjadi kesalahan, silakan coba lagi.',
+      })
     } finally {
       setLoading(false)
     }
@@ -103,24 +101,26 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
     if (loading) return
 
     if (!nama.trim()) {
-      setPesan({ jenis: 'error', teks: 'Nama lengkap wajib diisi.' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Nama lengkap wajib diisi.' })
       return
     }
     if (!email.trim()) {
-      setPesan({ jenis: 'error', teks: 'Email wajib diisi.' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Email wajib diisi.' })
       return
     }
     if (password.length < 8) {
-      setPesan({ jenis: 'error', teks: 'Kata sandi minimal 8 karakter.' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Kata sandi minimal 8 karakter.' })
       return
     }
     if (password !== konfirmasi) {
-      setPesan({ jenis: 'error', teks: 'Kata sandi dan konfirmasi tidak cocok.' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Kata sandi dan konfirmasi tidak cocok.',
+      })
       return
     }
 
     setLoading(true)
-    setPesan(null)
 
     try {
       const respons = await fetch('/api/auth', {
@@ -131,7 +131,7 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
       const hasil = await respons.json().catch(() => null)
 
       if (!respons.ok || !hasil?.success) {
-        setPesan({ jenis: 'error', teks: hasil?.error || 'Gagal mendaftar.' })
+        tampilkanToastGlobal({ variant: 'error', teks: hasil?.error || 'Gagal mendaftar.' })
         return
       }
 
@@ -140,12 +140,12 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
       setNama('')
       setPassword('')
       setKonfirmasi('')
-      setPesan({
-        jenis: 'success',
+      tampilkanToastGlobal({
+        variant: 'success',
         teks: 'Akun berhasil dibuat. Silakan masuk dengan email Anda.',
       })
     } catch {
-      setPesan({ jenis: 'error', teks: 'Sistem error, coba lagi nanti.' })
+      tampilkanToastGlobal({ variant: 'error', teks: 'Sistem error, coba lagi nanti.' })
     } finally {
       setLoading(false)
     }
@@ -198,15 +198,6 @@ export function ModalAuth({ terbuka, modeAwal = 'masuk', onTutup }: Props) {
               Daftar
             </button>
           </div>
-        )}
-
-        {pesan && (
-          <AlertBanner
-            type={pesan.jenis}
-            description={pesan.teks}
-            autoDismissMs={pesan.jenis === 'success' ? 4000 : undefined}
-            onClose={() => setPesan(null)}
-          />
         )}
 
         {mode === 'lupa' ? (

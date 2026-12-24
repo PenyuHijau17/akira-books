@@ -17,6 +17,7 @@ import {
   Input,
   NoticeBox,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import { labelStatusBukti, labelStatusPesanan, labelStatusRefund } from '@/lib/pesanan'
 import {
   keputusanPembatalanTersimpan,
@@ -82,7 +83,6 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
   const [alasanKonfirmasi, setAlasanKonfirmasi] = useState('')
   const [alasanTambahan, setAlasanTambahan] = useState('')
   const [alasanKoreksi, setAlasanKoreksi] = useState('')
-  const [pesan, setPesan] = useState<{ jenis: 'success' | 'error'; teks: string } | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
   const [sedangMemproses, setSedangMemproses] = useState(false)
 
@@ -101,7 +101,10 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
       setAlasanTambahan('')
       setAlasanKoreksi('')
     } catch (error: any) {
-      setPesan({ jenis: 'error', teks: error?.message || 'Gagal memuat detail pembatalan' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Gagal memuat detail pembatalan',
+      })
       setDetail(null)
     } finally {
       setSedangMemuat(false)
@@ -114,7 +117,6 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
 
   async function kirim(body: Record<string, unknown>) {
     setSedangMemproses(true)
-    setPesan(null)
     try {
       const res = await fetch(`/api/admin/pembatalan/${encodeURIComponent(orderId)}`, {
         method: 'POST',
@@ -123,11 +125,17 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
       })
       const isi = await res.json()
       if (!res.ok) throw new Error(isi?.error || 'Keputusan pembatalan gagal')
-      setPesan({ jenis: 'success', teks: isi.pesan || 'Keputusan berhasil dicatat.' })
+      tampilkanToastGlobal({
+        variant: 'success',
+        teks: isi.pesan || 'Keputusan berhasil dicatat.',
+      })
       await muatDetail()
       onKeputusanTersimpan?.()
     } catch (error: any) {
-      setPesan({ jenis: 'error', teks: error?.message || 'Keputusan pembatalan gagal' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: error?.message || 'Keputusan pembatalan gagal',
+      })
     } finally {
       setSedangMemproses(false)
     }
@@ -139,19 +147,21 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
     // baru kirim lewat tombol di dalam formulir. Tidak ada API saat mengklik
     // Konfirmasi/Tolak.
     setMode('mengonfirmasi')
-    setPesan(null)
   }
 
   async function simpanKonfirmasi() {
     if (!detail) return
     const alasan = teks(detail.pesanan.cancelReason) || alasanKonfirmasi.trim()
     if (alasan.length < 3) {
-      setPesan({ jenis: 'error', teks: 'Alasan pembatalan wajib diisi minimal 3 karakter' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Alasan pembatalan wajib diisi minimal 3 karakter',
+      })
       return
     }
     if (detail.hakAkses.butuhAlasanTambahan && alasanTambahan.trim().length < 3) {
-      setPesan({
-        jenis: 'error',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: 'Admin Utama tunggal wajib mengisi alasan tambahan untuk pembatalan pesanan lunas',
       })
       return
@@ -166,7 +176,10 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
   async function simpanPenolakan() {
     const cek = validasiAlasanPenolakanPembatalan(alasanPenolakan)
     if (!cek.valid) {
-      setPesan({ jenis: 'error', teks: cek.alasan || 'Alasan penolakan wajib diisi' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: cek.alasan || 'Alasan penolakan wajib diisi',
+      })
       return
     }
     await kirim({ action: 'TOLAK_PEMBATALAN', alasan: alasanPenolakan.trim() })
@@ -174,7 +187,10 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
 
   async function kirimKoreksi() {
     if (alasanKoreksi.trim().length < 3) {
-      setPesan({ jenis: 'error', teks: 'Alasan koreksi wajib diisi minimal 3 karakter' })
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: 'Alasan koreksi wajib diisi minimal 3 karakter',
+      })
       return
     }
     await kirim({ action: 'KOREKSI_SELESAI', alasan: alasanKoreksi.trim() })
@@ -193,7 +209,6 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
     setAlasanPenolakan('')
     setAlasanKonfirmasi('')
     setAlasanTambahan('')
-    setPesan(null)
   }
 
   return (
@@ -208,15 +223,6 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
           <p className="text-sm text-[var(--status-danger-text)]">Detail pembatalan tidak tersedia.</p>
         ) : (
           <>
-            {pesan && (
-              <AlertBanner
-                type={pesan.jenis}
-                title="Informasi"
-                description={pesan.teks}
-                autoDismissMs={pesan.jenis === 'success' ? 3500 : undefined}
-                onClose={() => setPesan(null)}
-              />
-            )}
             <AlertBanner
               type="info"
               title="Pengembalian dana"
@@ -265,7 +271,6 @@ export default function PanelPembatalan({ orderId, onKeputusanTersimpan }: Props
                       variant="danger"
                       onClick={() => {
                         setMode('menolak')
-                        setPesan(null)
                       }}
                       disabled={sedangMemproses}
                     >

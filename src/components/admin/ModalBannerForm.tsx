@@ -7,7 +7,8 @@
 // navigasi halaman penuh. Otorisasi tetap di API (GR-02).
 
 import { useMemo, useState } from 'react'
-import { AlertBanner, Button, Input, Modal } from '@/components/ui'
+import { Button, Input, Modal } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   jenisSumberGambar,
   pratinjauBannerSiap,
@@ -29,7 +30,6 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
   const [deskripsi, setDeskripsi] = useState('')
   const [imageUrl, setImageUrl] = useState('')
   const [url, setUrl] = useState('')
-  const [galat, setGalat] = useState<string | null>(null)
   const [mengirim, setMengirim] = useState(false)
 
   const ringkasanGambar = useMemo(() => ringkasSumberGambar(imageUrl), [imageUrl])
@@ -42,7 +42,6 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
     setDeskripsi('')
     setImageUrl('')
     setUrl('')
-    setGalat(null)
   }
 
   function tutup() {
@@ -53,9 +52,8 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
 
   async function ajukanBanner(e: React.FormEvent) {
     e.preventDefault()
-    setGalat(null)
     if (!imageUrl.trim()) {
-      setGalat('URL gambar banner wajib diisi')
+      tampilkanToastGlobal({ variant: 'error', teks: 'URL gambar banner wajib diisi' })
       return
     }
 
@@ -83,7 +81,10 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
       onBerhasil?.(pesan)
       beritahuBannerBerubah()
     } catch (e) {
-      setGalat(e instanceof Error ? e.message : 'Gagal mengajukan banner')
+      tampilkanToastGlobal({
+        variant: 'error',
+        teks: e instanceof Error ? e.message : 'Gagal mengajukan banner',
+      })
     } finally {
       setMengirim(false)
     }
@@ -118,11 +119,6 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
           ? 'Banner akan langsung berstatus Aktif dan tampil di Beranda & Katalog.'
           : 'Banner akan berstatus Menunggu hingga disetujui Admin Utama.'}
       </p>
-      {galat && (
-        <div className="mb-4">
-          <AlertBanner type="error" title="Terjadi kesalahan" description={galat} />
-        </div>
-      )}
       <form
         id="form-banner"
         onSubmit={ajukanBanner}

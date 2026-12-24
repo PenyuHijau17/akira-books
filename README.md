@@ -72,7 +72,7 @@ Kriteria: semua migrasi **up to date**, `tsc` **0 error**, seluruh test **PASS**
 
 - **Customer:** registrasi/login, katalog + pencarian/filter, keranjang, checkout atomik dengan snapshot & idempotensi, QRIS + unggah bukti multi-pesanan, jadwal Minggu, no-show, pembatalan, refund, notifikasi.
 - **Admin Biasa:** kelola buku & stok, verifikasi awal bukti 2 tahap, jadwal, penjualan offline, usul koreksi harga.
-- **Admin Utama:** modal & laporan keuangan ringkas, persetujuan final pembayaran, QRIS (OTP), akun admin (OTP), Toko Libur, banner, refund, audit append-only, backup/pemulihan.
+- **Admin Utama:** modal & laporan keuangan ringkas, persetujuan final pembayaran, QRIS, akun admin, Toko Libur, banner, refund, audit append-only, backup/pemulihan.
 
 Lihat `docs/panduan-customer.md` dan `docs/panduan-admin.md` untuk alur lengkap.
 
@@ -85,7 +85,7 @@ Lihat `docs/panduan-customer.md` dan `docs/panduan-admin.md` untuk alur lengkap.
 - Bangun ulang image setelah perubahan Dockerfile:
   `docker compose up -d --build` (memasang `age`, `pg_dump`, `psql`, `tar`, `gzip`).
 - Backup otomatis harian berjalan di dalam aplikasi pada jam `AKIRA_BACKUP_JAM_WIB` (default `02:00` WIB), sekali per hari WIB. Arsip retensi 30 hari dibersihkan otomatis.
-- Backup manual: panel `/admin/backup` (Admin Utama; kata sandi + OTP) atau CLI:
+- Backup manual: modal **Backup & Pemulihan** di Menu Admin (Admin Utama; konfirmasi `YA` + kata sandi) atau CLI:
   `docker compose exec app sh scripts/backup-cli.sh`.
 - Pemulihan ke target yang diinginkan:
   `docker compose exec app sh scripts/restore.sh --file <arsip.age> --identity <kunci-privat> --db-url <url-target> --media-dir <folder-target>`.

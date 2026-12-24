@@ -11,12 +11,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  AlertBanner,
   Badge,
   Button,
   Modal,
   NoticeBox,
 } from '@/components/ui'
+import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   bolehSerahTerimaPesanan,
   jadwalMenungguKonfirmasi,
@@ -180,7 +180,6 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
   const [detail, setDetail] = useState<Detail | null>(null)
   const [memuat, setMemuat] = useState(true)
   const [galat, setGalat] = useState<string | null>(null)
-  const [pesan, setPesan] = useState<{ jenis: 'success' | 'warning'; teks: string } | null>(null)
   const [draftBayar, setDraftBayar] = useState<DraftPanelKeputusan | null>(null)
   const [draftJadwal, setDraftJadwal] = useState<DraftPanelKeputusan | null>(null)
   const [versi, setVersi] = useState(0)
@@ -248,7 +247,6 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
     }
     if (!siapSimpan) return
     setMenyimpan(true)
-    setPesan(null)
     try {
       const permintaan = susunKeputusanBatch({
         pembayaran: draftBayar?.pembayaran || null,
@@ -265,8 +263,8 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
       onSaved()
       onClose()
     } catch (error: any) {
-      setPesan({
-        jenis: 'warning',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: error?.message || 'Gagal menyimpan keputusan',
       })
     } finally {
@@ -288,7 +286,6 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
   async function selesaikanPesanan() {
     if (menyelesaikan) return
     setMenyelesaikan(true)
-    setPesan(null)
     try {
       const res = await fetch(`/api/admin/jadwal/${encodeURIComponent(orderId)}`, {
         method: 'POST',
@@ -297,15 +294,15 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
       })
       const isi = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(isi?.error || 'Gagal menyelesaikan pesanan')
-      setPesan({
-        jenis: 'success',
+      tampilkanToastGlobal({
+        variant: 'success',
         teks: isi.pesan || 'Pesanan selesai. Buku sudah diserahkan kepada pembeli.',
       })
       setVersi((nilai) => nilai + 1)
       onSaved()
     } catch (error: any) {
-      setPesan({
-        jenis: 'warning',
+      tampilkanToastGlobal({
+        variant: 'error',
         teks: error?.message || 'Gagal menyelesaikan pesanan',
       })
     } finally {
@@ -353,15 +350,6 @@ export default function ModalDetailPesanan({ orderId, peran, onClose, onSaved }:
         <NoticeBox variant="muted">Detail pesanan tidak tersedia.</NoticeBox>
       ) : (
         <div className="grid gap-4">
-          {pesan && (
-            <AlertBanner
-              type={pesan.jenis === 'success' ? 'success' : 'warning'}
-              title={pesan.jenis === 'success' ? 'Berhasil' : 'Perhatian'}
-              description={pesan.teks}
-              onClose={() => setPesan(null)}
-            />
-          )}
-
           <div className="grid gap-3 sm:grid-cols-2">
             {/* 1. Kode & Pembeli */}
             <KartuInfo judul="Kode & Pembeli">
