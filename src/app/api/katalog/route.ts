@@ -3,6 +3,11 @@ import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { bangunOrderKatalog, bangunWhereKatalog } from '@/lib/katalogFilter'
 import { daftarNamaUnik } from '@/lib/namaBuku'
+import {
+  hitungTotalHalaman,
+  normalisasiBatasHalaman,
+  normalisasiNomorHalaman,
+} from '@/lib/pagination'
 import { daftarIdTandaan, dtoBukuTandaan } from '@/lib/tandaiBuku'
 
 async function idBukuDenganKategori(kategori: string): Promise<string[]> {
@@ -26,6 +31,10 @@ export async function GET(request: Request) {
     const status = searchParams.get('status') || ''
     const sort = searchParams.get('sort') || 'terbaru'
     const hanyaTandaan = searchParams.get('tandai') === '1'
+    const halaman = normalisasiNomorHalaman(
+      searchParams.get('page') ?? searchParams.get('halaman')
+    )
+    const batas = normalisasiBatasHalaman(searchParams.get('limit'))
 
     // Filter cepat "Hanya Buku Ditandai" hanya untuk Customer login (GR-02).
     let idTandaan: string[] | null = null
@@ -49,15 +58,23 @@ export async function GET(request: Request) {
     const orderBy = bangunOrderKatalog(sort)
 
     // Opsi filter diambil dari seluruh buku, bukan hanya hasil yang sedang difilter.
-    const [books, semuaBuku, daftarKategori, relasiKategori, daftarPenulis, daftarPenerbit] =
+    // Daftar buku dimuat per halaman sesuai parameter page & limit.
+    const [books, totalBuku, semuaBuku, daftarKategori, relasiKategori, daftarPenulis, daftarPenerbit] =
       await Promise.all([
-        prisma().book.findMany({ where, orderBy, take: 50 }),
+        prisma().book.findMany({
+          where,
+          orderBy,
+          skip: (halaman - 1) * batas,
+          take: batas,
+        }),
+        prisma().book.count({ where }),
         prisma().book.findMany({ select: { author: true, publisher: true } }),
         prisma().category.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
         prisma().bookCategory.findMany({ select: { bookId: true, categoryId: true } }),
         prisma().author.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
         prisma().publisher.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
       ])
+    const totalHalaman = hitungTotalHalaman(totalBuku, batas)
 
     const petaKategori = new Map(daftarKategori.map((item) => [item.id, item.name]))
     const petaKategoriBuku = new Map<string, string[]>()
@@ -80,8 +97,11 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       books: safeBooks,
-      total: safeBooks.length,
-      filters: { query, kategori, penulis, penerbit, status: status || 'TERSEDIA', sort },
+      total: totalBuku,
+      page: halaman,
+      limit: batas,
+      totalPages: totalHalaman,
+      filters: { query, kategori, penulis, penerbit, status, sort },
       facets: {
         kategori: daftarKategori.map((item) => ({ value: item.id, label: item.name })),
         penulis: daftarNamaUnik([

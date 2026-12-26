@@ -42,10 +42,24 @@ describe('Tahap 14 — bucket grafik tren laporan', () => {
     expect(november).toHaveLength(30)
   })
 
-  it('tahunan menghasilkan 12 bulan dengan kunci YYYY-MM', () => {
+  it('tahunan menghasilkan 12 bulan Januari–Desember dengan kunci YYYY-MM', () => {
     const bucket = buatBucketStatistik(parsePeriodeLaporan('tahunan', '2026', sekarang))
     expect(bucket).toHaveLength(12)
     expect(bucket[0].kunci).toBe('2026-01')
     expect(bucket[11].kunci).toBe('2026-12')
+    expect(bucket.map((b) => b.label)).toEqual([
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ])
   })
 })

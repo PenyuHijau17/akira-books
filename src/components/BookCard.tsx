@@ -18,6 +18,9 @@ import { Bookmark } from 'lucide-react'
 import type { BukuModalData } from '@/components/admin/BookFormModal'
 import { formatRupiah } from '@/lib/timezone'
 import { hitungDiskonSatuan, labelPersenDiskon } from '@/lib/diskon'
+import { tautanWhatsappBuku } from '@/lib/whatsappToko'
+import { useKontakToko } from '@/lib/useKontakToko'
+import { aturanHubungiToko } from '@/lib/aksesBelanja'
 import {
   GRADIEN_TANPA_SAMPUL,
   WARNA_KARTU_NETRAL,
@@ -85,6 +88,12 @@ type Props = {
   onTandai?: () => void | Promise<void>
   /** Request tandaan sedang diproses untuk buku ini. */
   sedangMenandai?: boolean
+  /** Nomor WhatsApp toko; bila dikirim, dipakai untuk tombol Hubungi Toko. */
+  nomorWhatsapp?: string | null
+  /** Status buka/tutup toko; bila dikirim, menggantikan data status dari API. */
+  tokoBuka?: boolean | null
+  /** Email pengguna login untuk template pesan WhatsApp; bila dikirim, menggantikan data sesi. */
+  emailPengguna?: string | null
   pesan?: string | null
   className?: string
 }
@@ -138,7 +147,7 @@ function varianStatus(status: string): 'success' | 'warning' | 'danger' | 'neutr
  */
 export function BookCard({
   buku,
-  href = '/katalog',
+  href = '/',
   bolehAksiBelanja = false,
   terditandai = false,
   admin = false,
@@ -148,6 +157,9 @@ export function BookCard({
   onLihatDetail,
   onTandai,
   sedangMenandai = false,
+  nomorWhatsapp,
+  tokoBuka,
+  emailPengguna,
   pesan,
   className = '',
 }: Props) {
@@ -168,6 +180,7 @@ export function BookCard({
   // diperbarui sekali di klien agar Next.js Cache Components tidak menganggap
   // nilai ini tidak stabil.
   const [waktuDiskon, setWaktuDiskon] = useState<Date>(() => new Date(0))
+  const kontakToko = useKontakToko()
 
   useEffect(() => {
     setWaktuDiskon(new Date())
@@ -244,6 +257,26 @@ export function BookCard({
       dataBuku.discountEndAt,
       waktuDiskon,
     ]
+  )
+
+  const nomorWaAktif =
+    nomorWhatsapp !== undefined ? nomorWhatsapp : kontakToko.nomorWhatsapp
+  const emailAktif =
+    emailPengguna !== undefined ? emailPengguna : kontakToko.emailPengguna
+  const tokoBukaAktif =
+    tokoBuka !== undefined ? tokoBuka : kontakToko.tokoBuka
+  const aturanKontak = aturanHubungiToko(peran, tokoBukaAktif)
+
+  // Tautan WhatsApp toko untuk tombol "Hubungi Toko" di kartu.
+  const tautanWhatsapp = useMemo(
+    () =>
+      tautanWhatsappBuku({
+        nomor: nomorWaAktif,
+        judul: dataBuku.title,
+        harga: hargaTampil.hargaFinal,
+        email: emailAktif,
+      }),
+    [nomorWaAktif, emailAktif, dataBuku.title, hargaTampil.hargaFinal]
   )
 
   /**
@@ -540,24 +573,41 @@ export function BookCard({
 
         {/* Tombol aksi di sisi kiri (z-10) agar tetap kontras di atas gradien */}
         <div className="relative z-10 mt-4 flex flex-wrap items-end justify-start gap-1.5">
-          {onLihatDetail ? (
-            <button
-              type="button"
-              onClick={tanganiKlikDetail}
-              aria-label={`Lihat detail ${dataBuku.title}`}
-              className="inline-flex cursor-pointer items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:border-stone-500 hover:bg-stone-700 hover:text-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400"
-            >
-              Lihat Detail
-            </button>
-          ) : (
-            <Link
-              href={href}
-              className="inline-flex items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-100 transition hover:border-stone-500 hover:bg-stone-700 hover:text-stone-50"
-              aria-label={`Lihat detail ${dataBuku.title}`}
-            >
-              Lihat Detail
-            </Link>
-          )}
+          {aturanKontak.tampilkan &&
+            (aturanKontak.nonaktif ? (
+              <button
+                type="button"
+                onClick={(e) => e.stopPropagation()}
+                disabled
+                title={aturanKontak.alasan ?? 'Nomor WhatsApp toko belum diatur'}
+                aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
+                className="inline-flex cursor-not-allowed items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 opacity-60"
+              >
+                Hubungi Toko
+              </button>
+            ) : tautanWhatsapp ? (
+              <a
+                href={tautanWhatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
+                className="inline-flex cursor-pointer items-center rounded-md border border-emerald-500/50 bg-[var(--status-success-text)] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-300"
+              >
+                Hubungi Toko
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => e.stopPropagation()}
+                disabled
+                title="Nomor WhatsApp toko belum diatur"
+                aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
+                className="inline-flex cursor-not-allowed items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 opacity-60"
+              >
+                Hubungi Toko
+              </button>
+            ))}
 
           {bolehAksiBelanja && (
             <button

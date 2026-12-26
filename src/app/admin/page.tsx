@@ -23,7 +23,7 @@ export default async function HalamanDashboardAdmin() {
 
   if (!pengguna) redirect('/login?redirect=/admin')
   if (pengguna.role !== 'ADMIN_BIASA' && pengguna.role !== 'ADMIN_UTAMA') {
-    redirect('/katalog')
+    redirect('/')
   }
 
   redirect('/admin/laporan')

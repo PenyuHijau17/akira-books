@@ -39,17 +39,23 @@ describe('ModalDetailBuku — pop-up detail buku dari Beranda/Katalog', () => {
     expect(html).toContain('Penerbit Nusantara')
     expect(html).toContain('2025')
     expect(html).toContain('Fiksi')
-    expect(html).toContain('Kondisi: Original')
+    // Badge Kondisi dihapus dari modal detail buku.
+    expect(html).not.toContain('Kondisi: Original')
+    expect(html).not.toContain('Kondisi:')
     expect(html).toContain('Novel tentang perjalanan pulang.')
     expect(html).toMatch(/Rp[\s\u00a0]90\.000/)
     expect(html).toContain('4 eksemplar')
+    expect(html).toContain('Harga Jual')
+    // Judul header dibuat rata tengah dan tombol Tutup footer dihapus.
+    expect(html).toContain('text-center')
+    expect(html).not.toMatch(/>\s*Tutup\s*</)
     // Tautan fallback ke halaman detail dihapus dari modal; route tetap ada.
     expect(html).not.toContain('Buka halaman detail')
     // Tanpa nomor WhatsApp toko, tombol WA disembunyikan.
-    expect(html).not.toContain('Tanya / Pesan via WhatsApp')
+    expect(html).not.toContain('Hubungi Toko')
   })
 
-  it('menampilkan tombol Tanya / Pesan via WhatsApp untuk pengunjung bila nomor toko diatur', () => {
+  it('menampilkan tombol Hubungi Toko untuk pengunjung bila nomor toko diatur', () => {
     const html = render({
       buku: bukuUji,
       terbuka: true,
@@ -57,7 +63,7 @@ describe('ModalDetailBuku — pop-up detail buku dari Beranda/Katalog', () => {
       nomorWhatsapp: '0812-3456-7890',
     })
 
-    expect(html).toContain('Tanya / Pesan via WhatsApp')
+    expect(html).toContain('Hubungi Toko')
     expect(html).toContain('https://wa.me/6281234567890?text=')
     expect(html).toContain('Janji%20di%20Ujung%20Senja')
   })
@@ -76,7 +82,27 @@ describe('ModalDetailBuku — pop-up detail buku dari Beranda/Katalog', () => {
     expect(decodeURIComponent(html)).toContain('Mas, saya (budi@example.com) lihat')
   })
 
-  it('untuk Admin menyembunyikan tombol WhatsApp dan menampilkan Kelola di Katalog', () => {
+  it('menampilkan tombol Tandai Buku untuk non-Admin Utama dan menyembunyikannya untuk Admin Utama', () => {
+    const pengunjung = render({
+      buku: bukuUji,
+      terbuka: true,
+      onTutup: () => {},
+      peran: 'CUSTOMER',
+      onTandai: () => {},
+    })
+    expect(pengunjung).toContain('Tandai Buku')
+
+    const adminUtama = render({
+      buku: bukuUji,
+      terbuka: true,
+      onTutup: () => {},
+      admin: true,
+      peran: 'ADMIN_UTAMA',
+    })
+    expect(adminUtama).not.toContain('Tandai Buku')
+  })
+
+  it('untuk Admin menyembunyikan tombol WhatsApp dan menampilkan Edit, Nonaktifkan, serta Hapus khusus Admin Utama', () => {
     const html = render({
       buku: bukuUji,
       terbuka: true,
@@ -86,8 +112,68 @@ describe('ModalDetailBuku — pop-up detail buku dari Beranda/Katalog', () => {
       onKelola: () => {},
     })
 
-    expect(html).not.toContain('Tanya / Pesan via WhatsApp')
+    expect(html).not.toContain('Hubungi Toko')
     expect(html).not.toContain('wa.me/')
-    expect(html).toContain('Kelola di Katalog')
+    expect(html).not.toContain('Kelola di Katalog')
+    expect(html).toContain('>Edit</button>')
+    expect(html).toContain('>Nonaktifkan</button>')
+    // Admin Biasa tidak melihat tombol Hapus permanen.
+    expect(html).not.toContain('>Hapus</button>')
+
+    const adminUtama = render({
+      buku: bukuUji,
+      terbuka: true,
+      onTutup: () => {},
+      admin: true,
+      peran: 'ADMIN_UTAMA',
+      nomorWhatsapp: '6281234567890',
+      onKelola: () => {},
+    })
+    expect(adminUtama).toContain('>Edit</button>')
+    expect(adminUtama).toContain('>Nonaktifkan</button>')
+    expect(adminUtama).toContain('>Hapus</button>')
+  })
+
+  it('menonaktifkan buku dapat diaktifkan kembali dari modal (label Aktifkan)', () => {
+    const html = render({
+      buku: { ...bukuUji, status: 'NONAKTIF' },
+      terbuka: true,
+      onTutup: () => {},
+      admin: true,
+      peran: 'ADMIN_UTAMA',
+    })
+
+    expect(html).toContain('>Aktifkan</button>')
+    expect(html).toContain('>Hapus</button>')
+  })
+
+  it('menyembunyikan Hubungi Toko untuk Admin Utama meskipun nomor toko diatur', () => {
+    const html = render({
+      buku: bukuUji,
+      terbuka: true,
+      onTutup: () => {},
+      peran: 'ADMIN_UTAMA',
+      nomorWhatsapp: '6281234567890',
+      tokoBuka: true,
+    })
+
+    expect(html).not.toContain('Hubungi Toko')
+    expect(html).not.toContain('wa.me/')
+  })
+
+  it('menonaktifkan Hubungi Toko saat toko tutup', () => {
+    const html = render({
+      buku: bukuUji,
+      terbuka: true,
+      onTutup: () => {},
+      peran: 'CUSTOMER',
+      nomorWhatsapp: '6281234567890',
+      tokoBuka: false,
+    })
+
+    expect(html).toContain('Hubungi Toko')
+    expect(html).toContain('disabled')
+    expect(html).toContain('Toko sedang tutup')
+    expect(html).not.toContain('wa.me/')
   })
 })

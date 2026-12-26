@@ -3,6 +3,7 @@ import {
   jenisSumberGambar,
   pratinjauBannerSiap,
   ringkasSumberGambar,
+  teksSumberGambar,
 } from '../bannerPratinjau'
 
 describe('pratinjau banner promosi', () => {
@@ -56,5 +57,16 @@ describe('pratinjau banner promosi', () => {
 
   it('menormalkan tipe JPG menjadi JPEG', () => {
     expect(ringkasSumberGambar('data:image/jpg;base64,AAAA').tipe).toBe('JPEG')
+  })
+
+  it('menyembunyikan data URL menjadi label singkat untuk kartu', () => {
+    expect(teksSumberGambar('data:image/png;base64,AAAA')).toBe(
+      'Gambar unggahan lokal'
+    )
+    expect(teksSumberGambar('https://contoh.id/banner.jpg')).toBe(
+      'https://contoh.id/banner.jpg'
+    )
+    expect(teksSumberGambar('')).toBe('')
+    expect(teksSumberGambar(null)).toBe('')
   })
 })

@@ -53,6 +53,26 @@ export function tahunTerbitTidakValid(nilai: unknown): boolean {
   return normalisasiTahunTerbit(nilai) === null
 }
 
+/**
+ * Normalisasi input Harga Modal (costPrice) dari API — opsional (GR-03).
+ * - `undefined`: field tidak dikirim; pemanggil boleh mempertahankan nilai lama.
+ * - `null` / string kosong: modal dikosongkan (null).
+ * - angka >= 0: modal disimpan sebagai bilangan bulat.
+ * - selain itu: tidak valid (valid: false).
+ */
+export function normalisasiCostPriceOpsional(nilai: unknown): {
+  valid: boolean
+  nilai: number | null | undefined
+} {
+  if (nilai === undefined) return { valid: true, nilai: undefined }
+  if (nilai === null || (typeof nilai === 'string' && nilai.trim() === '')) {
+    return { valid: true, nilai: null }
+  }
+  const angka = Number(nilai)
+  if (!Number.isFinite(angka) || angka < 0) return { valid: false, nilai: null }
+  return { valid: true, nilai: Math.trunc(angka) }
+}
+
 export function dtoBuku(
   buku: any,
   peran: RolePengguna | string,

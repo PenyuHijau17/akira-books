@@ -44,10 +44,10 @@ describe('Dashboard Admin — redirect login (FR-ACC-001)', () => {
     expect(tentukanTujuanSetelahLogin('ADMIN_UTAMA')).toBe('/admin')
   })
 
-  it('mengarahkan Customer dan Pengunjung ke /katalog', () => {
-    expect(tentukanTujuanSetelahLogin('CUSTOMER')).toBe('/katalog')
-    expect(tentukanTujuanSetelahLogin('PENGUNGGUNG')).toBe('/katalog')
-    expect(tentukanTujuanSetelahLogin(undefined)).toBe('/katalog')
+  it('mengarahkan Customer dan Pengunjung ke beranda (/)', () => {
+    expect(tentukanTujuanSetelahLogin('CUSTOMER')).toBe('/')
+    expect(tentukanTujuanSetelahLogin('PENGUNGGUNG')).toBe('/')
+    expect(tentukanTujuanSetelahLogin(undefined)).toBe('/')
   })
 })
 

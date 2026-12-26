@@ -15,12 +15,22 @@ export type OpsiWhereKatalog = {
   idBukuKategori?: string[]
 }
 
+export const STATUS_KATALOG_AKTIF = 'AKTIF'
+
 export function bangunWhereKatalog(
   filter: KatalogFilter,
   opsi?: OpsiWhereKatalog
 ): Record<string, unknown> {
-  const where: Record<string, unknown> = {
-    status: filter.status || 'TERSEDIA',
+  const status = String(filter.status || '').trim()
+  const where: Record<string, unknown> = {}
+
+  // Semua (status kosong) = tanpa filter status.
+  // Aktif = berstatus TERSEDIA dan masih memiliki stok > 0.
+  if (status === STATUS_KATALOG_AKTIF) {
+    where.status = 'TERSEDIA'
+    where.stockTotal = { gt: 0 }
+  } else if (status) {
+    where.status = status
   }
 
   if (filter.q) {

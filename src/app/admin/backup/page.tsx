@@ -23,6 +23,6 @@ export default async function HalamanBackup() {
 
   if (!pengguna) redirect('/login?redirect=/admin/backup')
   if (pengguna.role === 'ADMIN_UTAMA') redirect('/admin')
-  if (pengguna.role !== 'ADMIN_BIASA') redirect('/katalog')
+  if (pengguna.role !== 'ADMIN_BIASA') redirect('/')
   redirect('/admin')
 }

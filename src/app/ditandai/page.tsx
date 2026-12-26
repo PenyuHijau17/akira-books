@@ -137,7 +137,7 @@ function DaftarBukuDitandai() {
             className="flex flex-wrap items-center gap-2 text-sm text-[var(--text-secondary)]"
           >
             <Link
-              href="/katalog"
+              href="/"
               className="font-medium text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4 hover:text-[var(--text-primary)]"
             >
               Katalog
@@ -148,7 +148,7 @@ function DaftarBukuDitandai() {
         }
         actions={
             <Link
-              href="/katalog"
+              href="/"
               className="rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
             >
               Jelajahi Katalog
@@ -191,7 +191,7 @@ function DaftarBukuDitandai() {
                   <BookCard
                     key={book.id}
                     buku={book}
-                    href="/katalog"
+                    href="/"
                     bolehAksiBelanja
                     terditandai
                     onTandai={() => toggleTandai(book.id, book.title)}

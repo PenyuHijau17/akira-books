@@ -71,7 +71,7 @@ export default function Footer() {
             </h4>
             <ul className="mt-2 space-y-1.5 text-xs text-[var(--text-secondary)]">
               <li>
-                <a href="/katalog" className="hover:text-[var(--accent-primary)]">
+                <a href="/" className="hover:text-[var(--accent-primary)]">
                   Katalog Buku
                 </a>
               </li>

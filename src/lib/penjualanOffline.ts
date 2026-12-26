@@ -241,10 +241,11 @@ export type PeriodeLaporan = {
 /** Periode bawaan Laporan Keuangan (Mingguan). */
 export const PERIODE_DEFAULT_LAPORAN = 'mingguan' as const
 
-/** Opsi dropdown Periode: Mingguan (default), Bulanan. */
+/** Opsi dropdown Periode: Mingguan (default), Bulanan, Tahunan. */
 export const OPSI_PERIODE_LAPORAN = [
   { value: 'mingguan', label: 'Mingguan' },
   { value: 'bulanan', label: 'Bulanan' },
+  { value: 'tahunan', label: 'Tahunan' },
 ] as const
 
 const ROLE_ADMIN = new Set(['ADMIN_BIASA', 'ADMIN_UTAMA'])
@@ -867,7 +868,7 @@ export function validasiTanggalPembelian(
  * Batas periode [mulai, sampai) dalam WIB. Nilai kosong memakai tanggal server
  * hari ini WIB dan periode bawaan Mingguan.
  * Format: mingguan YYYY-MM-DD, bulanan YYYY-MM, harian YYYY-MM-DD, tahunan YYYY
- * (harian/tahunan hanya untuk kebutuhan internal, bukan opsi laporan keuangan).
+ * (harian hanya untuk kebutuhan internal; tahunan tersedia di laporan keuangan).
  */
 export function parsePeriodeLaporan(
   jenis: string,
@@ -952,6 +953,9 @@ export function parsePeriodeLaporan(
   if (tipe === 'tahunan') {
     const teks = String(nilai || '').trim()
     const cocok = /^(\d{4})$/.exec(teks)
+    if (teks !== '' && !cocok) {
+      throw new Error('Tahun tidak valid (gunakan YYYY)')
+    }
     const tahun = cocok ? Number(cocok[1]) : hariIni.tahun
     return {
       jenis: 'tahunan',

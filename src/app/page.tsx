@@ -1,42 +1,67 @@
 'use client'
 
 // src/app/page.tsx
-// Beranda Akira Books — etalase toko buku independen bernuansa kertas klasik.
-// 100% Bahasa Indonesia. Tidak memuat field modal/keuntungan (GR-03).
+// Beranda Akira Books yang menggabungkan hero editorial, banner promo, status
+// toko, informasi booth CFD Klaten, dan katalog buku lengkap (pencarian, filter,
+// aksi admin). Tidak memuat field modal/keuntungan (GR-03).
+// 100% Bahasa Indonesia.
 
 import { useEffect, useState } from 'react'
+import dynamic from 'next/dynamic'
+import { Filter as IkonFilter } from 'lucide-react'
 import {
   AlertBanner,
   Badge,
+  BookGrid,
+  Card,
+  CardContent,
+  NoticeBox,
   Page as BasePage,
   KELAS_KONTAINER,
   Section,
-  BookGrid,
+  Toast,
 } from '@/components/ui'
 import BannerCarousel from '@/components/BannerCarousel'
 import { BookCard, type BukuKartu } from '@/components/BookCard'
 import { BookCardSkeleton } from '@/components/BookCardSkeleton'
 import { ModalDetailBuku } from '@/components/ModalDetailBuku'
+import { TandaiBukuProvider, useTandaiBuku } from '@/components/TandaiBukuContext'
 import { ModalStatusToko, type StatusTokoRingkas } from '@/components/admin/ModalStatusToko'
-import { ModalBannerForm } from '@/components/admin/ModalBannerForm'
+import { ModalKelolaBanner } from '@/components/admin/ModalKelolaBanner'
+import {
+  FILTER_KATALOG_BAWAAN,
+  ModalFilterKatalog,
+  hitungFilterAktif,
+  type FilterKatalog,
+  type JenisSortKatalog,
+} from '@/components/katalog/ModalFilterKatalog'
+import { PaginationKatalog } from '@/components/katalog/PaginationKatalog'
+import type { BukuModalData } from '@/components/admin/BookFormModal'
 import { toWIBString } from '@/lib/timezone'
 import { bannerTokoLibur } from '@/lib/statusToko'
-import { adminDilarangBelanja } from '@/lib/aksesBelanja'
+import { adminDilarangBelanja, bolehTampilAksiBelanja } from '@/lib/aksesBelanja'
 import { adalahRoleAdmin } from '@/lib/navigasiAdmin'
 import { TEKS_BOOTH_CFD } from '@/lib/jadwalBeranda'
+import { filterBukuTandaan } from '@/lib/tandaiBuku'
+import { ID_BAGIAN_KATALOG, gulirKeBagian } from '@/lib/gulirKatalog'
+import { EVENT_BUKU_BERUBAH } from '@/lib/modalBukuKlien'
+import { normalisasiNomorHalaman } from '@/lib/pagination'
+import { aturTokoBukaTersimpan } from '@/lib/useKontakToko'
 
-type BukuEtalase = {
-  id: string
-  code: string
-  slug?: string
-  title: string
-  author: string
-  imageUrl?: string | null
-  description?: string | null
-  sellingPrice: number
-  stockTotal: number
-  status: string
+// Formulir tambah buku & master data dimuat saat dibutuhkan (hanya admin)
+// agar pengunjung/Customer tidak mengunduh bundel pengelolaan buku.
+const BookFormModal = dynamic(
+  () => import('@/components/admin/BookFormModal').then((mod) => mod.BookFormModal),
+  { ssr: false }
+)
+
+type Facets = {
+  kategori: Array<{ value: string; label: string }>
+  penulis: string[]
+  penerbit: string[]
 }
+
+const facetsKosong: Facets = { kategori: [], penulis: [], penerbit: [] }
 
 type StatusToko = {
   isOpen: boolean
@@ -44,33 +69,102 @@ type StatusToko = {
   lastUpdated?: string | null
 }
 
-export default function Page() {
-  const [statusToko, setStatusToko] = useState<StatusToko | null>(null)
-  const [semuaBuku, setSemuaBuku] = useState<BukuEtalase[]>([])
-  const [memuat, setMemuat] = useState(true)
-  const [gagal, setGagal] = useState(false)
-  const [peran, setPeran] = useState<string | null>(null)
-  const [statusTerbuka, setStatusTerbuka] = useState(false)
-  const [bannerTerbuka, setBannerTerbuka] = useState(false)
-  // Modal pop-up detail buku dari etalase beranda (tanpa pindah halaman).
-  const [detailBuku, setDetailBuku] = useState<BukuKartu | null>(null)
+// Filter katalog dibaca dari query URL satu kali saat mount agar tautan
+// pencarian lama tetap berfungsi di beranda.
+function useQueryParams() {
+  const [q, setQ] = useState<string>('')
+  const [halaman, setHalaman] = useState<number>(1)
+  const [filter, setFilter] = useState<FilterKatalog>(FILTER_KATALOG_BAWAAN)
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    setQ(params.get('q') || '')
+    setHalaman(normalisasiNomorHalaman(params.get('page') || 1))
+    const sortParam = params.get('sort')
+    const sort: JenisSortKatalog =
+      sortParam === 'harga_rendah' ||
+      sortParam === 'harga_tinggi' ||
+      sortParam === 'terbaru'
+        ? sortParam
+        : 'terbaru'
+    setFilter({
+      kategori: params.get('kategori') || '',
+      penulis: params.get('penulis') || '',
+      penerbit: params.get('penerbit') || '',
+      status: params.get('status') || FILTER_KATALOG_BAWAAN.status,
+      sort,
+      hanyaTandai: params.get('tandai') === '1',
+    })
+  }, [])
+
+  return { q, setQ, filter, setFilter, halaman, setHalaman }
+}
+
+export default function Page() {
+  return (
+    <TandaiBukuProvider>
+      <BerandaKonten />
+    </TandaiBukuProvider>
+  )
+}
+
+function BerandaKonten() {
+  const { q, setQ, filter, setFilter, halaman, setHalaman } = useQueryParams()
+  const { kategori, penulis, penerbit, status, sort, hanyaTandai } = filter
+  const ubahFilter = (patch: Partial<FilterKatalog>) => {
+    if ('kategori' in patch) setQ('')
+    setHalaman(1)
+    setFilter((sebelumnya) => ({ ...sebelumnya, ...patch }))
+  }
+
+  const {
+    pengguna,
+    bookIds,
+    sedangMuat: sedangMuatSesi,
+    pesan: pesanTandai,
+    toggle: toggleTandai,
+    sedangMengubah: sedangMenandaiId,
+  } = useTandaiBuku()
+
+  const [statusToko, setStatusToko] = useState<StatusToko | null>(null)
+  const [jumlahTersedia, setJumlahTersedia] = useState(0)
+  const [memuatInfo, setMemuatInfo] = useState(true)
+  const [gagalInfo, setGagalInfo] = useState(false)
+
+  const [books, setBooks] = useState<BukuKartu[]>([])
+  const [facets, setFacets] = useState<Facets>(facetsKosong)
+  const [totalHalaman, setTotalHalaman] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [filterTerbuka, setFilterTerbuka] = useState(false)
+
+  // Penanda muat ulang untuk perubahan buku oleh admin (tambah/ubah/hapus).
+  const [versiData, setVersiData] = useState(0)
+  const [modalTambah, setModalTambah] = useState(false)
+  const [modalKelolaBanner, setModalKelolaBanner] = useState(false)
+  const [statusTerbuka, setStatusTerbuka] = useState(false)
+  // Modal pop-up detail buku: dibuka dari kartu tanpa pindah halaman sehingga
+  // filter & posisi scroll tetap terjaga.
+  const [detailBuku, setDetailBuku] = useState<BukuKartu | null>(null)
+  const [bukuKelola, setBukuKelola] = useState<BukuModalData | null>(null)
+  const [pesanAksi, setPesanAksi] = useState<{
+    jenis: 'success' | 'error' | 'info'
+    teks: string
+  } | null>(null)
+
+  const peran = pengguna?.role ?? null
+  const admin = adminDilarangBelanja(peran)
+  const adminUtama = peran === 'ADMIN_UTAMA'
+  const adalahAdmin = adalahRoleAdmin(peran)
+  const bolehAksiBelanja = bolehTampilAksiBelanja(peran, sedangMuatSesi)
+
+  // Status toko + jumlah judul tersedia untuk sorotan hero.
   useEffect(() => {
     let aktif = true
 
-    // Peran dipakai hanya untuk menampilkan tombol Edit buku bagi admin.
-    fetch('/api/auth', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (aktif) setPeran((data?.user?.role as string) ?? null)
-      })
-      .catch(() => {
-        /* tetap tampil sebagai pengunjung biasa */
-      })
-
-    async function muatBeranda() {
-      setMemuat(true)
-      setGagal(false)
+    async function muatInfoToko() {
+      setMemuatInfo(true)
+      setGagalInfo(false)
       try {
         const [responsToko, responsKatalog] = await Promise.all([
           fetch('/api/store-status', { cache: 'no-store' }),
@@ -84,44 +178,153 @@ export default function Page() {
         const dataKatalog = await responsKatalog.json()
         if (!aktif) return
 
+        const buka = Boolean(dataToko?.isOpen)
         setStatusToko({
-          isOpen: Boolean(dataToko?.isOpen),
+          isOpen: buka,
           activeClosureReason: dataToko?.activeClosureReason ?? null,
           lastUpdated: dataToko?.lastUpdated ?? null,
         })
+        aturTokoBukaTersimpan(buka)
 
-        const daftar: BukuEtalase[] = Array.isArray(dataKatalog?.books)
+        const daftar: BukuKartu[] = Array.isArray(dataKatalog?.books)
           ? dataKatalog.books
           : []
-        setSemuaBuku(
-          daftar.filter(
-            (buku) =>
-              buku.status === 'TERSEDIA' && Number(buku.stockTotal) > 0
-          )
+        // Total berasal dari server (seluruh hasil filter), bukan hanya halaman ini.
+        setJumlahTersedia(
+          typeof dataKatalog?.total === 'number'
+            ? dataKatalog.total
+            : daftar.filter(
+                (buku) => buku.status === 'TERSEDIA' && Number(buku.stockTotal) > 0
+              ).length
         )
       } catch {
         if (aktif) {
-          setGagal(true)
+          setGagalInfo(true)
           setStatusToko(null)
-          setSemuaBuku([])
+          setJumlahTersedia(0)
         }
       } finally {
-        if (aktif) setMemuat(false)
+        if (aktif) setMemuatInfo(false)
       }
     }
 
-    muatBeranda()
+    muatInfoToko()
     return () => {
       aktif = false
     }
+  }, [versiData])
+
+  // Fetch katalog lengkap sesuai filter. Fungsi fetch dibuat di dalam effect
+  // dan status loading selalu dimatikan di finally meskipun request gagal.
+  useEffect(() => {
+    let aktif = true
+    setLoading(true)
+    setError(null)
+
+    async function muatKatalog() {
+      try {
+        const params = new URLSearchParams({
+          q,
+          kategori,
+          penulis,
+          penerbit,
+          status,
+          sort,
+          page: String(halaman),
+        })
+        if (hanyaTandai) params.set('tandai', '1')
+        const res = await fetch(`/api/katalog?${params.toString()}`, {
+          cache: 'no-store',
+        })
+        if (!res.ok) throw new Error('Gagal mengambil data')
+        const data = await res.json()
+        if (!aktif) return
+        const totalHalamanServer =
+          typeof data.totalPages === 'number' && data.totalPages >= 1
+            ? Math.trunc(data.totalPages)
+            : 1
+        setTotalHalaman(totalHalamanServer)
+        if (halaman > totalHalamanServer) {
+          setHalaman(totalHalamanServer)
+          return
+        }
+        setBooks(Array.isArray(data.books) ? data.books : [])
+        setFacets(data.facets ?? facetsKosong)
+      } catch (e: any) {
+        if (aktif) setError(e?.message || 'Terjadi kesalahan')
+      } finally {
+        if (aktif) setLoading(false)
+      }
+    }
+
+    muatKatalog()
+    return () => {
+      aktif = false
+    }
+  }, [q, kategori, penulis, penerbit, status, sort, hanyaTandai, halaman, versiData])
+
+  // Buku ditambah/diubah dari modal global Header (mis. FAB Tambah Buku):
+  // segarkan katalog & ringkasan jumlah judul tersedia.
+  useEffect(() => {
+    function tanganiBukuBerubah() {
+      setVersiData((nilai) => nilai + 1)
+    }
+    window.addEventListener(EVENT_BUKU_BERUBAH, tanganiBukuBerubah)
+    return () => window.removeEventListener(EVENT_BUKU_BERUBAH, tanganiBukuBerubah)
   }, [])
 
-  const etalase = semuaBuku.slice(0, 6)
-  const judulTersedia = semuaBuku.length
+  // Pesan tandaan berasal dari context; teruskan ke slot toast yang sama.
+  useEffect(() => {
+    if (pesanTandai) {
+      setPesanAksi({
+        jenis: pesanTandai.toLowerCase().includes('berhasil') ? 'success' : 'info',
+        teks: pesanTandai,
+      })
+    }
+  }, [pesanTandai])
+
+  // Tautan langsung /?tambah=1 membuka formulir tambah buku untuk admin
+  // (pengganti /admin/buku). Parameter dibersihkan agar tidak membuka ulang
+  // formulir saat halaman dimuat ulang atau tombol kembali ditekan.
+  useEffect(() => {
+    if (sedangMuatSesi || !admin) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('tambah') !== '1') return
+    setModalTambah(true)
+    params.delete('tambah')
+    const sisa = params.toString()
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${sisa ? `?${sisa}` : ''}`
+    )
+  }, [admin, sedangMuatSesi])
+
+  // Saat filter tandaan aktif, daftar juga mengikuti perubahan tandaan
+  // secara langsung tanpa menunggu fetch ulang.
+  const daftarTampil = hanyaTandai ? filterBukuTandaan(books, bookIds) : books
   const tokoBuka = statusToko?.isOpen === true
   const bannerLibur = bannerTokoLibur(statusToko)
-  const adalahAdmin = adalahRoleAdmin(peran)
-  const adminUtama = peran === 'ADMIN_UTAMA'
+
+  const jumlahFilterAktif = hitungFilterAktif(filter)
+
+  const bukaKatalog = () => {
+    gulirKeBagian(ID_BAGIAN_KATALOG)
+  }
+
+  const isiKartuJudul = (
+    <>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
+        Judul Tersedia
+      </p>
+      <p className="mt-1 font-serif text-3xl text-[var(--text-primary)]">
+        {memuatInfo ? '—' : jumlahTersedia}
+      </p>
+      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+        judul tersedia di rak toko
+      </p>
+    </>
+  )
 
   const isiKartuStatus = (
     <>
@@ -204,191 +407,286 @@ export default function Page() {
         </div>
       )}
 
-      {/* ===================== HERO EDITORIAL + SOROTAN TOKO ===================== */}
+      {/* ===================== BANNER HERO + SOROTAN TOKO ===================== */}
       <Section>
-        <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 shadow-sm">
-          {/* Bagian atas: narasi editorial */}
-          <div className="relative p-7 sm:p-10">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--accent-primary)] via-[var(--accent-soft)] to-transparent" />
-            <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[var(--accent-primary)]">
-              Toko Buku Independen · Koleksi Terkurasi
-            </p>
+        <BannerCarousel
+          onKelolaBanner={admin ? () => setModalKelolaBanner(true) : undefined}
+        />
 
-            <h1 className="mt-5 max-w-2xl font-serif text-4xl leading-[1.15] tracking-tight text-[var(--text-primary)] sm:text-5xl lg:text-[3.25rem]">
-              Buku pilihan untuk dibawa pulang,{' '}
-              <span className="text-[var(--accent-primary)]">Minggu pagi.</span>
-            </h1>
-
-            <p className="mt-5 max-w-xl text-sm leading-7 text-[var(--text-secondary)] sm:text-[15px]">
-              Kami merawat koleksi buku{' '}
-              <strong className="font-semibold text-[var(--text-primary)]">original</strong> dan{' '}
-              <strong className="font-semibold text-[var(--text-primary)]">bekas</strong> yang
-              terkurasi satu per satu. Telusuri katalognya lebih dulu, lalu beli
-              langsung di booth CFD Klaten pada hari Minggu pagi.
-            </p>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <a
-                href="/katalog"
-                className="inline-flex items-center justify-center rounded-lg bg-[var(--accent-primary)] px-6 py-3 text-sm font-semibold text-[var(--accent-text)] shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-[var(--accent-primary-hover)] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-              >
-                Jelajahi Katalog Buku
-              </a>
-            </div>
-
-            <div className="mt-8 border-t border-[var(--border-subtle)] pt-4 text-[11px] leading-5 text-[var(--text-secondary)]">
-              Pembelian langsung di booth · bayar tunai atau QRIS di tempat · stok
-              diperbarui setiap hari
-            </div>
+        {gagalInfo && (
+          <div className="mt-4">
+            <AlertBanner
+              type="warning"
+              title="Informasi toko belum dapat dimuat"
+              description="Status toko dan jumlah judul sedang tidak tersedia. Silakan muat ulang halaman beberapa saat lagi."
+            />
           </div>
-
-          {/* Bagian bawah: sorotan toko ringkas, kontras tinggi, menyatu di kartu hero */}
-          <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            {/* Status Toko — interaktif (modal) hanya untuk Admin Utama */}
-            {adminUtama ? (
-              <button
-                type="button"
-                onClick={() => setStatusTerbuka(true)}
-                aria-haspopup="dialog"
-                title="Ubah status toko"
-                className="group w-full cursor-pointer p-5 text-left transition hover:bg-[var(--bg-surface)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[-2px] focus-visible:outline-[var(--accent-primary)] sm:p-6"
-              >
-                {isiKartuStatus}
-                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4">
-                  Ubah status toko <span aria-hidden="true">→</span>
-                </span>
-              </button>
-            ) : (
-              <div className="p-5 sm:p-6">{isiKartuStatus}</div>
-            )}
-
-            {/* Jadwal Pengambilan — informasi booth CFD Klaten */}
-            <div className="p-5 sm:p-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
-                Jadwal Booth
-              </p>
-              <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
-                Setiap Minggu pagi
-              </p>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{TEKS_BOOTH_CFD}</p>
-            </div>
-
-            {/* Judul Tersedia */}
-            <div className="p-5 sm:p-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
-                Judul Tersedia
-              </p>
-              <p className="mt-1 font-serif text-3xl text-[var(--text-primary)]">
-                {memuat ? '—' : judulTersedia}
-              </p>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                judul tersedia di rak toko
-              </p>
-              {adalahAdmin && (
-                <a
-                  href="/admin/buku"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4 transition hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-                >
-                  Kelola Buku <span aria-hidden="true">→</span>
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {gagal && (
-          <AlertBanner
-            type="warning"
-            title="Informasi toko belum dapat dimuat"
-            description="Katalog dan status toko sedang tidak tersedia. Silakan muat ulang halaman beberapa saat lagi."
-          />
         )}
-      </Section>
 
-      {/* ===================== BANNER PROMOSI ===================== */}
-      <Section
-        title="Promo & Berita Terkini"
-        actions={
-          adalahAdmin ? (
+        {/* Sorotan toko ringkas, kontras tinggi, tepat di bawah carousel banner */}
+        <div className="mt-4 grid grid-cols-1 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {/* Status Toko — interaktif (modal) hanya untuk Admin Utama */}
+          {adminUtama ? (
             <button
               type="button"
-              onClick={() => setBannerTerbuka(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 px-4 py-2 text-sm font-semibold text-[var(--accent-primary)] transition hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+              onClick={() => setStatusTerbuka(true)}
+              aria-haspopup="dialog"
+              title="Ubah status toko"
+              className="group w-full cursor-pointer p-5 text-left transition hover:bg-[var(--bg-surface-muted)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[-2px] focus-visible:outline-[var(--accent-primary)] sm:p-6"
             >
-              <span aria-hidden="true">+</span> Tambah Banner
+              {isiKartuStatus}
+              <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4">
+                Ubah status toko <span aria-hidden="true">→</span>
+              </span>
             </button>
-          ) : undefined
-        }
-      >
-        <BannerCarousel />
+          ) : (
+            <div className="p-5 sm:p-6">{isiKartuStatus}</div>
+          )}
+
+          {/* Jadwal Pengambilan — informasi booth CFD Klaten */}
+          <div className="p-5 sm:p-6">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
+              Jadwal Booth
+            </p>
+            <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
+              Setiap Minggu pagi
+            </p>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{TEKS_BOOTH_CFD}</p>
+          </div>
+
+          {/* Judul Tersedia — seluruh kotak dapat diklik untuk admin (seperti Status Toko) */}
+          {adalahAdmin ? (
+            <button
+              type="button"
+              onClick={bukaKatalog}
+              title="Kelola Buku"
+              className="group w-full cursor-pointer p-5 text-left transition hover:bg-[var(--bg-surface-muted)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[-2px] focus-visible:outline-[var(--accent-primary)] sm:p-6"
+            >
+              {isiKartuJudul}
+              <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4">
+                Kelola Buku <span aria-hidden="true">→</span>
+              </span>
+            </button>
+          ) : (
+            <div className="p-5 sm:p-6">{isiKartuJudul}</div>
+          )}
+        </div>
       </Section>
 
-      {/* ===================== ETALASE BUKU ===================== */}
-      <Section title="Koleksi Buku Pilihan" description="Judul yang baru tersedia di rak toko kami.">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-6">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[var(--accent-primary)]">
-              Dari Rak Kami
-            </p>
-          </div>
-          <a
-            href="/katalog"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4 transition hover:text-[var(--text-primary)]"
-          >
-            Lihat semua buku <span aria-hidden="true">→</span>
-          </a>
+      {/* ===================== KATALOG BUKU LENGKAP ===================== */}
+      <Section
+        id={ID_BAGIAN_KATALOG}
+        tabIndex={-1}
+        className="scroll-mt-24 focus:outline-none"
+        title="Katalog Buku"
+      >
+        {/* Pencarian & tombol Filter (filter lengkap ada di pop-up) */}
+        <Card>
+          <CardContent>
+            <div className="flex w-full flex-wrap items-center gap-2">
+              <form
+                role="search"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  setHalaman(1)
+                  setVersiData((nilai) => nilai + 1)
+                }}
+                className="flex min-w-0 w-full items-center gap-2 sm:w-auto"
+              >
+                <input
+                  type="text"
+                  value={q}
+                  onChange={(e) => {
+                    setQ(e.target.value)
+                    setHalaman(1)
+                  }}
+                  placeholder="Cari judul, penulis, atau kode buku..."
+                  className="w-full min-w-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] sm:w-56 lg:w-64"
+                  aria-label="Cari judul, penulis, atau kode buku"
+                />
+                <button
+                  type="submit"
+                  className="shrink-0 rounded-md bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
+                >
+                  Cari
+                </button>
+              </form>
+
+              <button
+                type="button"
+                onClick={() => setFilterTerbuka(true)}
+                aria-haspopup="dialog"
+                className="inline-flex shrink-0 items-center gap-2 rounded-md border border-[var(--border-strong)]/60 bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-semibold text-[var(--text-primary)] transition hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
+              >
+                <IkonFilter className="h-4 w-4" aria-hidden="true" />
+                <span>Filter</span>
+                {jumlahFilterAktif > 0 && (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[11px] font-bold text-[var(--accent-text)]">
+                    {jumlahFilterAktif}
+                  </span>
+                )}
+              </button>
+
+              {/* Nomor halaman di sisi kanan tombol Filter. */}
+              <PaginationKatalog
+                halaman={halaman}
+                totalHalaman={totalHalaman}
+                disabled={loading}
+                onPilih={(nomor) => {
+                  setHalaman(nomor)
+                  gulirKeBagian(ID_BAGIAN_KATALOG)
+                }}
+              />
+            </div>
+            {error && (
+              <NoticeBox variant="warning" className="mt-2">
+                {error}
+              </NoticeBox>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Daftar Buku */}
+        <div>
+          {loading && (
+            <BookGrid aria-busy="true" aria-label="Sedang memuat katalog buku">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <BookCardSkeleton key={i} />
+              ))}
+            </BookGrid>
+          )}
+
+          {!loading && daftarTampil.length === 0 && (
+            <div className="py-8 text-center text-[var(--text-muted)]">
+              <span className="text-xl">Tidak ada buku yang sesuai</span>
+              <NoticeBox variant="muted" className="mx-auto mt-2 max-w-md text-left">
+                Coba filter lain atau kata kunci lain.
+              </NoticeBox>
+            </div>
+          )}
+
+          {!loading && daftarTampil.length > 0 && (
+            <BookGrid>
+              {daftarTampil.map((book) => (
+                <BookCard
+                  key={book.id}
+                  buku={book}
+                  href={`#${ID_BAGIAN_KATALOG}`}
+                  bolehAksiBelanja={bolehAksiBelanja}
+                  admin={admin}
+                  peran={peran}
+                  tokoBuka={statusToko ? statusToko.isOpen : undefined}
+                  terditandai={bookIds.has(book.id)}
+                  onTandai={() => toggleTandai(book.id, book.title)}
+                  sedangMenandai={sedangMenandaiId === book.id}
+                  onBukuBerubah={() => setVersiData((nilai) => nilai + 1)}
+                  onLihatDetail={(buku) => setDetailBuku(buku)}
+                />
+              ))}
+            </BookGrid>
+          )}
         </div>
 
-        {memuat ? (
-          <BookGrid aria-busy="true" aria-label="Sedang memuat koleksi buku">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <BookCardSkeleton key={i} />
-            ))}
-          </BookGrid>
-        ) : etalase.length === 0 ? (
-          <div className="mt-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-6 text-center shadow-sm">
-            <p className="font-serif text-lg text-[var(--text-primary)]">Rak sedang dirapikan</p>
-            <p className="mt-2 text-sm text-[var(--text-secondary)]">
-              Belum ada judul yang tampil. Kembali lagi nanti atau buka katalog
-              untuk melihat koleksi lainnya.
-            </p>
-            <a
-              href="/katalog"
-              className="mt-5 inline-flex rounded-lg border border-[var(--border-subtle)] px-5 py-2 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-muted)]"
-            >
-              Buka Katalog
-            </a>
-          </div>
-        ) : (
-          <BookGrid>
-            {etalase.map((buku) => (
-              <BookCard
-                key={buku.id}
-                buku={buku}
-                href="/katalog"
-                admin={adminDilarangBelanja(peran)}
-                peran={peran}
-                onLihatDetail={(buku) => setDetailBuku(buku)}
-              />
-            ))}
-          </BookGrid>
-        )}
+        {/* Umpan balik aksi admin/tandaan */}
+        <Toast
+          open={Boolean(pesanAksi)}
+          variant={pesanAksi?.jenis ?? 'info'}
+          autoDismissMs={pesanAksi && pesanAksi.jenis !== 'error' ? 4000 : undefined}
+          onClose={() => setPesanAksi(null)}
+        >
+          {pesanAksi?.teks}
+        </Toast>
       </Section>
 
-      {/* Modal detail buku — dibuka dari kartu etalase tanpa pindah halaman. */}
+      {/* Pop-up filter katalog: kategori, penulis, penerbit, status, urutan. */}
+      <ModalFilterKatalog
+        terbuka={filterTerbuka}
+        onTutup={() => setFilterTerbuka(false)}
+        nilai={filter}
+        onUbah={ubahFilter}
+        facets={facets}
+        admin={admin}
+        tampilkanTandai={pengguna?.role === 'CUSTOMER'}
+      />
+
+      {/* Modal detail buku — dibuka dari kartu katalog tanpa pindah halaman. */}
       <ModalDetailBuku
         buku={detailBuku}
         terbuka={Boolean(detailBuku)}
         onTutup={() => setDetailBuku(null)}
-        admin={adalahAdmin}
+        admin={admin}
+        peran={peran}
+        tokoBuka={statusToko ? statusToko.isOpen : undefined}
+        terditandai={Boolean(detailBuku && bookIds.has(detailBuku.id))}
+        sedangMenandai={
+          Boolean(detailBuku) && sedangMenandaiId === detailBuku?.id
+        }
+        onBukuBerubah={() => setVersiData((nilai) => nilai + 1)}
+        onTandai={(detail) => {
+          const id = detail.id
+          if (id) return toggleTandai(id, detail.title ?? undefined)
+        }}
+        onKelola={
+          admin
+            ? (detail) => {
+                setDetailBuku(null)
+                setBukuKelola({
+                  id: detail.id ?? undefined,
+                  code: detail.code ?? null,
+                  title: detail.title ?? null,
+                  author: detail.author ?? null,
+                  publisher: detail.publisher ?? null,
+                  publishYear: detail.publishYear ?? undefined,
+                  imageUrl: detail.imageUrl ?? null,
+                  description: detail.description ?? null,
+                  sellingPrice: detail.sellingPrice ?? 0,
+                  stockTotal: detail.stockTotal ?? 0,
+                  status: detail.status ?? undefined,
+                  discountType: detail.discountType ?? null,
+                  discountValue: detail.discountValue ?? null,
+                  discountStartAt: detail.discountStartAt ?? null,
+                  discountEndAt: detail.discountEndAt ?? null,
+                })
+              }
+            : undefined
+        }
       />
 
-      {/* Modal Tambah Banner — dibuka dari tombol "+ Tambah Banner" di Beranda. */}
-      {adalahAdmin && (
-        <ModalBannerForm
-          terbuka={bannerTerbuka}
-          onTutup={() => setBannerTerbuka(false)}
+      {admin && (
+        <BookFormModal
+          open={modalTambah}
+          mode="tambah"
           peran={peran}
+          onClose={() => setModalTambah(false)}
+          onSaved={async () => {
+            setModalTambah(false)
+            setPesanAksi({ jenis: 'success', teks: 'Buku baru berhasil ditambahkan.' })
+            setVersiData((nilai) => nilai + 1)
+          }}
+        />
+      )}
+
+      {/* Modal Kelola Banner — dibuka dari tombol "Kelola Banner" di area banner. */}
+      {admin && (
+        <ModalKelolaBanner
+          terbuka={modalKelolaBanner}
+          onTutup={() => setModalKelolaBanner(false)}
+          peran={peran}
+        />
+      )}
+
+      {admin && bukuKelola && (
+        <BookFormModal
+          open
+          mode="edit"
+          peran={peran}
+          buku={bukuKelola}
+          onClose={() => setBukuKelola(null)}
+          onSaved={async () => {
+            setBukuKelola(null)
+            setPesanAksi({ jenis: 'success', teks: 'Berhasil memperbarui data buku.' })
+            setVersiData((nilai) => nilai + 1)
+          }}
         />
       )}
 
@@ -412,6 +710,7 @@ export default function Page() {
               activeClosureReason: status.activeClosureReason,
               lastUpdated: status.lastUpdated,
             })
+            aturTokoBukaTersimpan(status.isOpen)
           }}
         />
       )}

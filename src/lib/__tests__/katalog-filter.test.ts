@@ -2,13 +2,26 @@ import { describe, it, expect } from 'vitest'
 import { bangunWhereKatalog, bangunOrderKatalog } from '@/lib/katalogFilter'
 
 describe('Filter katalog', () => {
-  it('memakai status TERSEDIA sebagai default', () => {
-    expect(bangunWhereKatalog({})).toEqual({ status: 'TERSEDIA' })
+  it('Semua (status kosong) sebagai default: tanpa filter status', () => {
+    expect(bangunWhereKatalog({})).toEqual({})
+    expect(bangunWhereKatalog({ status: '' })).toEqual({})
+  })
+
+  it('menyaring status TERSEDIA secara eksplisit', () => {
+    expect(bangunWhereKatalog({ status: 'TERSEDIA' })).toEqual({
+      status: 'TERSEDIA',
+    })
+  })
+
+  it('Aktif = status TERSEDIA dengan stok lebih dari 0', () => {
+    expect(bangunWhereKatalog({ status: 'AKTIF' })).toEqual({
+      status: 'TERSEDIA',
+      stockTotal: { gt: 0 },
+    })
   })
 
   it('menyaring berdasarkan penulis secara case-insensitive', () => {
     expect(bangunWhereKatalog({ penulis: 'Tere Liye' })).toEqual({
-      status: 'TERSEDIA',
       author: { equals: 'Tere Liye', mode: 'insensitive' },
     })
   })
@@ -39,7 +52,6 @@ describe('Filter katalog', () => {
       { idBukuKategori: ['buku-a', 'buku-b', 'buku-a', ' '] }
     )
     expect(where).toEqual({
-      status: 'TERSEDIA',
       AND: [
         {
           OR: [
@@ -54,7 +66,6 @@ describe('Filter katalog', () => {
   it('multi-kategori tanpa baris BookCategory tetap mencocokkan kategori utama', () => {
     const where = bangunWhereKatalog({ kategori: 'kat-1' }, { idBukuKategori: [] })
     expect(where).toEqual({
-      status: 'TERSEDIA',
       AND: [{ OR: [{ categoryId: 'kat-1' }] }],
     })
   })
@@ -68,6 +79,18 @@ describe('Filter katalog', () => {
     expect(where.AND).toEqual([
       { OR: [{ categoryId: 'kat-1' }, { id: { in: ['buku-a'] } }] },
     ])
+  })
+
+  it('menggabungkan status Aktif dengan kategori & kata kunci', () => {
+    const where = bangunWhereKatalog({
+      status: 'AKTIF',
+      kategori: 'kat-1',
+    })
+    expect(where).toEqual({
+      status: 'TERSEDIA',
+      stockTotal: { gt: 0 },
+      categoryId: 'kat-1',
+    })
   })
 
   it('menentukan pengurutan harga dan terbaru', () => {

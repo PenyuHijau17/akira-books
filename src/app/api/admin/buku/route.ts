@@ -9,6 +9,7 @@ import { boleLihatModalLaba, butuhAksesAdmin } from '@/lib/rbac'
 import { catatAudit } from '@/lib/pembayaranServer'
 import {
   dtoBuku,
+  normalisasiCostPriceOpsional,
   normalisasiDaftarIdKategori,
   normalisasiPenerbit,
   normalisasiTahunTerbit,
@@ -141,7 +142,12 @@ export async function POST(request: Request) {
     const categoryIds = normalisasiDaftarIdKategori(body?.categoryIds, categoryId)
 
     // GR-03: hanya Admin Utama yang boleh menetapkan modal per unit.
-    const modal = boleLihatModalLaba(user.role) ? Number(costPrice || 0) : 0
+    // Field ini opsional (form UI tidak lagi menampilkannya); kosong -> null.
+    const cekModal = boleLihatModalLaba(user.role)
+      ? normalisasiCostPriceOpsional(costPrice)
+      : { valid: true, nilai: null }
+    if (!cekModal.valid) return gagal('Harga modal tidak valid', 400)
+    const modal: number | null = cekModal.nilai ?? null
 
     // Buat dengan retry saat bentrok kode unik (dua admin menambah buku bersamaan).
     let book: any = null

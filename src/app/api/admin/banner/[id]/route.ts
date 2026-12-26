@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma'
 import { getSessionUser, type SessionUser } from '@/lib/auth'
 import { buatNotifikasi } from '@/lib/pembayaranServer'
 import { pesanBannerDitolak } from '@/lib/bannerStatus'
+import { ID_BANNER_UTAMA } from '@/lib/bannerUtama'
 import type { Prisma } from '@/generated/prisma/client'
 
 type BannerRecord = {
@@ -148,6 +149,7 @@ export async function PUT(
     }
 
     const bannerRec = banner as BannerRecord
+    const bannerUtama = bannerId === ID_BANNER_UTAMA
 
     // ===== Batal mandiri oleh Admin Biasa (PENDING -> CANCELLED, tanpa notifikasi) =====
     if (action === 'cancel') {
@@ -243,8 +245,9 @@ export async function PUT(
       }
     }
 
-    // Larangan mengubah konten banner yang sudah terbit
-    if (currentStatus === 'ACTIVE' && action === 'edit') {
+    // Larangan mengubah konten banner yang sudah terbit, kecuali Banner Utama
+    // (hero default) yang harus tetap dapat diedit lewat Kelola Banner.
+    if (currentStatus === 'ACTIVE' && action === 'edit' && !bannerUtama) {
       return NextResponse.json(
         {
           error:
@@ -315,6 +318,12 @@ export async function PUT(
       }
 
       case 'deactivate': {
+        if (bannerUtama) {
+          return NextResponse.json(
+            { error: 'Banner utama tidak dapat dinonaktifkan.' },
+            { status: 403 }
+          )
+        }
         if (currentStatus !== 'ACTIVE') {
           return NextResponse.json(
             { error: 'Hanya banner Aktif yang bisa dinonaktifkan' },
@@ -340,14 +349,30 @@ export async function PUT(
       }
 
       case 'edit': {
+        // Nilai string kosong / null pada field opsional berarti dikosongkan;
+        // undefined berarti nilai lama dipertahankan.
+        const teksOpsional = (nilai: unknown) => {
+          if (nilai === undefined) return undefined
+          if (nilai === null) return null
+          const teks = String(nilai).trim()
+          return teks ? teks : null
+        }
+        const judulBaru = teksOpsional(title)
+        const deskripsiBaru = teksOpsional(description)
+        const urlBaru = teksOpsional(url)
+        const gambarBaru =
+          typeof imageUrl === 'string' && imageUrl.trim()
+            ? imageUrl.trim()
+            : bannerRec.imageUrl
+
         updated = await client.banner.update({
           where: { id: bannerId },
           data: {
-            title: title !== undefined ? String(title) : bannerRec.title,
+            title: judulBaru === undefined ? bannerRec.title : judulBaru,
             description:
-              description !== undefined ? String(description) : bannerRec.description,
-            imageUrl: imageUrl !== undefined ? String(imageUrl) : bannerRec.imageUrl,
-            url: url !== undefined ? String(url) : bannerRec.url,
+              deskripsiBaru === undefined ? bannerRec.description : deskripsiBaru,
+            imageUrl: gambarBaru,
+            url: urlBaru === undefined ? bannerRec.url : urlBaru,
           },
         })
         break
@@ -397,6 +422,13 @@ export async function DELETE(
 
     const { id: bannerId } = await params
     const client = prisma()
+
+    if (bannerId === ID_BANNER_UTAMA) {
+      return NextResponse.json(
+        { error: 'Banner utama default tidak dapat dihapus.' },
+        { status: 403 }
+      )
+    }
 
     const banner = await client.banner.findUnique({ where: { id: bannerId } })
     if (!banner) {

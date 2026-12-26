@@ -1,6 +1,6 @@
 // src/app/api/admin/laporan/route.ts
 // Laporan keuangan khusus Admin Utama (FR-REP-001, GR-03).
-// Hanya melayani periode Mingguan dan Bulanan (default Mingguan).
+// Melayani periode Mingguan, Bulanan, dan Tahunan (default Mingguan).
 // Admin Biasa/Customer/Pengunjung wajib mendapat 403 sebelum query database dijalankan.
 
 import { NextResponse } from 'next/server'
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
       !OPSI_PERIODE_LAPORAN.some((opsi) => opsi.value === jenisDiminta)
     ) {
       return gagal(
-        'Jenis periode laporan tidak dikenali. Gunakan mingguan atau bulanan.',
+        'Jenis periode laporan tidak dikenali. Gunakan mingguan, bulanan, atau tahunan.',
         400
       )
     }

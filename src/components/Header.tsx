@@ -6,20 +6,9 @@
 // Otorisasi tetap di server (GR-02); daftar ini hanya pengelompokan UI.
 
 import { useEffect, useState } from "react"
+import dynamic from "next/dynamic"
 import { usePathname } from "next/navigation"
-import {
-  ChartColumn,
-  DatabaseBackup,
-  Megaphone,
-  Menu,
-  ShoppingCart,
-  Sun,
-  Moon,
-  User,
-  Users,
-  X,
-  BookOpen,
-} from "lucide-react"
+import { Moon, Sun, User } from "lucide-react"
 import { EVENT_PROFIL_BERUBAH, EVENT_PROFIL_BUKA } from "@/lib/avatar"
 import { ModalProfilAkun } from "@/components/profil/ModalProfilAkun"
 import { AvatarPengguna } from "@/components/AvatarPengguna"
@@ -27,10 +16,11 @@ import { cropAvatarPengguna } from "@/lib/cropAvatar"
 import { ModalAuth } from "@/components/auth/ModalAuth"
 import { ModalCatatPenjualan } from "@/components/admin/ModalCatatPenjualan"
 import { ModalBackup } from "@/components/admin/ModalBackup"
-import {
-  EVENT_BUKA_CATAT_PENJUALAN,
-  bukaModalCatatPenjualan,
-} from "@/lib/modalPenjualanKlien"
+import { ModalKelolaBanner } from "@/components/admin/ModalKelolaBanner"
+import { EVENT_BUKA_CATAT_PENJUALAN } from "@/lib/modalPenjualanKlien"
+import { beritahuBukuBerubah } from "@/lib/modalBukuKlien"
+import { tampilkanToastGlobal } from "@/lib/toastGlobal"
+import { TumpukanFabAdmin } from "@/components/admin/TumpukanFabAdmin"
 import {
   EVENT_AUTH_BUKA,
   bukaModalAuth,
@@ -39,13 +29,7 @@ import {
   type ModeAuth,
 } from "@/lib/authKlien"
 import { tautanNavigasiUntukPeran } from "@/lib/aksesBelanja"
-import {
-  MODUL_PENJUALAN,
-  adalahRoleAdmin,
-  bolehBukaTautan,
-  daftarMenuAdmin,
-  tautanSedangAktif,
-} from "@/lib/navigasiAdmin"
+import { adalahRoleAdmin, daftarMenuAdmin } from "@/lib/navigasiAdmin"
 import {
   KUNCI_TEMA,
   TEMA_DEFAULT,
@@ -55,6 +39,18 @@ import {
   type TemaAplikasi,
 } from "@/lib/tema"
 import { KELAS_KONTAINER } from "@/lib/tataLetak"
+
+// Form tambah buku dimuat saat FAB Tambah Buku ditekan (hanya admin).
+const BookFormModal = dynamic(
+  () => import("@/components/admin/BookFormModal").then((mod) => mod.BookFormModal),
+  { ssr: false }
+)
+
+// Modal Data Master (kategori, penulis, penerbit) dibuka dari panel Menu Admin.
+const ModalMasterData = dynamic(
+  () => import("@/components/admin/ModalMasterData").then((mod) => mod.ModalMasterData),
+  { ssr: false }
+)
 
 type User = {
   id: string
@@ -67,40 +63,11 @@ type User = {
   role: "PENGUNGGUNG" | "CUSTOMER" | "ADMIN_BIASA" | "ADMIN_UTAMA"
 }
 
-// Gaya tombol ikon navbar (Katalog, Tema) agar kompak dan konsisten.
+// Gaya tombol ikon navbar (Tema) agar kompak dan konsisten.
 const KELAS_TOMBOL_IKON =
   "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition"
 const KELAS_TOMBOL_TEKS =
   "inline-flex items-center gap-2 whitespace-nowrap px-3.5 py-2 rounded-md border transition"
-
-/** Ikon untuk tautan navbar yang diminta tampil sebagai tombol ikon. */
-function ikonUntukHref(href: string) {
-  switch (href) {
-    case "/katalog":
-      return <BookOpen className="h-[18px] w-[18px]" aria-hidden="true" />
-    default:
-      return null
-  }
-}
-
-/** Ikon kiri untuk item di panel Menu Admin. */
-function ikonMenuAdmin(href: string) {
-  const kelas = "h-4 w-4 shrink-0"
-  switch (href) {
-    case "/admin/banner":
-      return <Megaphone className={kelas} aria-hidden="true" />
-    case "/admin/laporan":
-      return <ChartColumn className={kelas} aria-hidden="true" />
-    case "/admin/backup":
-      return <DatabaseBackup className={kelas} aria-hidden="true" />
-    case "/admin/pengguna":
-      return <Users className={kelas} aria-hidden="true" />
-    case "/admin/penjualan-offline":
-      return <ShoppingCart className={kelas} aria-hidden="true" />
-    default:
-      return null
-  }
-}
 
 // --- Ikon dari lucide-react ---
 export default function Header() {
@@ -111,7 +78,10 @@ export default function Header() {
   const [profilTerbuka, setProfilTerbuka] = useState(false)
   const [authTerbuka, setAuthTerbuka] = useState(false)
   const [catatPenjualanTerbuka, setCatatPenjualanTerbuka] = useState(false)
+  const [tambahBukuTerbuka, setTambahBukuTerbuka] = useState(false)
   const [backupTerbuka, setBackupTerbuka] = useState(false)
+  const [bannerTerbuka, setBannerTerbuka] = useState(false)
+  const [masterDataTerbuka, setMasterDataTerbuka] = useState(false)
   const [modeAuth, setModeAuth] = useState<ModeAuth>("masuk")
   const [tema, setTema] = useState<TemaAplikasi>(TEMA_DEFAULT)
 
@@ -211,7 +181,10 @@ export default function Header() {
     setPanelAdminTerbuka(false)
     setProfilTerbuka(false)
     setCatatPenjualanTerbuka(false)
+    setTambahBukuTerbuka(false)
     setBackupTerbuka(false)
+    setBannerTerbuka(false)
+    setMasterDataTerbuka(false)
   }, [pathname])
 
   // Modal Catat Penjualan global: dibuka dari Menu Admin atau tombol pintas
@@ -276,17 +249,13 @@ export default function Header() {
   }
 
   const adalahAdmin = adalahRoleAdmin(user?.role)
-  const menuAdmin = daftarMenuAdmin(user?.role)
-  const tautanMenuAdmin = [...menuAdmin, ...MODUL_PENJUALAN].filter((tautan) =>
-    bolehBukaTautan(user?.role, tautan)
-  )
+  // Menu Admin tidak lagi memuat Catat Penjualan (dipindah ke FAB khusus).
+  const tautanMenuAdmin = daftarMenuAdmin(user?.role)
   const tautanTampil = tautanNavigasiUntukPeran(user?.role, memuat)
 
   // Tautan navigasi berdasarkan href (dihapus "Akun" dari daftar teks)
   const labelUntukHref = (href: string): string => {
     switch (href) {
-      case "/katalog":
-        return "Katalog"
       case "/ditandai":
         return "Ditandai"
       default:
@@ -340,7 +309,6 @@ export default function Header() {
               .map((tautan) => {
                 const aktif = pathname === tautan.href
                 const label = labelUntukHref(tautan.href)
-                const ikon = ikonUntukHref(tautan.href)
                 return (
                   <a
                     key={tautan.href}
@@ -349,14 +317,14 @@ export default function Header() {
                     aria-current={aktif ? "page" : undefined}
                     aria-label={label}
                     className={[
-                      ikon ? KELAS_TOMBOL_IKON : KELAS_TOMBOL_TEKS,
+                      KELAS_TOMBOL_TEKS,
                       aktif
                         ? "border-[var(--accent-soft)] bg-[var(--accent-primary)]/20 text-[var(--accent-soft)]"
                         : "border-[var(--border-strong)]/60 text-[var(--text-primary)]/90 hover:border-[var(--accent-soft)] hover:text-[var(--accent-soft)]",
                       "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]",
                     ].join(" ")}
                   >
-                    {ikon ?? label}
+                    {label}
                   </a>
                 )
               })}
@@ -417,87 +385,23 @@ export default function Header() {
         </div>
       </div>
 
-      {/* FAB + panel cepat (admin) */}
+      {/* Tumpukan FAB admin: Menu Admin (bawah), Tambah Buku, Catat Penjualan (atas). */}
       {adalahAdmin && (
-        <div>
-          {panelAdminTerbuka && (
-            <>
-              <button
-                type="button"
-                aria-label="Tutup panel menu admin"
-                onClick={() => setPanelAdminTerbuka(false)}
-                className="fixed inset-0 z-30 bg-[var(--overlay-strong)]/50"
-              />
-              <div
-                id="panel-menu-admin"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Menu Admin"
-                className="fixed bottom-24 right-6 z-40 max-h-[70vh] w-[min(20rem,calc(100vw-3rem))] overflow-y-auto rounded-xl border border-[var(--border-strong)]/60 bg-[var(--bg-surface)] p-3 text-[var(--text-primary)] shadow-2xl"
-              >
-                <div className="mb-2 border-b border-[var(--border-subtle)] pb-2">
-                  <span className="font-serif text-sm font-bold uppercase tracking-[0.12em] text-[var(--text-primary)]">
-                    Menu Admin
-                  </span>
-                </div>
-
-                <ul className="space-y-1">
-                  {tautanMenuAdmin.map((tautan) => {
-                    const aktif = tautanSedangAktif(pathname, tautan.href)
-                    const ikon = ikonMenuAdmin(tautan.href)
-                    return (
-                      <li key={tautan.href}>
-                        <a
-                          href={tautan.href}
-                          onClick={(event) => {
-                            setPanelAdminTerbuka(false)
-                            if (
-                              tautan.href === "/admin/backup" &&
-                              user?.role === "ADMIN_UTAMA"
-                            ) {
-                              event.preventDefault()
-                              setBackupTerbuka(true)
-                            } else if (tautan.href === "/admin/penjualan-offline") {
-                              event.preventDefault()
-                              bukaModalCatatPenjualan()
-                            }
-                          }}
-                          aria-current={aktif ? "page" : undefined}
-                          className={`flex items-center gap-2.5 rounded-md px-2 py-2 text-sm transition ${
-                            aktif
-                              ? "bg-[var(--bg-surface-muted)] font-semibold text-[var(--text-primary)]"
-                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]"
-                          }`}
-                        >
-                          {ikon}
-                          <span>{tautan.label}</span>
-                        </a>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setPanelAdminTerbuka((buka) => !buka)}
-            aria-expanded={panelAdminTerbuka}
-            aria-controls={panelAdminTerbuka ? "panel-menu-admin" : undefined}
-            aria-haspopup="dialog"
-            aria-label={panelAdminTerbuka ? "Tutup Menu Admin" : "Buka Menu Admin"}
-            title={panelAdminTerbuka ? "Tutup Menu Admin" : "Buka Menu Admin"}
-            className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-3 text-sm font-semibold text-[var(--accent-text)] shadow-[var(--shadow-floating)] transition hover:bg-[var(--accent-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
-          >
-            {panelAdminTerbuka ? (
-                <X className="h-5 w-5" />
-              ) : (
-                <Menu className="h-5 w-5" />
-              )}
-            <span>{panelAdminTerbuka ? "Tutup" : "Menu Admin"}</span>
-          </button>
-        </div>
+        <TumpukanFabAdmin
+          panelTerbuka={panelAdminTerbuka}
+          onTogglePanel={() => setPanelAdminTerbuka((buka) => !buka)}
+          onTutupPanel={() => setPanelAdminTerbuka(false)}
+          pathname={pathname}
+          menu={tautanMenuAdmin}
+          onPilihBanner={() => setBannerTerbuka(true)}
+          onPilihMasterData={() => setMasterDataTerbuka(true)}
+          onPilihBackup={() => setBackupTerbuka(true)}
+          onCatatPenjualan={() => setCatatPenjualanTerbuka(true)}
+          onTambahBuku={() => {
+            setPanelAdminTerbuka(false)
+            setTambahBukuTerbuka(true)
+          }}
+        />
       )}
 
       {/* Modal profil akun — dibuka dari avatar navbar di halaman mana pun. */}
@@ -515,11 +419,44 @@ export default function Header() {
           onTutup={() => setCatatPenjualanTerbuka(false)}
         />
       )}
+      {/* Modal Tambah Buku global — dibuka FAB tanpa navigasi/loading halaman. */}
+      {adalahAdmin && tambahBukuTerbuka && (
+        <BookFormModal
+          open
+          mode="tambah"
+          peran={user?.role}
+          onClose={() => setTambahBukuTerbuka(false)}
+          onSaved={async () => {
+            setTambahBukuTerbuka(false)
+            tampilkanToastGlobal({
+              variant: "success",
+              teks: "Buku baru berhasil ditambahkan.",
+            })
+            beritahuBukuBerubah()
+          }}
+        />
+      )}
+      {/* Modal Data Master — dibuka dari panel Menu Admin tanpa pindah halaman. */}
+      {adalahAdmin && masterDataTerbuka && (
+        <ModalMasterData
+          open
+          onClose={() => setMasterDataTerbuka(false)}
+          onBerubah={() => beritahuBukuBerubah()}
+        />
+      )}
       {/* Modal Backup & Pemulihan — dibuka dari Menu Admin (khusus Admin Utama). */}
       {user?.role === "ADMIN_UTAMA" && (
         <ModalBackup
           terbuka={backupTerbuka}
           onTutup={() => setBackupTerbuka(false)}
+        />
+      )}
+      {/* Modal Kelola Banner — dibuka dari Menu Admin tanpa pindah halaman. */}
+      {adalahAdmin && (
+        <ModalKelolaBanner
+          terbuka={bannerTerbuka}
+          onTutup={() => setBannerTerbuka(false)}
+          peran={user?.role ?? null}
         />
       )}
       {/* Modal auth terpadu — dibuka dari navbar, rute /login dan /register,

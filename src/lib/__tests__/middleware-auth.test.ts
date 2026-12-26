@@ -41,10 +41,10 @@ describe('Middleware — tujuan setelah login', () => {
     expect(tujuanSetelahLoginDariCookie('userRole=ADMIN_BIASA')).toBe('/admin')
   })
 
-  it('mengarahkan pelanggan dan pengunjung ke /katalog', () => {
-    expect(tujuanSetelahLoginDariCookie('akira_session=x; userRole=CUSTOMER')).toBe('/katalog')
-    expect(tujuanSetelahLoginDariCookie('userRole=PENGUNGGUNG')).toBe('/katalog')
-    expect(tujuanSetelahLoginDariCookie('')).toBe('/katalog')
+  it('mengarahkan pelanggan dan pengunjung ke beranda (/)', () => {
+    expect(tujuanSetelahLoginDariCookie('akira_session=x; userRole=CUSTOMER')).toBe('/')
+    expect(tujuanSetelahLoginDariCookie('userRole=PENGUNGGUNG')).toBe('/')
+    expect(tujuanSetelahLoginDariCookie('')).toBe('/')
   })
 })
 

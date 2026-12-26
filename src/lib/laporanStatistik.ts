@@ -37,7 +37,7 @@ const formatTanggal = (tanggal: Date) =>
 
 const formatBulan = (tanggal: Date) =>
   new Intl.DateTimeFormat('id-ID', {
-    month: 'short',
+    month: 'long',
     timeZone: 'UTC',
   }).format(tanggal)
 

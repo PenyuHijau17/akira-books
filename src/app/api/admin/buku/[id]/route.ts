@@ -9,6 +9,7 @@ import { boleLihatModalLaba, butuhAksesAdmin } from '@/lib/rbac'
 import { catatAudit } from '@/lib/pembayaranServer'
 import {
   dtoBuku,
+  normalisasiCostPriceOpsional,
   normalisasiDaftarIdKategori,
   normalisasiPenerbit,
   normalisasiTahunTerbit,
@@ -136,8 +137,11 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       status: statusBukuOtomatis(statusBaru, stockBaru),
     }
     // Admin Biasa tidak boleh menyentuh modal; nilai lama tetap dipertahankan.
+    // Bila field tidak dikirim (form UI tidak lagi memuatnya), nilai lama aman.
     if (bolehModal && body?.costPrice !== undefined && !hanyaNonaktifkan) {
-      data.costPrice = Number(body.costPrice)
+      const cekModal = normalisasiCostPriceOpsional(body.costPrice)
+      if (!cekModal.valid) return gagal('Harga modal tidak valid', 400)
+      data.costPrice = cekModal.nilai ?? null
     }
     if (Number(data.stockTotal) < 0) return gagal('Stok tidak boleh negatif', 400)
 

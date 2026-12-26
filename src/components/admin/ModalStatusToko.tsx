@@ -239,6 +239,15 @@ export function ModalStatusToko({
       }}
       title="Pengaturan Status Toko"
       size="md"
+      headerRight={
+        memuat ? (
+          <Badge variant="neutral">Memeriksa status…</Badge>
+        ) : (
+          <Badge variant={status.isOpen ? 'success' : 'danger'}>
+            {status.isOpen ? 'Toko Buka' : 'Toko Libur'}
+          </Badge>
+        )
+      }
       footer={
         status.isOpen ? (
           <Button
@@ -266,41 +275,14 @@ export function ModalStatusToko({
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
-              Kondisi saat ini
-            </p>
-            <div className="mt-2">
-              {memuat ? (
-                <Badge variant="neutral">Memeriksa status…</Badge>
-              ) : (
-                <Badge variant={status.isOpen ? 'success' : 'danger'}>
-                  {status.isOpen ? 'Toko Buka' : 'Toko Libur'}
-                </Badge>
-              )}
-            </div>
-          </div>
-          <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full"
-            style={{
-              backgroundColor: status.isOpen
-                ? 'var(--status-success-text)'
-                : 'var(--status-danger-text)',
-            }}
-            aria-hidden="true"
-          />
-        </div>
-
         {!status.isOpen && status.activeClosureReason && (
           <NoticeBox variant="warning">Alasan tutup aktif: {status.activeClosureReason}</NoticeBox>
         )}
 
-        {status.isOpen ? (
+        {status.isOpen && (
           <Input
             as="textarea"
             label="Alasan Tutup Toko"
-            helperText={`Wajib diisi saat menutup toko. Contoh: ${CONTOH_ALASAN_TUTUP}`}
             placeholder={CONTOH_ALASAN_TUTUP}
             rows={3}
             value={alasanTutup}
@@ -308,10 +290,6 @@ export function ModalStatusToko({
               setAlasanTutup(event.target.value)
             }}
           />
-        ) : (
-          <NoticeBox variant="warning">
-            Toko sedang tutup. Buka kembali setelah lapak siap melayani pelanggan.
-          </NoticeBox>
         )}
 
         <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4">
@@ -395,7 +373,7 @@ export function ModalStatusToko({
           )}
         </div>
 
-        <p className="text-[11px] leading-5 text-[var(--text-secondary)]">
+        <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-[11px] leading-5 text-[var(--text-secondary)]">
           {status.lastUpdated
             ? `Diperbarui ${toWIBString(status.lastUpdated)} WIB`
             : 'Status toko diperbarui berkala.'}

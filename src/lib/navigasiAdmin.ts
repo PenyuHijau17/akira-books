@@ -34,8 +34,13 @@ export const MODUL_PENJUALAN: TautanAdmin[] = [
 export const MENU_ADMIN: TautanAdmin[] = [
   {
     href: '/admin/banner',
-    label: 'Banner Promo',
+    label: 'Kelola Banner',
     deskripsi: 'Pengajuan dan pengelolaan banner toko.',
+  },
+  {
+    href: '/admin/master-data',
+    label: 'Data Master',
+    deskripsi: 'Kelola kategori, penulis, dan penerbit buku.',
   },
   {
     href: '/admin/laporan',

@@ -18,7 +18,7 @@ export const AMBANG_STOK_MENIPIS = 5
 
 /** Tujuan setelah login: kedua peran admin masuk ke Dashboard Utama. */
 export function tentukanTujuanSetelahLogin(role: unknown): string {
-  return role === 'ADMIN_UTAMA' || role === 'ADMIN_BIASA' ? '/admin' : '/katalog'
+  return role === 'ADMIN_UTAMA' || role === 'ADMIN_BIASA' ? '/admin' : '/'
 }
 
 /** Hanya field stok/status yang dibutuhkan dashboard: sengaja TANPA costPrice/laba (GR-03). */

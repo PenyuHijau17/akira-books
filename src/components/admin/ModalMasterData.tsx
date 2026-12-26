@@ -249,21 +249,35 @@ export function ModalMasterData({
       title="Kelola Data Master"
       size="lg"
       footer={
-        <Button type="button" variant="secondary" onClick={onClose}>
-          Tutup
-        </Button>
+        <form
+          onSubmit={tambah}
+          className="flex w-full flex-col gap-2 sm:flex-row sm:items-end"
+        >
+          <div className="min-w-0 flex-1">
+            <Input
+              label={`Tambah ${label} baru`}
+              placeholder={`Nama ${label.toLowerCase()} baru`}
+              value={namaBaru}
+              onChange={(e) => setNamaBaru(e.target.value)}
+              disabled={menambah}
+            />
+          </div>
+          <Button
+            type="submit"
+            isLoading={menambah}
+            disabled={!namaBaru.trim() || memuat}
+            className="shrink-0"
+          >
+            Tambah
+          </Button>
+        </form>
       }
     >
-      <div className="space-y-4">
-        <p className="text-sm text-[var(--text-secondary)]">
-          Kelola daftar Kategori, Penulis, dan Penerbit. Nama yang sama
-          (termasuk beda huruf besar/kecil) tidak dapat diduplikasi.
-        </p>
-
+      <div className="-mt-4">
         <div
           role="tablist"
           aria-label="Jenis data master"
-          className="flex flex-wrap gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1"
+          className="sticky top-0 z-10 -mx-5 flex flex-wrap gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-2.5 sm:-mx-6 sm:px-6"
         >
           {JENIS_MASTER.map((jenis) => {
             const aktif = tab === jenis
@@ -283,7 +297,7 @@ export function ModalMasterData({
                 onKeyDown={tanganiTombolTab}
                 className={`flex-1 rounded-md px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
                   aktif
-                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm"
+                    ? "bg-[var(--bg-surface-muted)] text-[var(--text-primary)] shadow-sm"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -300,31 +314,8 @@ export function ModalMasterData({
           role="tabpanel"
           id={`${idDasar}-panel-${tab}`}
           aria-labelledby={`${idDasar}-tab-${tab}`}
-          className="space-y-4"
+          className="space-y-4 pt-4"
         >
-          <form
-            onSubmit={tambah}
-            className="flex flex-col gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3 sm:flex-row sm:items-end"
-          >
-            <div className="min-w-0 flex-1">
-              <Input
-                label={`Tambah ${label} baru`}
-                placeholder={`Nama ${label.toLowerCase()} baru`}
-                value={namaBaru}
-                onChange={(e) => setNamaBaru(e.target.value)}
-                disabled={menambah}
-              />
-            </div>
-            <Button
-              type="submit"
-              isLoading={menambah}
-              disabled={!namaBaru.trim() || memuat}
-              className="shrink-0"
-            >
-              Tambah
-            </Button>
-          </form>
-
           {galatMuat && <NoticeBox variant="warning">{galatMuat}</NoticeBox>}
 
           {memuat && daftar.length === 0 && (
@@ -340,7 +331,7 @@ export function ModalMasterData({
           )}
 
           {daftar.length > 0 && (
-            <ul className="max-h-80 space-y-2 overflow-y-auto pr-1">
+            <ul className="space-y-2">
               {daftar.map((item) => {
                 const sedangEdit = idEdit === item.id
                 const dipakai = item.jumlahBuku > 0

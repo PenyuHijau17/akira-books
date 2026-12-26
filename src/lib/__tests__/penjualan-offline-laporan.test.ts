@@ -191,21 +191,31 @@ describe('Tahap 11 — periode laporan WIB (BR-009/NFR-06)', () => {
     expect(() => parsePeriodeLaporan('harian', '2026-02-31', sekarang)).toThrow()
     expect(() => parsePeriodeLaporan('bulanan', '2026-13', sekarang)).toThrow()
     expect(() => parsePeriodeLaporan('mingguan', '2026', sekarang)).toThrow()
+    expect(() => parsePeriodeLaporan('tahunan', '26', sekarang)).toThrow()
   })
 
-  it('default periode laporan adalah mingguan dengan opsi Mingguan dan Bulanan', async () => {
+  it('default periode laporan adalah mingguan dengan opsi Mingguan, Bulanan, dan Tahunan', async () => {
     const mod = await import('@/lib/penjualanOffline')
     expect(mod.PERIODE_DEFAULT_LAPORAN).toBe('mingguan')
     const nilai = mod.OPSI_PERIODE_LAPORAN.map((opsi) => opsi.value)
-    expect(nilai).toEqual(['mingguan', 'bulanan'])
+    expect(nilai).toEqual(['mingguan', 'bulanan', 'tahunan'])
     expect(mod.OPSI_PERIODE_LAPORAN.map((opsi) => opsi.label)).toEqual([
       'Mingguan',
       'Bulanan',
+      'Tahunan',
     ])
     expect(nilai).not.toContain('harian')
-    expect(nilai).not.toContain('tahunan')
+    expect(nilai).toContain('tahunan')
     const bawaan = parsePeriodeLaporan('', undefined, sekarang)
     expect(bawaan.jenis).toBe('mingguan')
+  })
+
+  it('periode tahunan memakai label tahun dan format YYYY', () => {
+    const tahun = parsePeriodeLaporan('tahunan', '2025', sekarang)
+    expect(tahun.jenis).toBe('tahunan')
+    expect(tahun.label).toBe('2025')
+    expect(tahun.mulai.toISOString()).toBe('2024-12-31T17:00:00.000Z')
+    expect(tahun.sampai.toISOString()).toBe('2025-12-31T17:00:00.000Z')
   })
 
   it('periode mingguan mengikuti Senin–Minggu WIB dari tanggal acuan', () => {

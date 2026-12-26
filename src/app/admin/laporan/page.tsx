@@ -4,10 +4,11 @@
 // Dashboard laporan keuangan khusus Admin Utama (FR-REP-001).
 // GR-02/GR-03: akses divalidasi server; halaman ini tidak merender rincian laba,
 // modal, atau refund. Penyaringan payload dilakukan di src/lib/laporanTampilan.ts.
-// Tahap 14 lanjutan: periode Mingguan/Bulanan, panel statistik (tren Online vs Offline +
-// Top 5 buku), dan riwayat transaksi dipaginasi 20 per halaman.
+// Tahap 14 lanjutan: periode Mingguan/Bulanan/Tahunan, panel statistik (tren Online vs
+// Offline + Top 5 buku + Top Pembeli), dan riwayat transaksi dipaginasi 20 per halaman.
 
 import { useCallback, useEffect, useState } from 'react'
+import { HelpCircle } from 'lucide-react'
 import {
   Badge,
   BookGrid,
@@ -29,6 +30,7 @@ import { PilihPembeli } from '@/components/admin/PilihPembeli'
 import { PilihBukuCombobox } from '@/components/PilihBukuCombobox'
 import { KartuTransaksiPenjualan } from '@/components/admin/KartuTransaksiPenjualan'
 import { ModalAkunPembeli } from '@/components/admin/ModalAkunPembeli'
+import { BarisPengguna } from '@/components/admin/BarisPengguna'
 import { hitungDiskonTransaksi, labelPersenDiskon } from '@/lib/diskon'
 import {
   EVENT_PENJUALAN_BERUBAH,
@@ -147,16 +149,16 @@ function GrafikTren({ titik }: { titik: TitikStatistikTampilan[] }) {
 
   return (
     <div className="w-full min-w-0 max-w-full">
-      <div className="flex items-end gap-1 overflow-x-auto pb-1">
+      <div className="flex items-end gap-1.5 overflow-x-auto pb-1">
         {titik.map((t, indeks) => {
           const total = t.online + t.offline
           return (
             <div
               key={`${t.label}-${indeks}`}
-              className="flex min-w-[24px] flex-1 flex-col items-center gap-1"
+              className="flex min-w-[72px] flex-1 flex-col items-stretch gap-1"
               title={`${t.label} — Online ${rupiah(t.online)}, Offline ${rupiah(t.offline)}`}
             >
-              <div className="flex h-36 w-full items-end justify-center gap-[3px] border-b border-[var(--border-subtle)] px-[2px]">
+              <div className="flex h-24 w-full items-end justify-center gap-[3px] border-b border-[var(--border-subtle)] px-1">
                 <div
                   role="img"
                   aria-label={`Online ${t.label}: ${rupiah(t.online)}`}
@@ -182,12 +184,14 @@ function GrafikTren({ titik }: { titik: TitikStatistikTampilan[] }) {
                   }}
                 />
               </div>
-              <span className="whitespace-nowrap text-[9px] font-medium text-[var(--text-secondary)]">
-                {t.label}
-              </span>
-              <span className="text-[9px] text-[var(--text-muted)]">
-                {rupiah(total)}
-              </span>
+              <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-1 py-1 text-center leading-tight">
+                <span className="block whitespace-nowrap text-[11px] font-bold text-[var(--text-primary)]">
+                  {t.label}
+                </span>
+                <span className="block whitespace-nowrap text-[10px] tabular-nums text-[var(--text-secondary)]">
+                  {rupiah(total)}
+                </span>
+              </div>
             </div>
           )
         })}
@@ -311,6 +315,10 @@ export default function HalamanLaporanKeuangan() {
   const [diizinkan, setDiizinkan] = useState<boolean | null>(null)
   const [jenis, setJenis] = useState<string>(PERIODE_DEFAULT_LAPORAN)
   const [tanggalFilter, setTanggalFilter] = useState('')
+  // Tanggal WIB diisi hanya di useEffect (client) agar render/prerender tidak
+  // memanggil new Date() yang memicu error Cache Components.
+  const [tanggalHariIni, setTanggalHariIni] = useState('')
+  const [bantuanTerbuka, setBantuanTerbuka] = useState(false)
   const [laporan, setLaporan] = useState<LaporanTampilan | null>(null)
   const [sedangMemuat, setSedangMemuat] = useState(true)
 
@@ -370,6 +378,7 @@ export default function HalamanLaporanKeuangan() {
         setPeran(peranPengguna)
         setDiizinkan(peranPengguna === 'ADMIN_UTAMA')
         const hariIni = tanggalWIBHariIni()
+        setTanggalHariIni(hariIni)
         setTanggalFilter(hariIni)
       } catch {
         if (aktif) setDiizinkan(false)
@@ -747,6 +756,7 @@ export default function HalamanLaporanKeuangan() {
     const hariIni = tanggalWIBHariIni()
     if (terpilih === 'mingguan') setTanggalFilter(hariIni)
     if (terpilih === 'bulanan') setTanggalFilter(hariIni.slice(0, 7))
+    if (terpilih === 'tahunan') setTanggalFilter(hariIni.slice(0, 4))
   }
 
   function terapkanFilter() {
@@ -772,17 +782,90 @@ export default function HalamanLaporanKeuangan() {
     : []
 
   const pakaiTanggal = jenis === 'mingguan'
-  const petunjukPeriode =
-    jenis === 'mingguan'
-      ? 'Rentang Senin–Minggu dihitung dari tanggal yang dipilih.'
-      : 'Ringkasan seluruh hari pada bulan yang dipilih (WIB).'
+  const tahunIni = Number(tanggalHariIni.slice(0, 4)) || 0
+  const tahunTerpilih = Number(tanggalFilter.slice(0, 4)) || tahunIni
+  const opsiTahun = (
+    tahunTerpilih > 0
+      ? Array.from(
+          new Set([tahunTerpilih, ...Array.from({ length: 6 }, (_, i) => tahunIni - i)])
+        )
+      : []
+  )
+    .filter((tahun) => tahun >= 2000)
+    .sort((a, b) => b - a)
 
   return (
     <Page>
       <PageHeader
-        title="Laporan Keuangan"
-        notice="Ringkasan mingguan atau bulanan dalam zona waktu WIB (Asia/Jakarta). Pemasukan berasal dari pembayaran terverifikasi; penjualan dihitung saat buku diserahkan atau penjualan offline dicatat."
-        noticeVariant="muted"
+        title={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>Laporan Keuangan</span>
+            <span className="relative inline-flex">
+              <button
+                type="button"
+                onClick={() => setBantuanTerbuka((terbuka) => !terbuka)}
+                aria-label="Keterangan zona waktu dan cara hitung laporan"
+                aria-expanded={bantuanTerbuka}
+                aria-controls="bantuan-laporan-keuangan"
+                className="inline-grid h-6 w-6 place-items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] align-middle text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+              >
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              </button>
+              {bantuanTerbuka && (
+                <span
+                  id="bantuan-laporan-keuangan"
+                  role="region"
+                  aria-label="Keterangan zona waktu dan cara hitung laporan"
+                  className="absolute left-0 top-8 z-30 block w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs font-normal leading-relaxed text-[var(--text-secondary)] shadow-[var(--shadow-soft)]"
+                >
+                  Ringkasan mingguan, bulanan, atau tahunan dihitung dalam zona waktu WIB
+                  (Asia/Jakarta). Pemasukan berasal dari pembayaran terverifikasi; penjualan
+                  dihitung saat buku diserahkan atau penjualan offline dicatat.
+                </span>
+              )}
+            </span>
+          </span>
+        }
+        footer={
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+            <Input
+              as="select"
+              label="Periode"
+              value={jenis}
+              onChange={(e) => gantiJenis(e.target.value)}
+              options={OPSI_PERIODE_LAPORAN.map((opsi) => ({
+                value: opsi.value,
+                label: opsi.label,
+              }))}
+            />
+            {jenis === 'tahunan' ? (
+              <Input
+                as="select"
+                label="Tahun"
+                value={String(tahunTerpilih)}
+                onChange={(e) => setTanggalFilter(e.target.value)}
+                options={opsiTahun.map((tahun) => ({
+                  value: String(tahun),
+                  label: String(tahun),
+                }))}
+              />
+            ) : (
+              <Input
+                type={pakaiTanggal ? 'date' : 'month'}
+                label={jenis === 'mingguan' ? 'Tanggal dalam minggu' : 'Bulan'}
+                value={tanggalFilter}
+                onChange={(e) => setTanggalFilter(e.target.value)}
+              />
+            )}
+            <Button
+              onClick={terapkanFilter}
+              isLoading={sedangMemuat}
+              className="h-[38px] w-full md:w-auto"
+            >
+              Tampilkan Laporan
+            </Button>
+          </div>
+        }
       />
 
       {sesiBerakhir && (
@@ -797,61 +880,9 @@ export default function HalamanLaporanKeuangan() {
         </Section>
       )}
 
-      <Section title="Filter & Tampilkan Laporan">
-        <Card>
-          <CardContent style={{ display: 'grid', gap: '0.5rem' }}>
-            {/* Grid tiga kolom dengan alignment atas yang sama. Teks bantuan
-                diletakkan di slot tetap di bawah grid agar tinggi kolom tidak
-                berubah saat periode diganti (tidak ada tombol naik-turun). */}
-            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
-              <Input
-                as="select"
-                label="Periode"
-                value={jenis}
-                onChange={(e) => gantiJenis(e.target.value)}
-                options={OPSI_PERIODE_LAPORAN.map((opsi) => ({
-                  value: opsi.value,
-                  label: opsi.label,
-                }))}
-              />
-              <Input
-                type={pakaiTanggal ? 'date' : 'month'}
-                label={
-                  jenis === 'mingguan'
-                    ? 'Tanggal dalam minggu'
-                    : 'Bulan'
-                }
-                value={tanggalFilter}
-                onChange={(e) => setTanggalFilter(e.target.value)}
-              />
-              <Button
-                onClick={terapkanFilter}
-                isLoading={sedangMemuat}
-                className="h-[38px] w-full md:w-auto"
-              >
-                Tampilkan Laporan
-              </Button>
-            </div>
-            <p
-              className="m-0 min-h-5 text-xs leading-5 text-[var(--text-secondary)]"
-              aria-live="polite"
-            >
-              {petunjukPeriode}
-            </p>
-          </CardContent>
-        </Card>
-      </Section>
-
       {laporan && (
         <Section title="Ringkasan & Riwayat Transaksi">
           <>
-            <div
-              style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '1rem' }}
-            >
-              <Badge variant="info">Periode {laporan.periode.label}</Badge>
-              <Badge variant="neutral">Zona Waktu {laporan.periode.zonaWaktu}</Badge>
-            </div>
-
             <Card>
               <CardHeader>
                 <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.05rem' }}>
@@ -903,35 +934,28 @@ export default function HalamanLaporanKeuangan() {
             </Card>
 
             <div className="mt-4 grid min-w-0 gap-4">
-              <Card className="min-w-0 overflow-hidden">
-                <CardHeader>
-                  <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
-                    Tren Pemasukan Online vs Offline
-                  </h2>
-                </CardHeader>
+              <Card>
                 <CardContent className="min-w-0">
                   <GrafikTren titik={laporan.statistik.titik} />
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: '1rem',
-                      marginTop: '0.9rem',
-                      fontSize: '0.85rem',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]">
                     <span>
-                      Online: <strong>{rupiah(laporan.statistik.saluran.online)}</strong>
+                      Online:{' '}
+                      <strong className="tabular-nums text-[var(--text-primary)]">
+                        {rupiah(laporan.statistik.saluran.online)}
+                      </strong>
                     </span>
                     <span>
-                      Offline: <strong>{rupiah(laporan.statistik.saluran.offline)}</strong>
+                      Offline:{' '}
+                      <strong className="tabular-nums text-[var(--text-primary)]">
+                        {rupiah(laporan.statistik.saluran.offline)}
+                      </strong>
                     </span>
                   </div>
                 </CardContent>
               </Card>
 
               <div className="grid min-w-0 gap-4">
-                <Card className="min-w-0 overflow-hidden">
+                <Card style={{ minWidth: 0, overflow: 'hidden' }}>
                   <CardHeader>
                     <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
                       Top 5 Buku Terlaris
@@ -953,9 +977,10 @@ export default function HalamanLaporanKeuangan() {
                             >
                               <BookCard
                                 buku={kartu}
-                                href="/katalog"
+                                href="/#katalog"
                                 admin
                                 tanpaAksiAdmin
+                                peran={peran}
                                 onLihatDetail={(buku) => setDetailBuku(buku)}
                               />
                               <span className="pointer-events-none absolute right-2 top-2 z-20 inline-flex items-center rounded-full border border-white/20 bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
@@ -972,7 +997,7 @@ export default function HalamanLaporanKeuangan() {
                   </CardContent>
                 </Card>
 
-                <Card className="min-w-0 overflow-hidden">
+                <Card style={{ minWidth: 0, overflow: 'hidden' }}>
                   <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
@@ -1009,35 +1034,32 @@ export default function HalamanLaporanKeuangan() {
                       </NoticeBox>
                     ) : (
                       daftarTopPembeli.map((pembeli, indeks) => (
-                        <button
+                        <BarisPengguna
                           key={pembeli.pembeliId}
-                          type="button"
+                          pengguna={{
+                            nama: pembeli.nama,
+                            email: pembeli.email || 'Tanpa email',
+                          }}
                           onClick={() => setPembeliTerpilih(pembeli)}
-                          aria-label={`Lihat akun pembeli ${pembeli.nama}`}
-                          className="flex w-full items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-                        >
-                          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[var(--bg-surface-muted)] text-[10px] font-bold text-[var(--accent-primary)]">
-                            {indeks + 1}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[0.82rem] font-semibold text-[var(--text-primary)]">
-                              {pembeli.nama}
+                          ariaLabel={`Lihat akun pembeli ${pembeli.nama}`}
+                          kiri={
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--bg-surface-muted)] text-[11px] font-bold text-[var(--accent-primary)]">
+                              {indeks + 1}
                             </span>
-                            <span className="block truncate text-[0.7rem] text-[var(--text-muted)]">
-                              {pembeli.email || 'Tanpa email'}
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-right text-[0.75rem] font-semibold text-[var(--text-primary)]">
-                            {tabTopPembeli === 'jumlah'
-                              ? `${pembeli.jumlahTransaksi} transaksi`
-                              : rupiah(pembeli.totalNominal)}
-                            <span className="block text-[0.65rem] font-normal text-[var(--text-muted)]">
+                          }
+                          kanan={
+                            <span className="shrink-0 text-right text-[0.75rem] font-semibold leading-snug text-[var(--text-primary)]">
                               {tabTopPembeli === 'jumlah'
-                                ? `${pembeli.totalUnit} unit · ${rupiah(pembeli.totalNominal)}`
-                                : `${pembeli.jumlahTransaksi} transaksi · ${pembeli.totalUnit} unit`}
+                                ? `${pembeli.jumlahTransaksi} transaksi`
+                                : rupiah(pembeli.totalNominal)}
+                              <span className="block text-[0.65rem] font-normal text-[var(--text-muted)]">
+                                {tabTopPembeli === 'jumlah'
+                                  ? `${pembeli.totalUnit} unit · ${rupiah(pembeli.totalNominal)}`
+                                  : `${pembeli.jumlahTransaksi} transaksi · ${pembeli.totalUnit} unit`}
+                              </span>
                             </span>
-                          </span>
-                        </button>
+                          }
+                        />
                       ))
                     )}
                   </CardContent>
@@ -1310,6 +1332,7 @@ export default function HalamanLaporanKeuangan() {
         terbuka={Boolean(detailBuku)}
         onTutup={() => setDetailBuku(null)}
         admin
+        peran={peran}
       />
 
       {/* Modal Edit Transaksi — khusus Admin Utama (verifikasi kata sandi di server). */}
@@ -1567,7 +1590,7 @@ export default function HalamanLaporanKeuangan() {
             <Input
               type="date"
               label="Tanggal Pembelian"
-              max={tanggalWIBHariIni()}
+              max={tanggalHariIni || undefined}
               value={edit.tanggalPembelian}
               onChange={(e) =>
                 setEdit({ ...edit, tanggalPembelian: e.target.value })

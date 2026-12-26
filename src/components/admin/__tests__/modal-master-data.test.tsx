@@ -9,13 +9,17 @@ describe('ModalMasterData', () => {
     )
 
     expect(html).toContain('Kelola Data Master')
+    expect(html).not.toContain('Kelola daftar Kategori')
     expect(html).toContain('role="tablist"')
     expect(html).toContain('role="tab"')
     expect(html).toContain('Kategori')
     expect(html).toContain('Penulis')
     expect(html).toContain('Penerbit')
     expect(html).toContain('Tambah Kategori baru')
-    expect(html).toContain('Tutup')
+    expect(html).toContain('Tambah')
+    expect(html).toContain('sticky top-0')
+    expect(html).toContain('sticky bottom-0')
+    expect(html).not.toMatch(/>\s*Tutup\s*</)
   })
 
   it('menampilkan daftar dengan aksi ubah dan hapus; hapus nonaktif bila masih dipakai', () => {

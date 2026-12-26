@@ -12,6 +12,20 @@ export type JenisSumberGambar = 'kosong' | 'data' | 'url'
 /** Awalan data URL gambar base64 yang umum dipakai admin. */
 const AWALAN_DATA_GAMBAR = 'data:image/'
 
+export const LABEL_GAMBAR_UNGGAHAN_LOKAL = 'Gambar unggahan lokal'
+
+/**
+ * Teks sumber gambar yang aman ditampilkan di kartu daftar banner.
+ * Data URL `data:image/...` tidak pernah ditampilkan mentah; diganti label
+ * pendek. URL biasa dikembalikan apa adanya agar dipotong oleh CSS `truncate`.
+ */
+export function teksSumberGambar(nilai: unknown): string {
+  const teks = typeof nilai === 'string' ? nilai.trim() : ''
+  if (!teks) return ''
+  if (jenisSumberGambar(teks) === 'data') return LABEL_GAMBAR_UNGGAHAN_LOKAL
+  return teks
+}
+
 /** Deteksi jenis sumber gambar dari nilai mentah kolom URL Gambar. */
 export function jenisSumberGambar(nilai: unknown): JenisSumberGambar {
   const teks = typeof nilai === 'string' ? nilai.trim() : ''

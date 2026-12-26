@@ -1,19 +1,32 @@
 "use client"
 
 // src/components/BannerCarousel.tsx
-// Carousel banner promosi untuk halaman publik.
+// Carousel banner promosi di area hero Beranda.
+// Banner ke-1 adalah Banner Utama (hero default) yang selalu tampil dan dapat
+// diedit lewat Kelola Banner; banner lain menyusul di belakangnya.
 // Aturan (BR/FR-BNR):
 // - Hanya menampilkan banner berstatus ACTIVE dari /api/kbanner
 // - Autoplay, berhenti saat hover / sentuh
-// - Overlay blur di sisi kiri agar teks terbaca
-// - Tanpa tombol CTA dan tanpa panah: navigasi lewat titik indikator / geser
-// - Titik indikator aktif memanjang menjadi pil dengan transisi halus
+// - Overlay gradien gelap agar teks selalu kontras di atas gambar apa pun
+// - Teks & tautan tujuan banner dapat diklik (eksternal buka tab baru, lokal internal)
+// - Tanpa panah: navigasi lewat titik indikator / geser
+// - Titik indikator dibungkus pill gelap semi-transparan agar selalu terlihat
 // - Jika hanya 1 banner: tampil statis tanpa navigasi
-// - Jika 0 banner: tidak merender apa pun
+// - Tombol "Kelola Banner" tampil di pojok kanan atas area banner bila diminta
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { kelasTitikBanner } from "@/lib/carouselBanner"
+import Link from "next/link"
+import { Megaphone } from "lucide-react"
+import { kelasTitikBanner, tujuanTautanBanner } from "@/lib/carouselBanner"
 import { EVENT_BANNER_BERUBAH } from "@/lib/modalBannerKlien"
+import {
+  BANNER_UTAMA_BAWAAN,
+  FOOTNOTE_BANNER_UTAMA,
+  ID_BANNER_UTAMA,
+  KICKER_BANNER_UTAMA,
+  adalahGambarBannerUtama,
+  pecahJudulBannerUtama,
+} from "@/lib/bannerUtama"
 
 type Banner = {
   id: string
@@ -23,17 +36,27 @@ type Banner = {
   url?: string | null
 }
 
-const AUTOPLAY_MS = 5000
+type Props = {
+  /** Bila diisi (mis. admin), tampilkan tombol "Kelola Banner" di pojok kanan atas. */
+  onKelolaBanner?: () => void
+}
 
-export default function BannerCarousel() {
-  const [banners, setBanners] = useState<Banner[]>([])
+/** Interval autoplay carousel banner (ms); diekspor agar dapat diuji. */
+export const AUTOPLAY_MS = 3500
+
+const KELAS_TOMBOL_KELOLA =
+  "absolute right-3 top-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-[var(--accent-primary)] px-3 py-1.5 text-[11px] font-bold text-[var(--accent-text)] shadow-[var(--shadow-floating)] transition hover:bg-[var(--accent-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:right-4 sm:top-4 sm:px-4 sm:py-2 sm:text-xs"
+
+export default function BannerCarousel({ onKelolaBanner }: Props) {
+  // Banner Utama (hero default) langsung tampil sejak render pertama agar area
+  // hero tidak kosong sebelum /api/kbanner selesai dimuat.
+  const [banners, setBanners] = useState<Banner[]>([BANNER_UTAMA_BAWAAN])
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
-  const [loaded, setLoaded] = useState(false)
   const [versi, setVersi] = useState(0)
   const touchStartX = useRef<number | null>(null)
 
-  // Muat ulang banner setelah banner baru ditambahkan lewat modal di Beranda.
+  // Muat ulang banner setelah banner baru ditambahkan/diubah lewat modal admin.
   useEffect(() => {
     function segarkan() {
       setVersi((v) => v + 1)
@@ -52,12 +75,11 @@ export default function BannerCarousel() {
         if (!res.ok) throw new Error("Gagal memuat banner")
         const data = await res.json()
         if (aktif) {
-          setBanners(Array.isArray(data?.banners) ? data.banners : [])
+          const daftar = Array.isArray(data?.banners) ? data.banners : []
+          setBanners(daftar.length > 0 ? daftar : [BANNER_UTAMA_BAWAAN])
         }
       } catch {
-        if (aktif) setBanners([])
-      } finally {
-        if (aktif) setLoaded(true)
+        if (aktif) setBanners([BANNER_UTAMA_BAWAAN])
       }
     }
 
@@ -106,8 +128,29 @@ export default function BannerCarousel() {
     setPaused(false)
   }
 
-  // Tidak merender apa pun jika belum ada banner
-  if (!loaded || banners.length === 0) return null
+  // Tidak ada banner aktif: admin tetap diberi akses Kelola Banner di Beranda.
+  if (banners.length === 0) {
+    if (!onKelolaBanner) return null
+    return (
+      <section
+        className="relative flex min-h-28 w-full items-center justify-center overflow-hidden rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6"
+        aria-label="Banner promosi"
+      >
+        <p className="text-center text-sm text-[var(--text-secondary)]">
+          Belum ada banner aktif.
+        </p>
+        <button
+          type="button"
+          onClick={onKelolaBanner}
+          aria-haspopup="dialog"
+          className={KELAS_TOMBOL_KELOLA}
+        >
+          <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
+          Kelola Banner
+        </button>
+      </section>
+    )
+  }
 
   const banyak = banners.length > 1
 
@@ -120,63 +163,190 @@ export default function BannerCarousel() {
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <div className="relative h-56 w-full overflow-hidden sm:h-72 md:h-96">
+      <div className="relative h-72 w-full overflow-hidden sm:h-80 md:h-96">
         {/* Trek horizontal: bergeser mulus saat titik, auto-slide, atau swipe */}
         <div
           className="flex h-full w-full transition-transform duration-500 ease-out"
           style={{ transform: `translateX(-${index * 100}%)` }}
         >
-          {banners.map((b, i) => (
-            <div
-              key={b.id}
-              className="relative h-full w-full shrink-0"
-              aria-hidden={i !== index}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={b.imageUrl}
-                alt={b.title || "Banner promosi Akira Books"}
-                className="h-full w-full object-cover"
-                draggable={false}
-              />
+          {banners.map((b, i) => {
+            const tujuan = tujuanTautanBanner(b.url)
+            const bannerUtama =
+              b.id === ID_BANNER_UTAMA || adalahGambarBannerUtama(b.imageUrl)
+            const pakaiGradienUtama =
+              adalahGambarBannerUtama(b.imageUrl) || !String(b.imageUrl || '').trim()
+            const judulUtama = String(b.title || '')
+            const pecahanJudul = pecahJudulBannerUtama(judulUtama)
+            const isiSlide = (
+              <>
+                {bannerUtama ? (
+                  /* Banner Utama (hero default): konten hero lama dipertahankan dan
+                     dapat diedit lewat Kelola Banner. Latar gradien bawaan dipakai
+                     selama gambar masih berupa sentinel default:hero. */
+                  <div className="relative h-full w-full overflow-hidden bg-[radial-gradient(circle_at_top_left,_var(--accent-primary)_0%,_#111827_55%,_#05070c_100%)] text-white">
+                    {!pakaiGradienUtama && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={b.imageUrl}
+                        alt={b.title || "Banner promosi Akira Books"}
+                        className="absolute inset-0 h-full w-full object-cover"
+                        draggable={false}
+                      />
+                    )}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/70 via-black/40 to-transparent"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--accent-soft)] via-[var(--accent-primary)] to-transparent"
+                    />
+                    <div className="relative flex h-full flex-col justify-center gap-2 p-6 pb-14 sm:gap-2.5 sm:p-10 sm:pb-16">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[var(--accent-soft)] sm:text-[11px]">
+                        {KICKER_BANNER_UTAMA}
+                      </p>
+                      {judulUtama && (
+                        <h1 className="max-w-2xl font-serif text-2xl font-semibold leading-[1.15] tracking-tight text-white drop-shadow sm:text-3xl md:text-4xl">
+                          {pecahanJudul.aksen ? (
+                            <>
+                              {pecahanJudul.awal}
+                              <span className="text-[var(--accent-soft)]">
+                                {pecahanJudul.aksen}
+                              </span>
+                            </>
+                          ) : (
+                            judulUtama
+                          )}
+                        </h1>
+                      )}
+                      {b.description && (
+                        <p className="max-w-xl text-xs leading-6 text-white/90 drop-shadow sm:text-sm sm:leading-7">
+                          {b.description}
+                        </p>
+                      )}
+                      <p className="mt-1 hidden max-w-xl border-t border-white/20 pt-2 text-[10px] leading-5 text-white/75 sm:block sm:text-[11px]">
+                        {FOOTNOTE_BANNER_UTAMA}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={b.imageUrl}
+                      alt={b.title || "Banner promosi Akira Books"}
+                      className="h-full w-full object-cover"
+                      draggable={false}
+                    />
 
-              {/* Overlay blur di sisi kiri agar teks terbaca */}
-              <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[var(--overlay-strong)]/70 via-[var(--overlay-strong)]/35 to-transparent backdrop-blur-[2px]" />
+                    {/* Overlay gradien gelap merata agar teks selalu terbaca di atas
+                        gambar apa pun (baik tema gelap maupun cerah). */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/20"
+                    />
 
-              {/* Teks banner (tanpa CTA) */}
-              {(b.title || b.description) && (
-                <div className="absolute inset-y-0 left-0 flex max-w-md flex-col justify-center gap-2 p-6 text-[var(--text-on-overlay)] sm:p-10">
-                  {b.title && (
-                    <h3 className="text-xl font-bold drop-shadow sm:text-2xl md:text-3xl">
-                      {b.title}
-                    </h3>
-                  )}
-                  {b.description && (
-                    <p className="text-sm text-[var(--text-on-overlay)]/90 sm:text-base">
-                      {b.description}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
+                    {/* Gradien bawah tambahan agar area indikator tidak bertabrakan
+                        dengan teks banner. */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent"
+                    />
+
+                    {/* Teks banner (tanpa CTA terpisah; seluruh banner dapat diklik) */}
+                    {(b.title || b.description) && (
+                      <div className="absolute inset-y-0 left-0 flex max-w-md flex-col justify-center gap-2 p-6 pb-16 text-white sm:p-10 sm:pb-20">
+                        {b.title && (
+                          <h3 className="text-xl font-bold drop-shadow-md sm:text-2xl md:text-3xl">
+                            {b.title}
+                          </h3>
+                        )}
+                        {b.description && (
+                          <p className="text-sm text-white/95 drop-shadow sm:text-base">
+                            {b.description}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )
+
+            return (
+              <div
+                key={b.id}
+                className="relative h-full w-full shrink-0"
+                aria-hidden={i !== index}
+              >
+                {tujuan ? (
+                  tujuan.eksternal ? (
+                    <a
+                      href={tujuan.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      tabIndex={i === index ? 0 : -1}
+                      aria-label={
+                        b.title
+                          ? `Buka tautan banner: ${b.title}`
+                          : "Buka tautan banner"
+                      }
+                      className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                    >
+                      {isiSlide}
+                    </a>
+                  ) : (
+                    <Link
+                      href={tujuan.href}
+                      tabIndex={i === index ? 0 : -1}
+                      aria-label={
+                        b.title
+                          ? `Buka tautan banner: ${b.title}`
+                          : "Buka tautan banner"
+                      }
+                      className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                    >
+                      {isiSlide}
+                    </Link>
+                  )
+                ) : (
+                  <div className="h-full w-full">{isiSlide}</div>
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
 
-      {/* Navigasi hanya jika lebih dari 1 banner: titik indikator animasi,
-          titik aktif memanjang menjadi pil penanda slide. */}
+      {/* Tombol Kelola Banner di pojok kanan atas area banner */}
+      {onKelolaBanner && (
+        <button
+          type="button"
+          onClick={onKelolaBanner}
+          aria-haspopup="dialog"
+          className={KELAS_TOMBOL_KELOLA}
+        >
+          <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
+          Kelola Banner
+        </button>
+      )}
+
+      {/* Navigasi hanya jika lebih dari 1 banner: titik indikator animasi
+          dibungkus pill gelap semi-transparan agar kontras di gambar apa pun. */}
       {banyak && (
-        <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2">
-          {banners.map((b, i) => (
-            <button
-              key={b.id}
-              type="button"
-              onClick={() => keIndex(i)}
-              aria-label={`Banner ke-${i + 1}`}
-              aria-current={i === index}
-              className={kelasTitikBanner(i === index)}
-            />
-          ))}
+        <div className="pointer-events-none absolute bottom-3 left-0 right-0 z-10 flex justify-center px-3">
+          <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1.5 backdrop-blur-sm">
+            {banners.map((b, i) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => keIndex(i)}
+                aria-label={`Banner ke-${i + 1}`}
+                aria-current={i === index}
+                className={`${kelasTitikBanner(i === index)} cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
+              />
+            ))}
+          </div>
         </div>
       )}
     </section>

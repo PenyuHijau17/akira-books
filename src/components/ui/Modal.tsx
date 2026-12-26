@@ -23,6 +23,14 @@ export interface ModalProps {
   footer?: React.ReactNode
   /** Elemen tambahan di header, di sebelah judul (mis. kode buku). */
   headerExtra?: React.ReactNode
+  /** Elemen di sisi kanan header, tepat di sebelah kiri tombol × (mis. badge status). */
+  headerRight?: React.ReactNode
+  /** Perataan judul header; "center" membuat judul simetris dengan tombol × di kanan. */
+  titleAlign?: "left" | "center"
+  /** Kelas tambahan/pengganti untuk elemen judul header (mis. judul lebih menonjol). */
+  titleClassName?: string
+  /** Kelas pengganti untuk area isi modal (mis. menghapus padding agar tab menempel header). */
+  bodyClassName?: string
 }
 
 const kelasUkuran: Record<ModalSize, string> = {
@@ -44,6 +52,10 @@ export const Modal = ({
   size = "md",
   footer,
   headerExtra,
+  headerRight,
+  titleAlign = "left",
+  titleClassName,
+  bodyClassName,
 }: ModalProps) => {
   const tutup = React.useCallback(() => {
     onCancel?.()
@@ -82,25 +94,63 @@ export const Modal = ({
           kelasUkuran[size] ?? kelasUkuran.md,
         ].join(" ")}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4 sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 className="m-0 font-serif text-lg font-semibold leading-snug text-[var(--text-primary)]">
-              {title}
-            </h3>
-            {headerExtra}
-          </div>
-          <button
-            type="button"
-            onClick={tutup}
-            aria-label="Tutup dialog"
-            title="Tutup"
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent text-lg leading-none text-[var(--text-secondary)] transition hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+        <div
+          className={[
+            "flex shrink-0 items-center gap-3 border-b border-[var(--border-subtle)] px-5 py-4 sm:px-6",
+            titleAlign === "center" ? "relative justify-center" : "justify-between",
+          ].join(" ")}
+        >
+          {titleAlign === "center" ? (
+            <div className="flex min-w-0 items-center justify-center gap-2 px-10">
+              <h3
+                className={[
+                  "m-0 min-w-0 break-words text-center",
+                  titleClassName ??
+                    "font-serif text-lg font-semibold leading-snug text-[var(--text-primary)]",
+                ].join(" ")}
+              >
+                {title}
+              </h3>
+              {headerExtra}
+            </div>
+          ) : (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <h3
+                className={[
+                  "m-0 break-words",
+                  titleClassName ??
+                    "font-serif text-lg font-semibold leading-snug text-[var(--text-primary)]",
+                ].join(" ")}
+              >
+                {title}
+              </h3>
+              {headerExtra}
+            </div>
+          )}
+          <div
+            className={[
+              "flex shrink-0 items-center gap-2.5",
+              titleAlign === "center" ? "absolute right-4 top-1/2 -translate-y-1/2 sm:right-5" : "",
+            ].join(" ")}
           >
-            ×
-          </button>
+            {headerRight}
+            <button
+              type="button"
+              onClick={tutup}
+              aria-label="Tutup dialog"
+              title="Tutup"
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent text-lg leading-none text-[var(--text-secondary)] transition hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+            >
+              ×
+            </button>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6">
+        <div
+          className={
+            bodyClassName ?? "flex-1 overflow-y-auto px-5 py-4 sm:px-6"
+          }
+        >
           {children}
         </div>
 

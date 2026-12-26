@@ -57,34 +57,60 @@ describe('BookFormModal', () => {
     expect(html).toContain('value="4"')
   })
 
-  it('menyembunyikan Harga Modal untuk Admin Biasa (GR-03)', () => {
+  it('tidak menampilkan input Harga Modal untuk Admin Biasa maupun Admin Utama', () => {
+    for (const peran of ['ADMIN_BIASA', 'ADMIN_UTAMA']) {
+      const html = renderToStaticMarkup(
+        <BookFormModal
+          open
+          mode="edit"
+          peran={peran}
+          buku={bukuContoh}
+          onClose={() => {}}
+        />
+      )
+
+      expect(html).not.toContain('Harga Modal')
+      expect(html).not.toContain('55000')
+    }
+  })
+
+  it('menyediakan checkbox Aktifkan Diskon; field diskon tersembunyi secara default', () => {
     const html = renderToStaticMarkup(
       <BookFormModal
         open
-        mode="edit"
-        peran="ADMIN_BIASA"
-        buku={bukuContoh}
+        mode="tambah"
+        peran="ADMIN_UTAMA"
         onClose={() => {}}
       />
     )
 
-    expect(html).not.toContain('Harga Modal')
-    expect(html).not.toContain('55000')
+    expect(html).toContain('Aktifkan Diskon')
+    expect(html).toContain('type="checkbox"')
+    expect(html).toContain('aria-label="Aktifkan Diskon"')
+    expect(html).not.toContain('Jenis Diskon')
+    expect(html).not.toContain('Nilai Diskon (Rp)')
+    expect(html).not.toContain('Berlaku Mulai')
+    expect(html).not.toContain('Berlaku Sampai')
   })
 
-  it('menampilkan Harga Modal hanya untuk Admin Utama (GR-03)', () => {
+  it('menampilkan field diskon hanya saat checkbox diskon aktif (data lama)', () => {
     const html = renderToStaticMarkup(
       <BookFormModal
         open
         mode="edit"
         peran="ADMIN_UTAMA"
-        buku={bukuContoh}
+        buku={{ ...bukuContoh, discountType: 'NOMINAL', discountValue: 10000 }}
         onClose={() => {}}
       />
     )
 
-    expect(html).toContain('Harga Modal')
-    expect(html).toContain('value="55000"')
+    expect(html).toContain('aria-label="Aktifkan Diskon"')
+    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*checked=""/)
+    expect(html).toContain('Jenis Diskon')
+    expect(html).toContain('Nilai Diskon (Rp)')
+    expect(html).toContain('Berlaku Mulai (opsional)')
+    expect(html).toContain('Berlaku Sampai (opsional)')
+    expect(html).toContain('value="10000"')
   })
 
   it('memakai input angka ramah ponsel (type number + inputmode numeric)', () => {
@@ -246,8 +272,15 @@ describe('BookFormModal', () => {
     expect(html.indexOf('Kode Buku')).toBeLessThan(html.indexOf('id="form-buku-modal"'))
     expect(html.indexOf('Kode Buku')).toBeLessThan(html.indexOf('Judul *'))
     expect(html).toContain('BK-0001')
-    expect(html).toContain('max-h-40')
-    expect(html).toContain('overflow-y-auto')
+    // Baris kategori menempel sticky di bawah header modal dan digeser horizontal.
+    expect(html).toContain('sticky top-0')
+    expect(html).toContain('overflow-x-auto')
+    // Latar solid + pemisah agar chip tidak menabrak input Kategori baru dan konten tidak tembus.
+    expect(html).toContain('bg-[var(--bg-surface)]')
+    expect(html).toContain('border-l border-[var(--border-subtle)]')
+    expect(html.indexOf('aria-label="Pilih kategori buku"')).toBeLessThan(
+      html.indexOf('Judul *')
+    )
   })
 
   it('menempatkan Pratinjau Harga di footer sticky bersama tombol Batal/Simpan Buku', () => {

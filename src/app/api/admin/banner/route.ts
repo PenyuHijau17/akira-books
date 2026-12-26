@@ -7,6 +7,8 @@ import {
   batasPengajuanMenunggu,
   statusPenerbitanBanner,
 } from '@/lib/bannerStatus'
+import { ID_BANNER_UTAMA } from '@/lib/bannerUtama'
+import { pastikanBannerUtama } from '@/lib/bannerUtamaServer'
 
 // Tipe minimal banner yang dikembalikan ke klien
 type BannerRecord = {
@@ -175,11 +177,21 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const statusFilter = searchParams.get('status') || ''
 
-    const where: { submittedById?: string; status?: string } = {}
+    // Pastikan Banner Utama (hero default) tersedia saat tab Aktif dibuka.
+    if (!statusFilter || statusFilter === 'ACTIVE') {
+      await pastikanBannerUtama(prisma())
+    }
 
-    // Admin Biasa hanya melihat banner miliknya sendiri
+    const where: {
+      status?: string
+      OR?: Array<{ submittedById?: string; id?: string }>
+      submittedById?: string
+    } = {}
+
+    // Admin Biasa hanya melihat banner miliknya sendiri, ditambah Banner Utama
+    // (read-only bagi Admin Biasa; pengeditan tetap khusus Admin Utama).
     if (user.role === 'ADMIN_BIASA') {
-      where.submittedById = user.id
+      where.OR = [{ submittedById: user.id }, { id: ID_BANNER_UTAMA }]
     }
     if (statusFilter) {
       where.status = statusFilter

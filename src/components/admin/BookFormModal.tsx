@@ -9,8 +9,10 @@
 // (type="number" + inputMode="numeric" + onFocus select), dukungan Mode Gelap
 // & Mode Cerah, serta klik backdrop / ESC / tombol X / Batal untuk menutup.
 // Footer aksi (Batal / Simpan Buku) menempel di dasar modal (sticky footer).
-// Tahun Terbit & Penerbit bersifat opsional; kategori dapat dipilih lebih dari satu.
-// GR-03: Harga Modal hanya ditampilkan & dikirim untuk Admin Utama.
+// Tahun Terbit & Penerbit bersifat opsional; kategori dapat dipilih lebih dari satu
+// lewat baris sticky yang bisa digeser horizontal.
+// Harga Modal tidak lagi tampil di form UI; API menyimpannya opsional (null) dan
+// kolom database tetap nullable agar data lama aman (GR-03).
 
 import { useEffect, useMemo, useState, type FocusEvent, type FormEvent } from "react"
 import { AlertBanner, Button, Input, Modal, Select, Textarea } from "@/components/ui"
@@ -37,7 +39,7 @@ export type BukuModalData = {
   imageUrl?: string | null
   description?: string | null
   sellingPrice?: number
-  costPrice?: number
+  costPrice?: number | null
   stockTotal?: number
   status?: string
   categoryId?: string | null
@@ -53,7 +55,7 @@ type Kategori = { id: string; name: string }
 type Props = {
   open: boolean
   mode: ModeFormBuku
-  /** Peran pengguna saat ini; menentukan apakah Harga Modal tampil (GR-03). */
+  /** Peran pengguna saat ini (dipertahankan untuk kompatibilitas pemanggil). */
   peran?: string | null
   /** Data awal buku (mode edit). Modal akan melengkapi lewat server bila perlu. */
   buku?: BukuModalData | null
@@ -75,7 +77,6 @@ type FormState = {
   imageUrl: string
   description: string
   sellingPrice: string
-  costPrice: string
   stockTotal: string
   categoryIds: string[]
   discountType: string
@@ -93,7 +94,6 @@ function formKosong(): FormState {
     imageUrl: "",
     description: "",
     sellingPrice: "0",
-    costPrice: "0",
     stockTotal: "0",
     categoryIds: [],
     discountType: "",
@@ -138,7 +138,6 @@ function dariBuku(buku?: BukuModalData | null): FormState {
     imageUrl: String(buku.imageUrl ?? ""),
     description: String(buku.description ?? ""),
     sellingPrice: String(buku.sellingPrice ?? 0),
-    costPrice: String(buku.costPrice ?? 0),
     stockTotal: String(buku.stockTotal ?? 0),
     categoryIds: daftarKategoriBuku(buku),
     discountType: tipeForm,
@@ -171,7 +170,6 @@ function pilihSemua(e: FocusEvent<HTMLInputElement>) {
 export function BookFormModal({
   open,
   mode,
-  peran,
   buku,
   kategoriAwal = [],
   penulisAwal = [],
@@ -180,9 +178,6 @@ export function BookFormModal({
   onClose,
   onSaved,
 }: Props) {
-  const [peranAktif, setPeranAktif] = useState<string | null>(peran ?? null)
-  const adalahAdminUtama = peranAktif === "ADMIN_UTAMA"
-
   const [form, setForm] = useState<FormState>(() => dariBuku(buku))
   const [kodeBuku, setKodeBuku] = useState<string>(buku?.code ?? "")
   const [kategori, setKategori] = useState<Kategori[]>(kategoriAwal)
@@ -207,23 +202,6 @@ export function BookFormModal({
     setPenulisBaru("")
     setPenerbitBaru("")
     setKategoriBaru("")
-
-    async function muatPeran() {
-      // Parent boleh mengirim `peran`; bila tidak, modal menanyakan sesi
-      // sendiri supaya field Harga Modal tetap tepat untuk Admin Utama (GR-03).
-      if (peran) {
-        setPeranAktif(peran)
-        return
-      }
-      try {
-        const res = await fetch("/api/auth", { cache: "no-store" })
-        if (!res.ok) return
-        const data = await res.json().catch(() => null)
-        if (aktif) setPeranAktif((data?.user?.role as string) ?? null)
-      } catch {
-        /* biarkan peran apa adanya */
-      }
-    }
 
     async function muatReferensi() {
       try {
@@ -261,17 +239,34 @@ export function BookFormModal({
       }
     }
 
-    muatPeran()
     muatReferensi()
     muatBukuLengkap()
 
     return () => {
       aktif = false
     }
-  }, [open, mode, buku, peran])
+  }, [open, mode, buku])
 
   function ubah<K extends keyof FormState>(kunci: K, nilai: FormState[K]) {
     setForm((sebelum) => ({ ...sebelum, [kunci]: nilai }))
+  }
+
+  function aktifkanDiskon(aktif: boolean) {
+    setForm((sebelum) =>
+      aktif
+        ? {
+            ...sebelum,
+            discountType: sebelum.discountType || "NOMINAL",
+            discountValue: sebelum.discountValue || "0",
+          }
+        : {
+            ...sebelum,
+            discountType: "",
+            discountValue: "0",
+            discountStartAt: "",
+            discountEndAt: "",
+          }
+    )
   }
 
   function alihkanKategori(id: string) {
@@ -407,8 +402,7 @@ export function BookFormModal({
         discountStartAt: form.discountStartAt || null,
         discountEndAt: form.discountEndAt || null,
       }
-      // GR-03: hanya Admin Utama yang boleh membaca/mengirim harga modal.
-      if (adalahAdminUtama) payload.costPrice = Number(form.costPrice || 0)
+      // Harga Modal tidak dikirim dari form UI (kolom DB opsional/nullable).
 
       const url = mode === "edit" && buku?.id ? `/api/admin/buku/${buku.id}` : "/api/admin/buku"
       const res = await fetch(url, {
@@ -512,6 +506,65 @@ export function BookFormModal({
       }
     >
       <form id={idForm} onSubmit={simpan} className="space-y-4" noValidate>
+        {/* Baris sticky kategori: menempel tepat di bawah header modal dengan
+            latar solid agar chip tidak menabrak input dan konten di bawah tidak tembus. */}
+        <div className="sticky top-0 z-20 -mx-5 -mt-4 mb-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 shadow-[0_1px_0_0_var(--border-subtle)] sm:-mx-6 sm:px-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--text-secondary)]">
+              Kategori * <span className="font-normal">(boleh lebih dari satu)</span>
+            </span>
+            <div
+              className="flex min-w-0 flex-1 basis-40 items-center gap-2 overflow-x-auto pb-0.5 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              role="group"
+              aria-label="Pilih kategori buku"
+            >
+              {kategori.length === 0 && (
+                <span className="shrink-0 whitespace-nowrap text-xs text-[var(--text-muted)]">
+                  Belum ada kategori.
+                </span>
+              )}
+              {kategori.map((item) => {
+                const aktif = form.categoryIds.includes(item.id)
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={aktif}
+                    onClick={() => alihkanKategori(item.id)}
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                      aktif
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
+                    }`}
+                  >
+                    {item.name}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5 border-l border-[var(--border-subtle)] pl-3">
+              <input
+                type="text"
+                placeholder="Kategori baru"
+                aria-label="Nama kategori baru"
+                value={kategoriBaru}
+                onChange={(e) => setKategoriBaru(e.target.value)}
+                className="w-24 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] sm:w-36"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={tambahKategori}
+                isLoading={menambahKategori}
+                disabled={!kategoriBaru.trim() || memproses}
+                className="px-2.5 py-1 text-xs"
+              >
+                Tambah
+              </Button>
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Baris 1: Judul & Tahun Terbit */}
           <Input
@@ -531,7 +584,7 @@ export function BookFormModal({
             onFocus={pilihSemua}
           />
 
-          {/* Baris 2: Harga Jual & Harga Modal */}
+          {/* Baris 2: Harga Jual & Stok Total */}
           <Input
             label="Harga Jual (Rp)"
             type="number"
@@ -541,19 +594,6 @@ export function BookFormModal({
             onChange={(e) => ubah("sellingPrice", e.target.value)}
             onFocus={pilihSemua}
           />
-          {adalahAdminUtama && (
-            <Input
-              label="Harga Modal (Rp) — Admin Utama"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={form.costPrice}
-              onChange={(e) => ubah("costPrice", e.target.value)}
-              onFocus={pilihSemua}
-            />
-          )}
-
-          {/* Baris 3: Stok Total & Kategori (multi-pilih) */}
           <Input
             label="Stok Total"
             type="number"
@@ -563,62 +603,8 @@ export function BookFormModal({
             onChange={(e) => ubah("stockTotal", e.target.value)}
             onFocus={pilihSemua}
           />
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-[var(--text-secondary)]">
-              Kategori * <span className="font-normal">(boleh lebih dari satu)</span>
-            </p>
-            <div
-              className="flex max-h-40 flex-wrap gap-2 overflow-y-auto pr-1"
-              role="group"
-              aria-label="Pilih kategori buku"
-            >
-              {kategori.length === 0 && (
-                <span className="text-xs text-[var(--text-muted)]">
-                  Belum ada kategori. Tambahkan kategori baru di bawah.
-                </span>
-              )}
-              {kategori.map((item) => {
-                const aktif = form.categoryIds.includes(item.id)
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={aktif}
-                    onClick={() => alihkanKategori(item.id)}
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                      aktif
-                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-                    }`}
-                  >
-                    {item.name}
-                  </button>
-                )
-              })}
-            </div>
-            <div className="flex items-end gap-2">
-              <div className="min-w-0 flex-1">
-                <Input
-                  placeholder="Kategori baru"
-                  aria-label="Nama kategori baru"
-                  value={kategoriBaru}
-                  onChange={(e) => setKategoriBaru(e.target.value)}
-                />
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={tambahKategori}
-                isLoading={menambahKategori}
-                disabled={!kategoriBaru.trim() || memproses}
-                className="px-3 py-2 text-xs"
-              >
-                Tambah
-              </Button>
-            </div>
-          </div>
 
-          {/* Baris 4: Penulis & Penerbit */}
+          {/* Baris 3: Penulis & Penerbit */}
           <div className="space-y-2">
             <Select
               label="Penulis *"
@@ -798,49 +784,53 @@ export function BookFormModal({
           />
         </div>
 
-        {/* Diskon Produk (Tahap 14): potongan harga jual per judul. */}
+        {/* Diskon Produk (Tahap 14): potongan harga jual per judul.
+            Default nonaktif; seluruh field hanya tampil saat checkbox dicentang. */}
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-            Diskon Produk (opsional)
-          </p>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+            <input
+              type="checkbox"
+              checked={Boolean(form.discountType)}
+              onChange={(e) => aktifkanDiskon(e.target.checked)}
+              aria-label="Aktifkan Diskon"
+              className="h-4 w-4 shrink-0 accent-[var(--accent-primary)]"
+            />
+            <span>Aktifkan Diskon</span>
+          </label>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Potongan diterapkan pada harga jual. Harga coret &amp; harga final tampil di katalog.
           </p>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Select
-              label="Jenis Diskon"
-              options={[
-                { value: "", label: "Tanpa diskon" },
-                { value: "NOMINAL", label: "Nominal (Rp)" },
-              ]}
-              value={form.discountType}
-              onChange={(e) => ubah("discountType", e.target.value)}
-            />
-            <Input
-              label="Nilai Diskon (Rp)"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={form.discountValue}
-              onChange={(e) => ubah("discountValue", e.target.value)}
-              onFocus={pilihSemua}
-              disabled={!form.discountType}
-            />
-            <Input
-              label="Berlaku Mulai (opsional)"
-              type="date"
-              value={form.discountStartAt}
-              onChange={(e) => ubah("discountStartAt", e.target.value)}
-              disabled={!form.discountType}
-            />
-            <Input
-              label="Berlaku Sampai (opsional)"
-              type="date"
-              value={form.discountEndAt}
-              onChange={(e) => ubah("discountEndAt", e.target.value)}
-              disabled={!form.discountType}
-            />
-          </div>
+          {form.discountType && (
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Select
+                label="Jenis Diskon"
+                options={[{ value: "NOMINAL", label: "Nominal (Rp)" }]}
+                value={form.discountType === "PERSEN" ? "NOMINAL" : form.discountType}
+                onChange={(e) => ubah("discountType", e.target.value)}
+              />
+              <Input
+                label="Nilai Diskon (Rp)"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={form.discountValue}
+                onChange={(e) => ubah("discountValue", e.target.value)}
+                onFocus={pilihSemua}
+              />
+              <Input
+                label="Berlaku Mulai (opsional)"
+                type="date"
+                value={form.discountStartAt}
+                onChange={(e) => ubah("discountStartAt", e.target.value)}
+              />
+              <Input
+                label="Berlaku Sampai (opsional)"
+                type="date"
+                value={form.discountEndAt}
+                onChange={(e) => ubah("discountEndAt", e.target.value)}
+              />
+            </div>
+          )}
         </div>
       </form>
     </Modal>

@@ -7,25 +7,19 @@
 // GR-03: tidak ada data modal/laba di sini.
 
 import { useCallback, useEffect, useState } from 'react'
+import { Search, ShieldAlert } from 'lucide-react'
 import {
   Badge,
   Button,
   Card,
-  CardContent,
-  CardHeader,
   Input,
-  KepalaTabel,
   Modal,
   NoticeBox,
   Page,
   PageHeader,
   Section,
-  Select,
-  SelKepala,
-  SelTabel,
-  Tabel,
-  TabelGulir,
 } from '@/components/ui'
+import { BarisPengguna } from '@/components/admin/BarisPengguna'
 import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   labelPeranKelola,
@@ -35,7 +29,7 @@ import {
 } from '@/lib/kelolaPengguna'
 import { formatRupiah } from '@/lib/timezone'
 
-type PeranTampilan = AkunPengguna['peran']
+type TabPeran = 'ADMIN_BIASA' | 'CUSTOMER'
 
 const ringkasanKosong: RingkasanPeran = {
   CUSTOMER: 0,
@@ -60,13 +54,13 @@ const formatTanggal = (nilai: string | null) => {
   })
 }
 
-const inisialNama = (nama: string) =>
-  nama
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((bagian) => bagian.charAt(0).toUpperCase())
-    .join('') || 'A'
+const kelasTabPengguna = (aktif: boolean) =>
+  [
+    'rounded-md px-3 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]',
+    aktif
+      ? 'bg-[var(--accent-primary)] text-[var(--accent-text)] shadow-sm'
+      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]',
+  ].join(' ')
 
 type RiwayatPembelianAkun = {
   pengguna: {
@@ -102,17 +96,11 @@ type RiwayatPembelianAkun = {
   }
 }
 
-const varianPeran: Record<PeranTampilan, 'neutral' | 'info' | 'warning'> = {
-  CUSTOMER: 'neutral',
-  ADMIN_BIASA: 'info',
-  ADMIN_UTAMA: 'warning',
-}
-
 export default function PanelPengguna() {
   const [daftar, setDaftar] = useState<AkunPengguna[]>([])
   const [ringkasan, setRingkasan] = useState<RingkasanPeran>(ringkasanKosong)
   const [cari, setCari] = useState('')
-  const [peran, setPeran] = useState('SEMUA')
+  const [tabPeran, setTabPeran] = useState<TabPeran>('ADMIN_BIASA')
   const [memuat, setMemuat] = useState(true)
   const [memproses, setMemproses] = useState<string | null>(null)
   const [kataSandi, setKataSandi] = useState('')
@@ -124,7 +112,7 @@ export default function PanelPengguna() {
     try {
       const parameter = new URLSearchParams()
       if (cari.trim()) parameter.set('cari', cari.trim())
-      if (peran !== 'SEMUA') parameter.set('peran', peran)
+      parameter.set('peran', tabPeran)
       const res = await fetch(`/api/admin/pengguna?${parameter.toString()}`, {
         cache: 'no-store',
       })
@@ -140,7 +128,7 @@ export default function PanelPengguna() {
     } finally {
       setMemuat(false)
     }
-  }, [cari, peran])
+  }, [cari, tabPeran])
 
   useEffect(() => {
     muat()
@@ -270,113 +258,50 @@ export default function PanelPengguna() {
 
   // Pertahanan lapis kedua: API sudah membuang ADMIN_UTAMA, panel pun tidak merendernya.
   const daftarTerkelola = daftar.filter((akun) => akun.peran !== 'ADMIN_UTAMA')
-  const daftarAdmin = daftarTerkelola.filter((akun) => akun.peran === 'ADMIN_BIASA')
-  const daftarPelanggan = daftarTerkelola.filter((akun) => akun.peran === 'CUSTOMER')
-
-  function barisAkun(akun: AkunPengguna, tampilkanPesanan: boolean) {
-    return (
-      <tr key={akun.id} className="border-b border-[var(--border-subtle)] last:border-0">
-        <SelTabel className="min-w-[16rem]">
-          <div className="flex items-center gap-3">
-            {akun.avatarUrl ? (
-              <img
-                src={akun.avatarUrl}
-                alt={`Foto profil ${akun.nama}`}
-                className="h-9 w-9 shrink-0 rounded-full border border-[var(--border-subtle)] object-cover"
-              />
-            ) : (
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-xs font-bold text-[var(--text-secondary)]">
-                {inisialNama(akun.nama)}
-              </span>
-            )}
-            <div className="min-w-0">
-              <p className="break-words font-semibold">{akun.nama}</p>
-              <p className="break-words text-xs text-[var(--text-secondary)]">{akun.email}</p>
-            </div>
-          </div>
-        </SelTabel>
-        <SelTabel className="whitespace-nowrap">{akun.whatsapp || '—'}</SelTabel>
-        <SelTabel className="whitespace-nowrap">
-          <Badge variant={varianPeran[akun.peran]}>{labelPeranKelola(akun.peran)}</Badge>
-        </SelTabel>
-        <SelTabel className="whitespace-nowrap">
-          <Badge variant={akun.isActive ? 'success' : 'danger'}>
-            {akun.isActive ? 'Aktif' : 'Nonaktif'}
-          </Badge>
-        </SelTabel>
-        {tampilkanPesanan && (
-          <SelTabel className="whitespace-nowrap">{akun.jumlahPesanan}</SelTabel>
-        )}
-        <SelTabel className="whitespace-nowrap">{formatTanggal(akun.tanggalDaftar)}</SelTabel>
-        <SelTabel className="whitespace-nowrap">
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              className="px-3 py-1 text-xs"
-              onClick={() => ubahPeran(akun)}
-              isLoading={memproses === `peran:${akun.id}`}
-              loadingText="Menyimpan..."
-              disabled={memproses !== null}
-            >
-              Ubah Peran
-            </Button>
-            <Button
-              variant={akun.isActive ? 'danger' : 'primary'}
-              className="px-3 py-1 text-xs"
-              onClick={() => ubahStatus(akun)}
-              isLoading={memproses === `status:${akun.id}`}
-              loadingText="Menyimpan..."
-              disabled={memproses !== null}
-            >
-              {akun.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-            </Button>
-            <Button
-              variant="secondary"
-              className="px-3 py-1 text-xs"
-              onClick={() => void bukaRiwayatPembelian(akun)}
-              isLoading={memuatRiwayat === akun.id}
-              loadingText="Memuat..."
-              disabled={memproses !== null || memuatRiwayat !== null}
-            >
-              Riwayat Pembelian
-            </Button>
-          </div>
-        </SelTabel>
-      </tr>
-    )
-  }
+  const daftarTampil = daftarTerkelola.filter((akun) => akun.peran === tabPeran)
+  const labelTab = tabPeran === 'ADMIN_BIASA' ? 'Admin' : 'Pelanggan'
 
   return (
     <Page>
       <PageHeader
         title="Kelola Pengguna"
         subtitle="Kelola akun staf dan pelanggan toko, atur peran, dan status keaktifan. Akun Admin Utama tidak ditampilkan di sini dan hanya Admin Utama yang dapat membuka halaman ini."
-        actions={
-          <Button variant="secondary" onClick={muat} disabled={memuat || memproses !== null}>
-            Muat Ulang
-          </Button>
-        }
-      >
-        {/* Ringkasan akun terkelola menyatu di bagian bawah kartu header. */}
-        <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+      />
+
+      <Section aria-label="Statistik pengguna">
+        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {statistikHeaderPengguna(ringkasan).map((item) => (
             <div
               key={item.kunci}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--shadow-soft)]"
             >
-              <dt className="text-xs text-[var(--text-secondary)]">{item.label}</dt>
-              <dd className="text-xl font-bold text-[var(--text-primary)]">{item.nilai}</dd>
+              <dt className="text-xs font-medium text-[var(--text-secondary)]">{item.label}</dt>
+              <dd className="mt-1 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+                {item.nilai}
+              </dd>
             </div>
           ))}
         </dl>
-      </PageHeader>
+      </Section>
 
-      <Section>
-        <Card>
-          <CardHeader>
-            <h2 className="font-serif text-lg font-semibold">Verifikasi Tindakan Sensitif</h2>
-          </CardHeader>
-          <CardContent>
+      <Section aria-label="Verifikasi tindakan sensitif">
+        <div className="flex flex-col gap-3 rounded-xl border-2 border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-4 shadow-[var(--shadow-soft)] sm:flex-row sm:items-start sm:gap-4 sm:p-5">
+          <span
+            aria-hidden="true"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--status-warning-border)] bg-[var(--bg-surface)] text-[var(--status-warning-text)]"
+          >
+            <ShieldAlert className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <h2 className="m-0 font-serif text-base font-bold text-[var(--status-warning-text)] sm:text-lg">
+                Verifikasi Tindakan Sensitif
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                Masukkan Kata Sandi Admin Utama sebelum mengubah peran atau status akun. Kata
+                sandi diverifikasi ulang di server untuk setiap tindakan.
+              </p>
+            </div>
             <div className="max-w-md">
               <Input
                 label="Kata Sandi Admin Utama"
@@ -388,113 +313,139 @@ export default function PanelPengguna() {
                 autoComplete="current-password"
               />
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </Section>
 
-      <Section>
+      <Section aria-label="Daftar pengguna">
         <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-serif text-lg font-semibold">Pencarian dan Filter</h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Akun baru dibuat melalui halaman pendaftaran publik.
-              </p>
+          <div className="grid gap-4">
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={cari}
+                  onChange={(event) => setCari(event.target.value)}
+                  placeholder="Misalnya: Ana atau @email.com"
+                  aria-label="Cari nama atau email"
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] py-2 pl-9 pr-3 text-sm text-[var(--text-primary)] shadow-sm placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--accent-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]/25"
+                />
+              </div>
+              <div
+                role="tablist"
+                aria-label="Pilih kategori pengguna"
+                className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1 md:w-64"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-pengguna-admin"
+                  aria-selected={tabPeran === 'ADMIN_BIASA'}
+                  aria-controls="panel-pengguna"
+                  onClick={() => setTabPeran('ADMIN_BIASA')}
+                  className={kelasTabPengguna(tabPeran === 'ADMIN_BIASA')}
+                >
+                  Admin
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-pengguna-pelanggan"
+                  aria-selected={tabPeran === 'CUSTOMER'}
+                  aria-controls="panel-pengguna"
+                  onClick={() => setTabPeran('CUSTOMER')}
+                  className={kelasTabPengguna(tabPeran === 'CUSTOMER')}
+                >
+                  Pelanggan
+                </button>
+              </div>
             </div>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-3 md:grid-cols-[1fr_14rem]">
-              <Input
-                label="Cari nama atau email"
-                value={cari}
-                onChange={(event) => setCari(event.target.value)}
-                placeholder="Misalnya: Ana atau @email.com"
-              />
-              <Select
-                label="Filter peran"
-                value={peran}
-                onChange={(event) => setPeran(event.target.value)}
-                options={[
-                  { value: 'SEMUA', label: 'Semua' },
-                  { value: 'ADMIN_BIASA', label: 'Admin' },
-                  { value: 'CUSTOMER', label: 'Pelanggan' },
-                ]}
-              />
+
+            <div
+              id="panel-pengguna"
+              role="tabpanel"
+              aria-labelledby={
+                tabPeran === 'ADMIN_BIASA' ? 'tab-pengguna-admin' : 'tab-pengguna-pelanggan'
+              }
+              className="grid gap-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="m-0 font-serif text-base font-semibold text-[var(--text-primary)]">
+                  Daftar {labelTab} ({daftarTampil.length})
+                </h2>
+                <p className="m-0 text-xs text-[var(--text-secondary)]">
+                  Akun baru dibuat melalui halaman pendaftaran publik.
+                </p>
+              </div>
+
+              {memuat ? (
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Memuat daftar {labelTab.toLowerCase()}…
+                </p>
+              ) : daftarTampil.length === 0 ? (
+                <NoticeBox variant="muted">
+                  Tidak ada akun {labelTab} yang cocok dengan pencarian ini.
+                </NoticeBox>
+              ) : (
+                <div className="grid gap-2">
+                  {daftarTampil.map((akun) => (
+                    <BarisPengguna
+                      key={akun.id}
+                      pengguna={{
+                        nama: akun.nama,
+                        email: akun.email,
+                        avatarUrl: akun.avatarUrl,
+                        peran: akun.peran,
+                        isActive: akun.isActive,
+                        whatsapp: akun.whatsapp,
+                        jumlahPesanan: akun.jumlahPesanan,
+                        tanggalDaftar: akun.tanggalDaftar,
+                      }}
+                      tampilkanPesanan={tabPeran === 'CUSTOMER'}
+                      aksi={[
+                        {
+                          kunci: 'peran',
+                          label: 'Ubah Peran',
+                          onClick: () => ubahPeran(akun),
+                          variant: 'secondary',
+                          isLoading: memproses === `peran:${akun.id}`,
+                          loadingText: 'Menyimpan...',
+                          disabled: memproses !== null,
+                          ariaLabel: `Ubah peran ${akun.nama}`,
+                        },
+                        {
+                          kunci: 'status',
+                          label: akun.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                          onClick: () => ubahStatus(akun),
+                          variant: akun.isActive ? 'danger' : 'primary',
+                          isLoading: memproses === `status:${akun.id}`,
+                          loadingText: 'Menyimpan...',
+                          disabled: memproses !== null,
+                          ariaLabel: `${akun.isActive ? 'Nonaktifkan' : 'Aktifkan'} akun ${akun.nama}`,
+                        },
+                        {
+                          kunci: 'riwayat',
+                          label: 'Riwayat Pembelian',
+                          onClick: () => void bukaRiwayatPembelian(akun),
+                          variant: 'secondary',
+                          isLoading: memuatRiwayat === akun.id,
+                          loadingText: 'Memuat...',
+                          disabled: memproses !== null || memuatRiwayat !== null,
+                          ariaLabel: `Riwayat pembelian ${akun.nama}`,
+                        },
+                      ]}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
-          </CardContent>
+          </div>
         </Card>
       </Section>
-
-      {peran !== 'CUSTOMER' && (
-        <Section>
-          <Card>
-            <CardHeader>
-              <h2 className="font-serif text-lg font-semibold">
-                Daftar Admin ({daftarAdmin.length})
-              </h2>
-            </CardHeader>
-            <CardContent>
-              {memuat ? (
-                <p className="text-sm text-[var(--text-secondary)]">Memuat daftar admin…</p>
-              ) : daftarAdmin.length === 0 ? (
-                <NoticeBox variant="muted">
-                  Tidak ada akun Admin yang cocok dengan pencarian atau filter ini.
-                </NoticeBox>
-              ) : (
-                <TabelGulir>
-                  <Tabel className="min-w-[46rem]">
-                    <KepalaTabel>
-                      <SelKepala>Pengguna</SelKepala>
-                      <SelKepala>No. HP</SelKepala>
-                      <SelKepala>Peran</SelKepala>
-                      <SelKepala>Status</SelKepala>
-                      <SelKepala>Tanggal Daftar</SelKepala>
-                      <SelKepala className="whitespace-nowrap">Aksi</SelKepala>
-                    </KepalaTabel>
-                    <tbody>{daftarAdmin.map((akun) => barisAkun(akun, false))}</tbody>
-                  </Tabel>
-                </TabelGulir>
-              )}
-            </CardContent>
-          </Card>
-        </Section>
-      )}
-
-      {peran !== 'ADMIN_BIASA' && (
-        <Section>
-          <Card>
-            <CardHeader>
-              <h2 className="font-serif text-lg font-semibold">
-                Daftar Pelanggan ({daftarPelanggan.length})
-              </h2>
-            </CardHeader>
-            <CardContent>
-              {memuat ? (
-                <p className="text-sm text-[var(--text-secondary)]">Memuat daftar pelanggan…</p>
-              ) : daftarPelanggan.length === 0 ? (
-                <NoticeBox variant="muted">
-                  Tidak ada akun Pelanggan yang cocok dengan pencarian atau filter ini.
-                </NoticeBox>
-              ) : (
-                <TabelGulir>
-                  <Tabel className="min-w-[52rem]">
-                    <KepalaTabel>
-                      <SelKepala>Pengguna</SelKepala>
-                      <SelKepala>No. HP</SelKepala>
-                      <SelKepala>Peran</SelKepala>
-                      <SelKepala>Status</SelKepala>
-                      <SelKepala>Pesanan</SelKepala>
-                      <SelKepala>Tanggal Daftar</SelKepala>
-                      <SelKepala className="whitespace-nowrap">Aksi</SelKepala>
-                    </KepalaTabel>
-                    <tbody>{daftarPelanggan.map((akun) => barisAkun(akun, true))}</tbody>
-                  </Tabel>
-                </TabelGulir>
-              )}
-            </CardContent>
-          </Card>
-        </Section>
-      )}
 
       <Modal
         open={Boolean(riwayatPembelian)}

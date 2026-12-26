@@ -5,7 +5,7 @@
 // Tugas middleware:
 // 1. Pengunjung tanpa sesi diarahkan ke /login (yang kini membuka modal auth).
 // 2. Pengguna yang sudah login tidak boleh membuka halaman/modal autentikasi;
-//    mereka diarahkan ke beranda sesuai peran (/admin atau /katalog).
+//    mereka diarahkan ke beranda sesuai peran (/admin atau /).
 //
 // Catatan: token sesi tetap diverifikasi di API/DB; middleware hanya membaca
 // keberadaan cookie agar tetap ringan (Edge runtime).
@@ -45,13 +45,13 @@ function punyaSesi(request: NextRequest): boolean {
 }
 
 // Tujuan setelah login: Admin ke dashboard, Pelanggan/Pengunjung ke katalog.
-export function tujuanSetelahLoginDariCookie(cookie: string): '/admin' | '/katalog' {
+export function tujuanSetelahLoginDariCookie(cookie: string): '/admin' | '/' {
   const cocok = (cookie || '').match(/(?:^|;\s*)userRole=(ADMIN_UTAMA|ADMIN_BIASA|CUSTOMER|PENGUNGGUNG)/);
   const peran = cocok?.[1] || '';
-  return peran === 'ADMIN_UTAMA' || peran === 'ADMIN_BIASA' ? '/admin' : '/katalog';
+  return peran === 'ADMIN_UTAMA' || peran === 'ADMIN_BIASA' ? '/admin' : '/';
 }
 
-function tujuanSetelahLogin(request: NextRequest): '/admin' | '/katalog' {
+function tujuanSetelahLogin(request: NextRequest): '/admin' | '/' {
   return tujuanSetelahLoginDariCookie(request.headers.get('cookie') || '');
 }
 

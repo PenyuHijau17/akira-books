@@ -23,6 +23,6 @@ export default async function HalamanPenjualanOffline() {
 
   if (!pengguna) redirect('/login?redirect=/admin/penjualan-offline')
   if (pengguna.role === 'ADMIN_UTAMA') redirect('/admin/laporan')
-  if (pengguna.role !== 'ADMIN_BIASA') redirect('/katalog')
+  if (pengguna.role !== 'ADMIN_BIASA') redirect('/')
   redirect('/admin')
 }

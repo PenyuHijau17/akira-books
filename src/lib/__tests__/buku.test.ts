@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dtoBuku,
+  normalisasiCostPriceOpsional,
   normalisasiDaftarIdKategori,
   normalisasiPenerbit,
   normalisasiTahunTerbit,
@@ -83,5 +84,25 @@ describe('Helper opsi buku (multi-kategori, penerbit & tahun terbit opsional)', 
     const dto = dtoBuku(bukuMentah, 'ADMIN_UTAMA')
     expect(dto.categoryIds).toEqual(['kat-1'])
     expect(dto.categoryId).toBe('kat-1')
+  })
+
+  it('menormalkan Harga Modal opsional (undefined/null/angka/tidak valid)', () => {
+    expect(normalisasiCostPriceOpsional(undefined)).toEqual({
+      valid: true,
+      nilai: undefined,
+    })
+    expect(normalisasiCostPriceOpsional(null)).toEqual({ valid: true, nilai: null })
+    expect(normalisasiCostPriceOpsional('')).toEqual({ valid: true, nilai: null })
+    expect(normalisasiCostPriceOpsional('  ')).toEqual({ valid: true, nilai: null })
+    expect(normalisasiCostPriceOpsional(0)).toEqual({ valid: true, nilai: 0 })
+    expect(normalisasiCostPriceOpsional('55000')).toEqual({ valid: true, nilai: 55000 })
+    expect(normalisasiCostPriceOpsional(12345.9)).toEqual({ valid: true, nilai: 12345 })
+    expect(normalisasiCostPriceOpsional(-1).valid).toBe(false)
+    expect(normalisasiCostPriceOpsional('abc').valid).toBe(false)
+  })
+
+  it('DTO buku dengan costPrice null tetap aman untuk Admin Utama', () => {
+    const dto = dtoBuku({ ...bukuMentah, costPrice: null }, 'ADMIN_UTAMA')
+    expect(dto.costPrice).toBeNull()
   })
 })

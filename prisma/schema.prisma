@@ -126,7 +126,7 @@ model Book {
   imageUrl           String?
   description        String?
   sellingPrice       Int
-  costPrice          Int        // Rahasia: Khusus Admin Utama (GR-03, BR-004)
+  costPrice          Int?       // Rahasia: Khusus Admin Utama (GR-03, BR-004); opsional, null aman untuk data lama
   stockTotal         Int         // Stok agregat >= 0 per judul (GR-08)
   stockReserved      Int         // Stok ditahan order aktif (BR-010)
   status             String      // "TERSEDIA" | "SEDANG_DIPESAN" | "TERJUAL" | "NONAKTIF"
@@ -173,8 +173,8 @@ model WishlistItem {
 model BookCostHistory {
   id            String      @id @default(uuid())
   bookId        String
-  oldCostPrice  Int
-  newCostPrice  Int
+  oldCostPrice  Int?
+  newCostPrice  Int?
   reason        String
   changedById   String      // Admin Utama ID
   createdAt     DateTime    @default(now())

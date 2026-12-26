@@ -32,17 +32,17 @@ export type TautanNavigasi = {
 /** Menu navbar atas.
  * Mode Katalog Publik + Pencatatan Penjualan Offline: tautan Keranjang dan
  * Pesanan dihapus dari navigasi karena alur pemesanan online dinonaktifkan
- * (lihat src/lib/fiturOnline.ts). Katalog dan Akun tetap tampil.
+ * (lihat src/lib/fiturOnline.ts). Tombol Katalog juga dihapus karena katalog
+ * sudah menyatu di beranda (/); Akun tetap disediakan sebagai tautan umum.
  */
 export const TAUTAN_NAVIGASI: TautanNavigasi[] = [
-  { href: '/katalog', label: 'Katalog', khususPelanggan: false },
   { href: '/account', label: 'Akun', khususPelanggan: false },
 ]
 
 /**
  * Daftar menu navbar yang boleh tampil untuk suatu peran.
- * Seluruh tautan saat ini bersifat umum (Katalog, Akun); penanda
- * khususPelanggan dipertahankan agar alur belanja mudah diaktifkan kembali.
+ * Seluruh tautan saat ini bersifat umum (Akun); penanda khususPelanggan
+ * dipertahankan agar alur belanja mudah diaktifkan kembali.
  */
 export function tautanNavigasiUntukPeran(
   peran: unknown,
@@ -60,6 +60,36 @@ export function tautanNavigasiUntukPeran(
  */
 export function bolehTampilAksiBelanja(peran: unknown, sesiMuat: boolean): boolean {
   return !sesiMuat && !adminDilarangBelanja(peran)
+}
+
+export type AturanHubungiToko = {
+  /** Tombol "Hubungi Toko" dirender atau disembunyikan sama sekali. */
+  tampilkan: boolean
+  /** Tombol dirender dalam keadaan nonaktif (disabled). */
+  nonaktif: boolean
+  /** Alasan nonaktif untuk title/aria, mis. saat toko tutup. */
+  alasan: string | null
+}
+
+/**
+ * Aturan tombol "Hubungi Toko" pada kartu buku dan detail buku:
+ * - Admin Utama tidak memakai tombol ini (disembunyikan total).
+ * - Saat status toko Tutup (false), pengunjung/pelanggan tidak bisa menekan
+ *   tombol (dirender nonaktif dengan alasan).
+ * - Status belum diketahui (null) dianggap belum tutup agar tidak menutup akses
+ *   sebelum data status toko selesai dimuat.
+ */
+export function aturanHubungiToko(
+  peran: unknown,
+  tokoBuka: boolean | null | undefined
+): AturanHubungiToko {
+  if (peran === 'ADMIN_UTAMA') {
+    return { tampilkan: false, nonaktif: true, alasan: null }
+  }
+  if (tokoBuka === false) {
+    return { tampilkan: true, nonaktif: true, alasan: 'Toko sedang tutup' }
+  }
+  return { tampilkan: true, nonaktif: false, alasan: null }
 }
 
 /** Cek apakah path termasuk rute belanja pelanggan (termasuk sub-halaman). */

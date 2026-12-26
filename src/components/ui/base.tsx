@@ -71,6 +71,8 @@ export interface BasePageHeaderProps
   noticeVariant?: NoticeBoxVariant
   actions?: React.ReactNode
   badge?: React.ReactNode
+  /** Slot lebar penuh di bawah judul untuk filter/ringkasan ringkas dalam kartu yang sama. */
+  footer?: React.ReactNode
   className?: string
   style?: React.CSSProperties
 }
@@ -84,6 +86,7 @@ export const PageHeader = React.forwardRef<HTMLElement, BasePageHeaderProps>(
       noticeVariant = "muted",
       actions,
       badge,
+      footer,
       className,
       style,
       children,
@@ -97,35 +100,42 @@ export const PageHeader = React.forwardRef<HTMLElement, BasePageHeaderProps>(
         {...rest}
       >
         <div
-          className="flex flex-wrap items-start justify-between gap-4 rounded-[12px] border border-[var(--border-subtle)] px-5 py-4 shadow-[var(--shadow-soft)] sm:px-6 sm:py-5"
+          className="rounded-[12px] border border-[var(--border-subtle)] px-5 py-4 shadow-[var(--shadow-soft)] sm:px-6 sm:py-5"
           style={{
             background:
               "linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-surface-muted) 100%)",
             ...style,
           }}
         >
-          <div className="min-w-0 max-w-4xl">
-            {badge ? (
-              <div className="mb-2 flex flex-wrap gap-2">{badge}</div>
-            ) : null}
-            <h1 className="m-0 font-serif text-2xl font-bold leading-tight text-[var(--text-primary)] sm:text-3xl">
-              {title}
-            </h1>
-            {subtitle ? (
-              <div className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">
-                {subtitle}
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 max-w-4xl">
+              {badge ? (
+                <div className="mb-2 flex flex-wrap gap-2">{badge}</div>
+              ) : null}
+              <h1 className="m-0 font-serif text-2xl font-bold leading-tight text-[var(--text-primary)] sm:text-3xl">
+                {title}
+              </h1>
+              {subtitle ? (
+                <div className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">
+                  {subtitle}
+                </div>
+              ) : null}
+              {notice ? (
+                <div className="mt-3">
+                  <NoticeBox variant={noticeVariant}>{notice}</NoticeBox>
+                </div>
+              ) : null}
+              {children}
+            </div>
+            {actions ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {actions}
               </div>
             ) : null}
-            {notice ? (
-              <div className="mt-3">
-                <NoticeBox variant={noticeVariant}>{notice}</NoticeBox>
-              </div>
-            ) : null}
-            {children}
           </div>
-          {actions ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {actions}
+          {footer ? (
+            <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
+              {footer}
             </div>
           ) : null}
         </div>

@@ -1,13 +1,14 @@
 'use client'
 
 // src/components/admin/ModalBannerForm.tsx
-// Modal pop-up Tambah/Ajukan Banner dengan pratinjau real-time 16:9.
-// Dipakai dari Beranda (tombol "+ Tambah Banner") dan halaman /admin/banner
-// sebagai pengganti form inline, sehingga pengguna tidak perlu menunggu
-// navigasi halaman penuh. Otorisasi tetap di API (GR-02).
+// Modal pop-up Tambah/Ajukan/Edit Banner dengan pratinjau real-time 16:9.
+// Dipakai dari Beranda dan Modal Kelola Banner sebagai pengganti form inline,
+// sehingga pengguna tidak perlu menunggu navigasi halaman penuh.
+// Mode edit hanya untuk Admin Utama dan mengirim PUT action "edit".
+// Otorisasi tetap di API (GR-02).
 
-import { useMemo, useState } from 'react'
-import { Button, Input, Modal } from '@/components/ui'
+import { useEffect, useMemo, useState } from 'react'
+import { Button, Input, Modal, NoticeBox } from '@/components/ui'
 import { tampilkanToastGlobal } from '@/lib/toastGlobal'
 import {
   jenisSumberGambar,
@@ -15,24 +16,47 @@ import {
   ringkasSumberGambar,
 } from '@/lib/bannerPratinjau'
 import { beritahuBannerBerubah } from '@/lib/modalBannerKlien'
+import { adalahBannerUtama, adalahGambarBannerUtama } from '@/lib/bannerUtama'
+import type { BannerAdmin } from '@/components/admin/KartuBanner'
 
 type Props = {
   terbuka: boolean
   onTutup: () => void
   peran: string | null
   onBerhasil?: (pesan: string) => void
+  /** Bila diisi, modal masuk mode edit dengan data banner terisi. */
+  bannerAwal?: BannerAdmin | null
 }
 
-export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) {
+export function ModalBannerForm({
+  terbuka,
+  onTutup,
+  peran,
+  onBerhasil,
+  bannerAwal = null,
+}: Props) {
   const adalahAdminUtama = peran === 'ADMIN_UTAMA'
+  const modeEdit = Boolean(bannerAwal)
+  const bannerUtama = modeEdit && adalahBannerUtama(bannerAwal)
+  // Banner Utama (hero default) tetap dapat diedit meski berstatus Aktif.
+  const bannerAktif =
+    modeEdit && bannerAwal?.status === 'ACTIVE' && !bannerUtama
 
-  const [judul, setJudul] = useState('')
-  const [deskripsi, setDeskripsi] = useState('')
-  const [imageUrl, setImageUrl] = useState('')
-  const [url, setUrl] = useState('')
+  const [judul, setJudul] = useState(() => bannerAwal?.title ?? '')
+  const [deskripsi, setDeskripsi] = useState(() => bannerAwal?.description ?? '')
+  const [imageUrl, setImageUrl] = useState(() => bannerAwal?.imageUrl ?? '')
+  const [url, setUrl] = useState(() => bannerAwal?.url ?? '')
   const [mengirim, setMengirim] = useState(false)
 
-  const ringkasanGambar = useMemo(() => ringkasSumberGambar(imageUrl), [imageUrl])
+  const pratinjauGradienUtama =
+    Boolean(bannerUtama) && adalahGambarBannerUtama(imageUrl)
+
+  const ringkasanGambar = useMemo(() => {
+    if (pratinjauGradienUtama) {
+      return { tipe: null, ukuranKb: 0, label: 'Latar gradien bawaan' }
+    }
+    return ringkasSumberGambar(imageUrl)
+  }, [imageUrl, pratinjauGradienUtama])
   const gambarDataUrl = useMemo(() => jenisSumberGambar(imageUrl) === 'data', [imageUrl])
   const siapPratinjau = useMemo(() => pratinjauBannerSiap(imageUrl), [imageUrl])
   const urlTujuanRingkas = url.trim()
@@ -44,6 +68,20 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
     setUrl('')
   }
 
+  // Sinkronkan isi form saat modal dibuka untuk banner tertentu atau dikosongkan.
+  useEffect(() => {
+    if (!terbuka) return
+    if (bannerAwal) {
+      setJudul(bannerAwal.title ?? '')
+      setDeskripsi(bannerAwal.description ?? '')
+      setImageUrl(bannerAwal.imageUrl ?? '')
+      setUrl(bannerAwal.url ?? '')
+    } else {
+      resetForm()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [terbuka, bannerAwal])
+
   function tutup() {
     if (mengirim) return
     resetForm()
@@ -52,13 +90,36 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
 
   async function ajukanBanner(e: React.FormEvent) {
     e.preventDefault()
-    if (!imageUrl.trim()) {
+    if (bannerAktif) return
+    if (!imageUrl.trim() && !bannerUtama) {
       tampilkanToastGlobal({ variant: 'error', teks: 'URL gambar banner wajib diisi' })
       return
     }
 
     setMengirim(true)
     try {
+      if (modeEdit && bannerAwal) {
+        const res = await fetch(`/api/admin/banner/${bannerAwal.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'edit',
+            title: judul.trim() || null,
+            description: deskripsi.trim() || null,
+            imageUrl: imageUrl.trim(),
+            url: url.trim() || null,
+          }),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data?.error || 'Gagal memperbarui banner')
+        const pesan = data?.message || 'Banner berhasil diperbarui.'
+        resetForm()
+        onTutup()
+        onBerhasil?.(pesan)
+        beritahuBannerBerubah()
+        return
+      }
+
       const res = await fetch('/api/admin/banner', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -96,7 +157,13 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
       onOpenChange={(buka) => {
         if (!buka) tutup()
       }}
-      title={adalahAdminUtama ? 'Tambah Banner Baru' : 'Ajukan Banner Baru'}
+      title={
+        modeEdit
+          ? 'Edit Banner'
+          : adalahAdminUtama
+            ? 'Tambah Banner Baru'
+            : 'Ajukan Banner Baru'
+      }
       size="xl"
       footer={
         <>
@@ -108,17 +175,40 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
           >
             Batal
           </button>
-          <Button type="submit" form="form-banner" isLoading={mengirim}>
-            {adalahAdminUtama ? 'Terbitkan Banner' : 'Ajukan Banner'}
+          <Button
+            type="submit"
+            form="form-banner"
+            isLoading={mengirim}
+            disabled={bannerAktif}
+          >
+            {modeEdit
+              ? 'Simpan Perubahan'
+              : adalahAdminUtama
+                ? 'Terbitkan Banner'
+                : 'Ajukan Banner'}
           </Button>
         </>
       }
     >
-      <p className="mb-4 text-sm text-[var(--text-secondary)]">
-        {adalahAdminUtama
-          ? 'Banner akan langsung berstatus Aktif dan tampil di Beranda & Katalog.'
-          : 'Banner akan berstatus Menunggu hingga disetujui Admin Utama.'}
-      </p>
+      {modeEdit && bannerAktif ? (
+        <NoticeBox variant="warning" className="mb-4 text-sm">
+          Banner yang sudah terbit tidak bisa diedit kontennya. Nonaktifkan terlebih
+          dahulu.
+        </NoticeBox>
+      ) : bannerUtama ? (
+        <NoticeBox variant="info" className="mb-4 text-sm">
+          Banner Utama adalah hero default Beranda: tidak dapat dihapus atau
+          dinonaktifkan, tetapi judul, deskripsi, tautan, dan gambarnya dapat diedit.
+        </NoticeBox>
+      ) : (
+        <p className="mb-4 text-sm text-[var(--text-secondary)]">
+          {modeEdit
+            ? 'Perbarui konten banner lalu simpan perubahan.'
+            : adalahAdminUtama
+              ? 'Banner akan langsung berstatus Aktif dan tampil di Beranda & Katalog.'
+              : 'Banner akan berstatus Menunggu hingga disetujui Admin Utama.'}
+        </p>
+      )}
       <form
         id="form-banner"
         onSubmit={ajukanBanner}
@@ -130,6 +220,7 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
             value={judul}
             onChange={(e) => setJudul(e.target.value)}
             placeholder="Contoh: Promo Akhir Tahun"
+            disabled={bannerAktif}
           />
           <Input
             as="textarea"
@@ -137,6 +228,7 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
             value={deskripsi}
             onChange={(e) => setDeskripsi(e.target.value)}
             placeholder="Keterangan singkat banner"
+            disabled={bannerAktif}
           />
 
           {gambarDataUrl ? (
@@ -164,6 +256,7 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
                   type="button"
                   variant="secondary"
                   onClick={() => setImageUrl('')}
+                  disabled={bannerAktif}
                   className="shrink-0 px-3 py-1.5 text-xs"
                 >
                   Ganti
@@ -176,7 +269,12 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
               placeholder="https://.../banner.jpg"
-              helperText="Wajib. Format JPG/PNG/WebP, maksimal 5 MB. Boleh juga data gambar yang sudah tertempel."
+              helperText={
+                bannerUtama
+                  ? 'Banner Utama memakai latar gradien bawaan. Isi URL gambar (http/https) bila ingin menggantinya.'
+                  : 'Wajib. Format JPG/PNG/WebP, maksimal 5 MB. Boleh juga data gambar yang sudah tertempel.'
+              }
+              disabled={bannerAktif}
             />
           )}
 
@@ -185,6 +283,7 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://..."
+            disabled={bannerAktif}
           />
         </div>
 
@@ -197,7 +296,26 @@ export function ModalBannerForm({ terbuka, onTutup, peran, onBerhasil }: Props) 
             className="relative w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] shadow-sm"
             style={{ aspectRatio: '16 / 9' }}
           >
-            {siapPratinjau ? (
+            {pratinjauGradienUtama ? (
+              <>
+                <div className="h-full w-full bg-[radial-gradient(circle_at_top_left,_var(--accent-primary)_0%,_#111827_55%,_#05070c_100%)]" />
+                <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-black/70 via-black/35 to-transparent" />
+                {(judul.trim() || deskripsi.trim()) && (
+                  <div className="absolute inset-y-0 left-0 flex max-w-[85%] flex-col justify-center gap-1.5 p-4 text-white">
+                    {judul.trim() && (
+                      <p className="text-base font-bold leading-tight drop-shadow sm:text-lg">
+                        {judul.trim()}
+                      </p>
+                    )}
+                    {deskripsi.trim() && (
+                      <p className="text-xs leading-snug text-white/90">
+                        {deskripsi.trim()}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : siapPratinjau ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img

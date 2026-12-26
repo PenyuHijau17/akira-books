@@ -14,6 +14,7 @@ describe('PageHeader', () => {
           notice="Selesaikan pembayaran sebelum tenggat."
           badge={<span>Badge Uji</span>}
           actions={<button type="button">Muat Ulang</button>}
+          footer={<span>Filter Uji</span>}
           aria-label="Judul halaman pesanan"
         >
           <span>Konten tambahan</span>
@@ -33,8 +34,10 @@ describe('PageHeader', () => {
       expect(html).toContain('Badge Uji')
       expect(html).toContain('Muat Ulang')
       expect(html).toContain('Konten tambahan')
+      expect(html).toContain('Filter Uji')
       expect(html).not.toContain('subtitle=')
       expect(html).not.toContain('noticeVariant=')
+      expect(html).not.toContain('footer=')
       expect(konsolError.mock.calls.flat().join(' ')).toBe('')
     } finally {
       konsolError.mockRestore()

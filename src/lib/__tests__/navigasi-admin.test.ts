@@ -12,14 +12,15 @@ import {
 } from '@/lib/navigasiAdmin'
 
 describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
-  it('menyediakan empat menu utama dan satu modul penjualan aktif', () => {
-    expect(MENU_ADMIN).toHaveLength(4)
+  it('menyediakan lima menu utama dan satu modul penjualan aktif', () => {
+    expect(MENU_ADMIN).toHaveLength(5)
     expect(MODUL_PENJUALAN).toHaveLength(1)
     expect(MODUL_PENJUALAN.map((m) => m.href)).toEqual(['/admin/penjualan-offline'])
     expect(MODUL_PENJUALAN[0].label).toBe('Catat Penjualan')
     expect(MODUL_PENJUALAN[0].deskripsi).toMatch(/Offline.*Online/i)
     expect(MENU_ADMIN.map((m) => m.label)).toEqual([
-      'Banner Promo',
+      'Kelola Banner',
+      'Data Master',
       'Laporan Keuangan',
       'Backup & Pemulihan',
       'Kelola Pengguna',
@@ -29,7 +30,7 @@ describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
     // Dashboard Admin dihapus; tautan /admin tidak lagi ada di menu.
     expect(MENU_ADMIN.map((m) => m.label)).not.toContain('Dashboard Admin')
     expect(MENU_ADMIN.map((m) => m.href)).not.toContain('/admin')
-    // Pengelolaan buku dipindahkan ke /katalog; tautan lama tidak lagi di menu.
+    // Pengelolaan buku dipindahkan ke katalog beranda (/); tautan lama tidak lagi di menu.
     expect(MENU_ADMIN.map((m) => m.href)).not.toContain('/admin/buku')
     // Hub Penjualan tidak lagi duplikat: sub-modulnya ada di bagian PENJUALAN.
     expect(MENU_ADMIN.map((m) => m.href)).not.toContain('/admin/penjualan')
@@ -39,11 +40,14 @@ describe('Navigasi admin ringkas (Header + hub Penjualan)', () => {
     const biasa = daftarMenuAdmin('ADMIN_BIASA').map((m) => m.href)
     const utama = daftarMenuAdmin('ADMIN_UTAMA').map((m) => m.href)
 
-    expect(biasa).toHaveLength(1)
+    expect(biasa).toHaveLength(2)
+    expect(biasa).toContain('/admin/banner')
+    expect(biasa).toContain('/admin/master-data')
     expect(biasa).not.toContain('/admin/laporan')
     expect(biasa).not.toContain('/admin/backup')
     expect(biasa).not.toContain('/admin/pengguna')
-    expect(utama).toHaveLength(4)
+    expect(utama).toHaveLength(5)
+    expect(utama).toContain('/admin/master-data')
     expect(utama).toContain('/admin/laporan')
     expect(utama).toContain('/admin/backup')
     expect(utama).toContain('/admin/pengguna')

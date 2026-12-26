@@ -60,7 +60,7 @@ vi.mock('@/lib/auth', () => ({
 }))
 vi.mock('@/lib/pembayaranServer', () => ({ catatAudit: mocks.catatAudit }))
 vi.mock('@/lib/admin-dashboard', () => ({
-  tentukanTujuanSetelahLogin: vi.fn(() => '/katalog'),
+  tentukanTujuanSetelahLogin: vi.fn(() => '/'),
 }))
 vi.mock('nodemailer', () => ({
   createTransport: (...args: any[]) => {

@@ -30,4 +30,14 @@ describe('ModalBackup — modal Backup & Pemulihan tanpa OTP', () => {
     expect(html).not.toContain('Minta OTP')
     expect(html).not.toContain('Kode OTP')
   })
+
+  it('memindahkan teks info ke ikon ? di samping judul (tertutup secara default)', () => {
+    const html = render({ terbuka: true, onTutup: () => {} })
+
+    expect(html).toContain('aria-label="Informasi Backup &amp; Pemulihan"')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).toContain('lucide-circle-help')
+    // Teks info tidak lagi tampil sebagai kotak info di badan modal.
+    expect(html).not.toContain('Database dan seluruh berkas media dikemas')
+  })
 })

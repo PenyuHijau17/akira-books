@@ -5,6 +5,10 @@ const sesi = vi.hoisted(() => ({
   role: 'ADMIN_BIASA' as string,
 }))
 
+const laporanServer = vi.hoisted(() => ({
+  ringkasanLaporanKeuangan: vi.fn(),
+}))
+
 vi.mock('@/lib/auth', () => ({
   getSessionUser: async () => ({
     id: sesi.id,
@@ -14,6 +18,10 @@ vi.mock('@/lib/auth', () => ({
     role: sesi.role,
     isActive: true,
   }),
+}))
+
+vi.mock('@/lib/penjualanServer', () => ({
+  ringkasanLaporanKeuangan: laporanServer.ringkasanLaporanKeuangan,
 }))
 
 import { GET } from '@/app/api/admin/laporan/route'
@@ -33,13 +41,27 @@ describe('Tahap 11 — isolasi endpoint laporan keuangan (GR-03, BR-002)', () =>
     expect(respons.status).toBe(403)
   })
 
-  it('hanya melayani periode Mingguan/Bulanan: Harian & Tahunan ditolak 400', async () => {
+  it('menolak periode Harian yang tidak dikenali dengan 400', async () => {
     sesi.role = 'ADMIN_UTAMA'
     const harian = await GET(new Request('http://localhost/api/admin/laporan?jenis=harian'))
     expect(harian.status).toBe(400)
-    expect((await harian.json()).error).toMatch(/mingguan atau bulanan/i)
+    expect((await harian.json()).error).toMatch(/mingguan, bulanan, atau tahunan/i)
+  })
 
-    const tahunan = await GET(new Request('http://localhost/api/admin/laporan?jenis=tahunan'))
-    expect(tahunan.status).toBe(400)
+  it('menerima periode Tahunan dengan pemilih tahun YYYY', async () => {
+    sesi.role = 'ADMIN_UTAMA'
+    laporanServer.ringkasanLaporanKeuangan.mockResolvedValueOnce({
+      periode: { jenis: 'tahunan', label: '2026' },
+      ringkasan: {},
+      statistik: { titik: [] },
+      riwayat: [],
+    })
+
+    const respons = await GET(
+      new Request('http://localhost/api/admin/laporan?jenis=tahunan&tanggal=2026')
+    )
+    expect(respons.status).toBe(200)
+    const panggilan = laporanServer.ringkasanLaporanKeuangan.mock.calls.at(-1)
+    expect(panggilan?.[1]).toMatchObject({ jenis: 'tahunan', label: '2026' })
   })
 })

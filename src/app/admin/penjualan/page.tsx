@@ -23,7 +23,7 @@ export default async function HalamanHubPenjualan() {
 
   if (!pengguna) redirect('/login?redirect=/admin/penjualan')
   if (pengguna.role !== 'ADMIN_BIASA' && pengguna.role !== 'ADMIN_UTAMA') {
-    redirect('/katalog')
+    redirect('/')
   }
 
   return <PenjualanHubKlien role={pengguna.role} />

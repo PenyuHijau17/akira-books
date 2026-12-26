@@ -8,6 +8,7 @@
 // GR-02/GR-03: otorisasi dan penyaringan data dilakukan di server.
 
 import { useCallback, useEffect, useState } from 'react'
+import { CircleHelp } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -76,6 +77,7 @@ export function ModalBackup({ terbuka, onTutup }: Props) {
   const [memuat, setMemuat] = useState(false)
   const [memproses, setMemproses] = useState(false)
   const [form, setForm] = useState(FORM_KOSONG)
+  const [infoTerbuka, setInfoTerbuka] = useState(false)
 
   const muat = useCallback(async () => {
     setMemuat(true)
@@ -98,6 +100,7 @@ export function ModalBackup({ terbuka, onTutup }: Props) {
   useEffect(() => {
     if (!terbuka) return
     setForm(FORM_KOSONG)
+    setInfoTerbuka(false)
     void muat()
   }, [terbuka, muat])
 
@@ -147,6 +150,19 @@ export function ModalBackup({ terbuka, onTutup }: Props) {
       }}
       title="Backup & Pemulihan"
       size="xl"
+      headerExtra={
+        <button
+          type="button"
+          onClick={() => setInfoTerbuka((buka) => !buka)}
+          aria-label="Informasi Backup & Pemulihan"
+          aria-expanded={infoTerbuka}
+          aria-controls={infoTerbuka ? 'info-backup-pemulihan' : undefined}
+          title="Informasi Backup & Pemulihan"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] transition hover:border-[var(--accent-soft)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-soft)]"
+        >
+          <CircleHelp className="h-4 w-4" aria-hidden="true" />
+        </button>
+      }
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2.5">
           <Button variant="secondary" onClick={() => void muat()} disabled={memuat || memproses}>
@@ -159,10 +175,16 @@ export function ModalBackup({ terbuka, onTutup }: Props) {
       }
     >
       <div className="grid gap-4">
-        <NoticeBox variant="muted">
-          Database dan seluruh berkas media dikemas, dikompresi, lalu dienkripsi dengan age.
-          Hanya Admin Utama yang dapat memicu backup manual.
-        </NoticeBox>
+        {infoTerbuka && (
+          <div
+            id="info-backup-pemulihan"
+            role="note"
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3 text-xs leading-5 text-[var(--text-secondary)]"
+          >
+            Database dan seluruh berkas media dikemas, dikompresi, lalu dienkripsi dengan age.
+            Hanya Admin Utama yang dapat memicu backup manual.
+          </div>
+        )}
 
         {konfigurasi && (
           <Card>
