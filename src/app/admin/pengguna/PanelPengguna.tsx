@@ -37,6 +37,9 @@ const ringkasanKosong: RingkasanPeran = {
   total: 0,
 }
 
+export const TEKS_BANTUAN_KELOLA_PENGGUNA =
+  'Kelola akun staf dan pelanggan toko, atur peran, dan status keaktifan. Akun Admin Utama tidak ditampilkan di sini dan hanya Admin Utama yang dapat membuka halaman ini.'
+
 const pesanDari = (error: unknown, fallback: string) =>
   error && typeof error === 'object' && 'message' in error
     ? String((error as { message: unknown }).message || fallback)
@@ -106,6 +109,7 @@ export default function PanelPengguna() {
   const [kataSandi, setKataSandi] = useState('')
   const [riwayatPembelian, setRiwayatPembelian] = useState<RiwayatPembelianAkun | null>(null)
   const [memuatRiwayat, setMemuatRiwayat] = useState<string | null>(null)
+  const [bantuanTerbuka, setBantuanTerbuka] = useState(false)
 
   const muat = useCallback(async () => {
     setMemuat(true)
@@ -264,54 +268,83 @@ export default function PanelPengguna() {
   return (
     <Page>
       <PageHeader
-        title="Kelola Pengguna"
-        subtitle="Kelola akun staf dan pelanggan toko, atur peran, dan status keaktifan. Akun Admin Utama tidak ditampilkan di sini dan hanya Admin Utama yang dapat membuka halaman ini."
-      />
-
-      <Section aria-label="Statistik pengguna">
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {statistikHeaderPengguna(ringkasan).map((item) => (
-            <div
-              key={item.kunci}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--shadow-soft)]"
+        title={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>Kelola Pengguna</span>
+            <button
+              type="button"
+              onClick={() => setBantuanTerbuka((buka) => !buka)}
+              aria-label="Penjelasan halaman Kelola Pengguna"
+              aria-expanded={bantuanTerbuka}
+              aria-controls="bantuan-kelola-pengguna"
+              title="Info Kelola Pengguna"
+              className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-xs font-bold leading-none text-[var(--text-secondary)] transition hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
             >
-              <dt className="text-xs font-medium text-[var(--text-secondary)]">{item.label}</dt>
-              <dd className="mt-1 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
-                {item.nilai}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Section>
-
-      <Section aria-label="Verifikasi tindakan sensitif">
-        <div className="flex flex-col gap-3 rounded-xl border-2 border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-4 shadow-[var(--shadow-soft)] sm:flex-row sm:items-start sm:gap-4 sm:p-5">
-          <span
-            aria-hidden="true"
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--status-warning-border)] bg-[var(--bg-surface)] text-[var(--status-warning-text)]"
-          >
-            <ShieldAlert className="h-5 w-5" />
+              ?
+            </button>
           </span>
-          <div className="min-w-0 flex-1 space-y-3">
-            <div>
-              <h2 className="m-0 font-serif text-base font-bold text-[var(--status-warning-text)] sm:text-lg">
-                Verifikasi Tindakan Sensitif
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                Masukkan Kata Sandi Admin Utama sebelum mengubah peran atau status akun. Kata
-                sandi diverifikasi ulang di server untuk setiap tindakan.
-              </p>
-            </div>
-            <div className="max-w-md">
-              <Input
-                label="Kata Sandi Admin Utama"
-                type="password"
-                value={kataSandi}
-                onChange={(event) => setKataSandi(event.target.value)}
-                helperText="Wajib untuk mengubah peran dan status akun."
-                placeholder="Masukkan kata sandi Admin Utama"
-                autoComplete="current-password"
-              />
+        }
+      >
+        {bantuanTerbuka && (
+          <p
+            id="bantuan-kelola-pengguna"
+            role="note"
+            className="mt-2 max-w-3xl rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text-secondary)] shadow-sm"
+          >
+            {TEKS_BANTUAN_KELOLA_PENGGUNA}
+          </p>
+        )}
+      </PageHeader>
+
+      <Section aria-label="Statistik dan verifikasi pengguna">
+        <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-soft)]">
+          <dl
+            aria-label="Statistik pengguna"
+            className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+          >
+            {statistikHeaderPengguna(ringkasan).map((item) => (
+              <div key={item.kunci} className="px-4 py-3">
+                <dt className="text-xs font-medium text-[var(--text-secondary)]">{item.label}</dt>
+                <dd className="mt-1 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+                  {item.nilai}
+                </dd>
+              </div>
+            ))}
+          </dl>
+
+          <div
+            aria-label="Verifikasi tindakan sensitif"
+            className="border-t-2 border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-4 sm:p-5"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+              <span
+                aria-hidden="true"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--status-warning-border)] bg-[var(--bg-surface)] text-[var(--status-warning-text)]"
+              >
+                <ShieldAlert className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1 space-y-3">
+                <div>
+                  <h2 className="m-0 font-serif text-base font-bold text-[var(--status-warning-text)] sm:text-lg">
+                    Verifikasi Tindakan Sensitif
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    Masukkan Kata Sandi Admin Utama sebelum mengubah peran atau status akun. Kata
+                    sandi diverifikasi ulang di server untuk setiap tindakan.
+                  </p>
+                </div>
+                <div className="max-w-md">
+                  <Input
+                    label="Kata Sandi Admin Utama"
+                    type="password"
+                    value={kataSandi}
+                    onChange={(event) => setKataSandi(event.target.value)}
+                    helperText="Wajib untuk mengubah peran dan status akun."
+                    placeholder="Masukkan kata sandi Admin Utama"
+                    autoComplete="current-password"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>

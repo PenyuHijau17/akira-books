@@ -409,6 +409,7 @@ function BerandaKonten() {
 
       {/* ===================== BANNER HERO + SOROTAN TOKO ===================== */}
       <Section>
+        <div>
         <BannerCarousel
           onKelolaBanner={admin ? () => setModalKelolaBanner(true) : undefined}
         />
@@ -423,8 +424,12 @@ function BerandaKonten() {
           </div>
         )}
 
-        {/* Sorotan toko ringkas, kontras tinggi, tepat di bawah carousel banner */}
-        <div className="mt-4 grid grid-cols-1 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {/* Sorotan toko ringkas, kontras tinggi, menempel tepat di bawah carousel banner */}
+        <div
+          className={`${
+            gagalInfo ? "mt-4 " : ""
+          }grid grid-cols-1 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0`}
+        >
           {/* Status Toko — interaktif (modal) hanya untuk Admin Utama */}
           {adminUtama ? (
             <button
@@ -470,6 +475,7 @@ function BerandaKonten() {
           ) : (
             <div className="p-5 sm:p-6">{isiKartuJudul}</div>
           )}
+        </div>
         </div>
       </Section>
 

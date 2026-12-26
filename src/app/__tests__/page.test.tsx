@@ -40,4 +40,12 @@ describe('Beranda gabungan (hero + katalog)', () => {
     // Tombol + Tambah Buku Baru dipindah menjadi FAB di Header.
     expect(html).not.toContain('+ Tambah Buku Baru')
   })
+
+  it('menempelkan kotak ringkasan toko tepat di bawah banner tanpa jarak atas berlebih', () => {
+    const html = renderToStaticMarkup(<Beranda />)
+    expect(html).toContain(
+      'class="grid grid-cols-1 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl'
+    )
+    expect(html).not.toContain('mt-4 grid grid-cols-1 divide-y')
+  })
 })

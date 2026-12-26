@@ -50,7 +50,16 @@ export type BukuModalData = {
   discountEndAt?: string | Date | null
 }
 
-type Kategori = { id: string; name: string }
+export type Kategori = { id: string; name: string }
+
+/** Saring daftar kategori untuk pencarian langsung pada input "Kategori baru". */
+export function saringKategori(daftar: Kategori[], kataKunci: string): Kategori[] {
+  const kunci = kataKunci.trim().toLocaleLowerCase("id-ID")
+  if (!kunci) return daftar
+  return daftar.filter((item) =>
+    item.name.toLocaleLowerCase("id-ID").includes(kunci)
+  )
+}
 
 type Props = {
   open: boolean
@@ -437,6 +446,10 @@ export function BookFormModal({
   }, [mode, form.title, daftarBuku])
 
   const hargaJualAngka = Math.max(0, Math.trunc(Number(form.sellingPrice || 0)))
+  const kategoriTersaring = useMemo(
+    () => saringKategori(kategori, kategoriBaru),
+    [kategori, kategoriBaru]
+  )
   const tipeDiskonAktif = normalisasiTipeDiskon(form.discountType)
   const nominalPratinjau = tipeDiskonAktif
     ? hitungNominalDiskon(hargaJualAngka, tipeDiskonAktif, Number(form.discountValue || 0))
@@ -455,6 +468,7 @@ export function BookFormModal({
       }}
       title={judul}
       size="xl"
+      bodyClassName="flex-1 overflow-y-auto px-0 py-0"
       headerExtra={
         <span className="inline-flex min-w-0 flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
           <span className="font-semibold uppercase tracking-wide">Kode Buku</span>
@@ -505,10 +519,10 @@ export function BookFormModal({
         </div>
       }
     >
-      <form id={idForm} onSubmit={simpan} className="space-y-4" noValidate>
-        {/* Baris sticky kategori: menempel tepat di bawah header modal dengan
-            latar solid agar chip tidak menabrak input dan konten di bawah tidak tembus. */}
-        <div className="sticky top-0 z-20 -mx-5 -mt-4 mb-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 shadow-[0_1px_0_0_var(--border-subtle)] sm:-mx-6 sm:px-6">
+      <form id={idForm} onSubmit={simpan} className="flex flex-col" noValidate>
+        {/* Baris sticky kategori: menempel rapat di bawah header modal (body tanpa
+            padding atas) dengan latar solid & z-index di atas konten form. */}
+        <div className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 shadow-[0_1px_0_0_var(--border-subtle)] sm:px-6">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-[var(--text-secondary)]">
               Kategori * <span className="font-normal">(boleh lebih dari satu)</span>
@@ -518,35 +532,42 @@ export function BookFormModal({
               role="group"
               aria-label="Pilih kategori buku"
             >
-              {kategori.length === 0 && (
+              {kategori.length === 0 ? (
                 <span className="shrink-0 whitespace-nowrap text-xs text-[var(--text-muted)]">
                   Belum ada kategori.
                 </span>
+              ) : kategoriTersaring.length === 0 ? (
+                <span className="shrink-0 whitespace-nowrap text-xs text-[var(--text-muted)]">
+                  Kategori tidak ditemukan. Tekan Tambah untuk membuatnya.
+                </span>
+              ) : (
+                kategoriTersaring.map((item) => {
+                  const aktif = form.categoryIds.includes(item.id)
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={aktif}
+                      onClick={() => alihkanKategori(item.id)}
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                        aktif
+                          ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
+                      }`}
+                    >
+                      {item.name}
+                    </button>
+                  )
+                })
               )}
-              {kategori.map((item) => {
-                const aktif = form.categoryIds.includes(item.id)
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={aktif}
-                    onClick={() => alihkanKategori(item.id)}
-                    className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                      aktif
-                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]"
-                    }`}
-                  >
-                    {item.name}
-                  </button>
-                )
-              })}
             </div>
             <div className="flex shrink-0 items-center gap-1.5 border-l border-[var(--border-subtle)] pl-3">
               <input
                 type="text"
                 placeholder="Kategori baru"
                 aria-label="Nama kategori baru"
+                autoComplete="off"
+                title="Ketik untuk mencari kategori atau menambah kategori baru"
                 value={kategoriBaru}
                 onChange={(e) => setKategoriBaru(e.target.value)}
                 className="w-24 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)] sm:w-36"
@@ -565,6 +586,7 @@ export function BookFormModal({
           </div>
         </div>
 
+        <div className="space-y-4 px-5 py-4 sm:px-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Baris 1: Judul & Tahun Terbit */}
           <Input
@@ -831,6 +853,7 @@ export function BookFormModal({
               />
             </div>
           )}
+        </div>
         </div>
       </form>
     </Modal>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { BookFormModal } from '@/components/admin/BookFormModal'
+import { BookFormModal, saringKategori } from '@/components/admin/BookFormModal'
 
 const bukuContoh = {
   id: 'buku-1',
@@ -272,8 +272,10 @@ describe('BookFormModal', () => {
     expect(html.indexOf('Kode Buku')).toBeLessThan(html.indexOf('id="form-buku-modal"'))
     expect(html.indexOf('Kode Buku')).toBeLessThan(html.indexOf('Judul *'))
     expect(html).toContain('BK-0001')
-    // Baris kategori menempel sticky di bawah header modal dan digeser horizontal.
-    expect(html).toContain('sticky top-0')
+    // Baris kategori menempel sticky tepat di bawah header modal (tanpa celah padding body) dan digeser horizontal.
+    expect(html).toContain('sticky top-0 z-20')
+    expect(html).toContain('flex-1 overflow-y-auto px-0 py-0')
+    expect(html).not.toContain('-mt-4')
     expect(html).toContain('overflow-x-auto')
     // Latar solid + pemisah agar chip tidak menabrak input Kategori baru dan konten tidak tembus.
     expect(html).toContain('bg-[var(--bg-surface)]')
@@ -281,6 +283,20 @@ describe('BookFormModal', () => {
     expect(html.indexOf('aria-label="Pilih kategori buku"')).toBeLessThan(
       html.indexOf('Judul *')
     )
+  })
+
+  it('menyaring daftar kategori secara langsung dari input Kategori baru (case-insensitive)', () => {
+    const daftar = [
+      { id: 'kat-1', name: 'Novel' },
+      { id: 'kat-2', name: 'Fiksi' },
+      { id: 'kat-3', name: 'Komik' },
+    ]
+
+    expect(saringKategori(daftar, '')).toHaveLength(3)
+    expect(saringKategori(daftar, '   ')).toHaveLength(3)
+    expect(saringKategori(daftar, 'NOV')).toEqual([{ id: 'kat-1', name: 'Novel' }])
+    expect(saringKategori(daftar, ' fi ')).toEqual([{ id: 'kat-2', name: 'Fiksi' }])
+    expect(saringKategori(daftar, 'tidak-ada')).toEqual([])
   })
 
   it('menempatkan Pratinjau Harga di footer sticky bersama tombol Batal/Simpan Buku', () => {
