@@ -156,7 +156,7 @@ export const daftarDummyBuku: BukuDummy[] = [
     hargaJual: 74000,
     hargaModal: 50000,
     stok: 0,
-    status: 'TERJUAL',
+    status: 'NONAKTIF',
     sinopsis:
       'Novel yang merangkai ingatan, makanan, dan relasi manusia dalam alur yang lembut serta penuh detail.',
   },
@@ -216,7 +216,7 @@ export const daftarDummyBuku: BukuDummy[] = [
     hargaJual: 95000,
     hargaModal: 66000,
     stok: 0,
-    status: 'TERSEDIA',
+    status: 'NONAKTIF',
     sinopsis:
       'Catatan perjalanan hidup Soekarno dari sudut pandang wawancara yang intim, penuh semangat, dan kontroversial.',
   },

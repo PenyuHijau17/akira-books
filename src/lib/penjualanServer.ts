@@ -817,7 +817,7 @@ export async function ringkasanLaporanKeuangan(
       imageUrl: null,
       sellingPrice: Number(baris.harga || 0),
       stockTotal: 0,
-      status: 'TERJUAL',
+      status: 'NONAKTIF',
       discountType: null,
       discountValue: null,
       discountStartAt: null,

@@ -51,7 +51,8 @@ export async function GET(request: Request) {
       } else {
         const [books, daftarKategori, relasiKategori] = await Promise.all([
           prisma().book.findMany({
-            where: { id: { in: bookIds } },
+            // Buku NONAKTIF tidak ditampilkan di halaman pelanggan.
+            where: { id: { in: bookIds }, status: { not: 'NONAKTIF' } },
             select: pilihanBukuTandaan,
           }),
           prisma().category.findMany({
@@ -119,9 +120,10 @@ export async function POST(request: Request) {
     const client = prisma()
     const buku = await client.book.findUnique({
       where: { id: bookId },
-      select: { id: true, title: true },
+      select: { id: true, title: true, status: true },
     })
-    if (!buku) {
+    // Buku NONAKTIF disembunyikan dari pelanggan; tolak penandaan.
+    if (!buku || String(buku.status || '') === 'NONAKTIF') {
       return NextResponse.json({ error: 'Buku tidak ditemukan' }, { status: 404 })
     }
 

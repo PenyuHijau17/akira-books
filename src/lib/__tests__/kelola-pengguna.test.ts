@@ -25,8 +25,8 @@ describe('Kelola Pengguna — DTO dan aturan peran', () => {
     deactivationReason: 'alasan lama',
   }
 
-  it('hanya mengembalikan field yang diizinkan dan menghitung jumlah pesanan', () => {
-    const hasil = dtoAkunPengguna(baris, 3)
+  it('hanya mengembalikan field yang diizinkan dan menghitung pesanan serta pengeluaran', () => {
+    const hasil = dtoAkunPengguna(baris, 3, 75000)
     expect(hasil).toEqual({
       id: 'akun-1',
       nama: 'Ana Wijaya',
@@ -37,6 +37,7 @@ describe('Kelola Pengguna — DTO dan aturan peran', () => {
       isActive: true,
       tanggalDaftar: '2026-11-28T01:00:00.000Z',
       jumlahPesanan: 3,
+      totalPengeluaran: 75000,
     })
     for (const kunci of Object.keys(hasil)) {
       expect(kunci).not.toMatch(/password|hash|deactivation|session/i)
@@ -46,12 +47,14 @@ describe('Kelola Pengguna — DTO dan aturan peran', () => {
   it('mengganti nama kosong dan tanggal tidak valid dengan nilai aman', () => {
     const hasil = dtoAkunPengguna(
       { ...baris, name: null, createdAt: 'bukan-tanggal', role: 'ASING' },
-      -5
+      -5,
+      Number.NaN
     )
     expect(hasil.nama).toBe('Tanpa nama')
     expect(hasil.tanggalDaftar).toBeNull()
     expect(hasil.peran).toBe('CUSTOMER')
     expect(hasil.jumlahPesanan).toBe(0)
+    expect(hasil.totalPengeluaran).toBe(0)
   })
 
   it('mencegah Admin Utama mengubah akunnya sendiri atau Admin Utama lain', () => {

@@ -6,6 +6,11 @@
 // langsung diterapkan ke daftar buku; tombol Bersihkan mengembalikan default.
 
 import { Button, Modal } from '@/components/ui'
+import {
+  STATUS_KATALOG_AKTIF,
+  STATUS_KATALOG_NONAKTIF,
+  STATUS_KATALOG_SEMUA,
+} from '@/lib/katalogFilter'
 
 export type FacetsKatalog = {
   kategori: Array<{ value: string; label: string }>
@@ -28,7 +33,7 @@ export const FILTER_KATALOG_BAWAAN: FilterKatalog = {
   kategori: '',
   penulis: '',
   penerbit: '',
-  status: '',
+  status: STATUS_KATALOG_SEMUA,
   sort: 'terbaru',
   hanyaTandai: false,
 }
@@ -152,9 +157,9 @@ export function ModalFilterKatalog({
                 className={pilihFilter}
                 aria-label="Filter status"
               >
-                <option value="">Semua</option>
-                <option value="TERSEDIA">Tersedia</option>
-                <option value="AKTIF">Aktif</option>
+                <option value={STATUS_KATALOG_SEMUA}>Semua</option>
+                <option value={STATUS_KATALOG_AKTIF}>Aktif</option>
+                <option value={STATUS_KATALOG_NONAKTIF}>Nonaktif</option>
               </select>
             </label>
           )}

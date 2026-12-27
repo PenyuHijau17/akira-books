@@ -14,7 +14,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { Badge, Toast } from '@/components/ui'
-import { Bookmark } from 'lucide-react'
+import { Bookmark, EyeOff, Pencil, Power, Trash2 } from 'lucide-react'
+import { ModalPenandaiBuku } from '@/components/admin/ModalPenandaiBuku'
 import type { BukuModalData } from '@/components/admin/BookFormModal'
 import { formatRupiah } from '@/lib/timezone'
 import { hitungDiskonSatuan, labelPersenDiskon } from '@/lib/diskon'
@@ -101,7 +102,6 @@ type Props = {
 const labelStatus: Record<string, string> = {
   TERSEDIA: 'Tersedia',
   SEDANG_DIPESAN: 'Sedang Dipesan',
-  TERJUAL: 'Terjual',
   NONAKTIF: 'Nonaktif',
 }
 
@@ -132,7 +132,7 @@ function ekstrakWarnaDominan(gambar: HTMLImageElement): WarnaRgb | null {
 function varianStatus(status: string): 'success' | 'warning' | 'danger' | 'neutral' {
   if (status === 'TERSEDIA') return 'success'
   if (status === 'SEDANG_DIPESAN') return 'warning'
-  if (status === 'TERJUAL') return 'danger'
+  if (status === 'NONAKTIF') return 'danger'
   return 'neutral'
 }
 
@@ -167,6 +167,7 @@ export function BookCard({
   // modal admin, tanpa menunggu pemuatan ulang daftar oleh halaman induk.
   const [dataBuku, setDataBuku] = useState<BukuKartu>(buku)
   const [modalTerbuka, setModalTerbuka] = useState(false)
+  const [modalPenandaiTerbuka, setModalPenandaiTerbuka] = useState(false)
   const [pesanSunting, setPesanSunting] = useState<string | null>(null)
   const [sedangAksi, setSedangAksi] = useState(false)
   const [warnaSampul, setWarnaSampul] = useState<WarnaRgb | null>(null)
@@ -223,6 +224,16 @@ export function BookCard({
   const bolehAksiAdmin = admin && !tanpaAksiAdmin
   // Penghapusan permanen hanya tersedia untuk Admin Utama (sama dengan API).
   const bolehHapus = bolehAksiAdmin && peran === 'ADMIN_UTAMA'
+
+  // Tombol tandai di pojok kanan atas: pelanggan/pengunjung menambah/menghapus
+  // tandaan; Admin melihat pop-up daftar akun yang menandai buku ini.
+  const tampilTandaiPelanggan = bolehAksiBelanja
+  const tampilTandaiAdmin = bolehAksiAdmin
+  const tombolTandaiAktif = terditandai ? (
+    <Bookmark className="h-4 w-4 fill-current" aria-hidden="true" />
+  ) : (
+    <Bookmark className="h-4 w-4" aria-hidden="true" />
+  )
 
   // Badge kategori: utamakan daftar multi-kategori, fallback ke kategori tunggal.
   const daftarKategoriKartu = useMemo(() => {
@@ -489,18 +500,80 @@ export function BookCard({
         />
       )}
 
+      {/* ===== Grup pojok kanan atas (z-20) =====
+          Urut kiri -> kanan: badge status (khusus Admin), kotak Stok persegi,
+          lalu tombol tandai (bookmark). Publik/pelanggan tidak melihat badge
+          status; Admin membuka pop-up daftar akun penanda buku. */}
+      <div className="absolute right-3 top-3 z-20 flex items-center gap-1.5">
+        {admin && (
+          <Badge variant={varianStatus(status)} className="rounded-full px-2 py-0.5 text-[10px]">
+            {label}
+          </Badge>
+        )}
+
+        {tampilStok && (
+          <span
+            data-slot="badge-stok"
+            className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-none border border-stone-300/60 bg-stone-950/75 px-1.5 py-0.5 text-[10px] font-bold leading-tight text-stone-100 shadow-sm backdrop-blur-sm"
+          >
+            Stok {stok}
+          </span>
+        )}
+
+        {tampilTandaiAdmin && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              setModalPenandaiTerbuka(true)
+            }}
+            aria-haspopup="dialog"
+            aria-label={`Lihat akun yang menandai buku ${dataBuku.title}`}
+            title="Lihat akun yang menandai buku ini"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-stone-600 bg-stone-950/75 text-stone-100 shadow-sm backdrop-blur-sm transition hover:border-stone-400 hover:bg-stone-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-300"
+          >
+            {tombolTandaiAktif}
+          </button>
+        )}
+
+        {tampilTandaiPelanggan && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              void onTandai?.()
+            }}
+            disabled={!onTandai || sedangMenandai}
+            aria-pressed={terditandai}
+            aria-busy={sedangMenandai}
+            aria-label={
+              terditandai
+                ? "Hapus dari daftar ditandai"
+                : "Tambah ke daftar ditandai"
+            }
+            title={
+              terditandai
+                ? "Hapus dari daftar ditandai"
+                : "Tambah ke daftar ditandai"
+            }
+            className={[
+              "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border transition",
+              terditandai
+                ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-text)] hover:bg-[var(--accent-primary-hover)]"
+                : "border-stone-300/60 bg-stone-950/75 text-stone-100 shadow-sm backdrop-blur-sm hover:border-stone-300 hover:bg-stone-800",
+              "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-300",
+              "disabled:cursor-not-allowed disabled:opacity-60",
+            ].join(" ")}
+          >
+            {tombolTandaiAktif}
+          </button>
+        )}
+      </div>
+
       {/* ===== Konten (z-10), sisi kiri ===== */}
       <div className="relative z-10 flex flex-1 flex-col justify-between p-5 text-white">
         <div>
-          <div className="mb-1 flex flex-wrap items-center gap-2">
-            <Badge variant={varianStatus(status)} className="rounded-full px-2 py-0.5 text-[10px]">
-              {label}
-            </Badge>
-            {tampilStok && (
-              <span className="text-[10px] font-semibold text-stone-300">
-                Stok {stok}
-              </span>
-            )}
+          <div className="mb-1 flex min-h-5 flex-wrap items-center gap-2">
             {admin && dataBuku.code && (
               <Badge
                 variant="neutral"
@@ -509,16 +582,25 @@ export function BookCard({
                 {dataBuku.code}
               </Badge>
             )}
-            {daftarKategoriKartu.map((nama) => (
-              <Badge
-                key={nama}
-                variant="info"
-                className="rounded-full px-2 py-0.5 text-[10px]"
-              >
-                {nama}
-              </Badge>
-            ))}
           </div>
+
+          {daftarKategoriKartu.length > 0 && (
+            <div
+              aria-label="Kategori buku"
+              title={daftarKategoriKartu.join(', ')}
+              className="mb-1 flex max-h-5 w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-hidden"
+            >
+              {daftarKategoriKartu.map((nama) => (
+                <Badge
+                  key={nama}
+                  variant="info"
+                  className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px]"
+                >
+                  {nama}
+                </Badge>
+              ))}
+            </div>
+          )}
 
           <h3
             className="line-clamp-2 break-words text-sm font-bold leading-snug text-white transition group-hover:text-stone-200 title"
@@ -550,145 +632,133 @@ export function BookCard({
               {dataBuku.author}
             </p>
           )}
-
-          <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
-            {hargaTampil.nominalDiskon > 0 && (
-              <span className="text-xs text-stone-400 line-through">
-                {formatRupiah(hargaTampil.hargaNormal)}
-              </span>
-            )}
-            <span className="text-sm font-semibold text-stone-100">
-              {formatRupiah(hargaTampil.hargaFinal)}
-            </span>
-            {hargaTampil.nominalDiskon > 0 && (
-              <Badge variant="danger" className="rounded-full px-2 py-0.5 text-[10px]">
-                {labelPersenDiskon({
-                  hargaNormal: hargaTampil.hargaNormal,
-                  nominalDiskon: hargaTampil.nominalDiskon,
-                }) ?? 'Diskon'}
-              </Badge>
-            )}
-          </div>
         </div>
 
-        {/* Tombol aksi di sisi kiri (z-10) agar tetap kontras di atas gradien */}
-        <div className="relative z-10 mt-4 flex flex-wrap items-end justify-start gap-1.5">
-          {aturanKontak.tampilkan &&
-            (aturanKontak.nonaktif ? (
-              <button
-                type="button"
-                onClick={(e) => e.stopPropagation()}
-                disabled
-                title={aturanKontak.alasan ?? 'Nomor WhatsApp toko belum diatur'}
-                aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
-                className="inline-flex cursor-not-allowed items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 opacity-60"
-              >
-                Hubungi Toko
-              </button>
-            ) : tautanWhatsapp ? (
-              <a
-                href={tautanWhatsapp}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
-                className="inline-flex cursor-pointer items-center rounded-md border border-emerald-500/50 bg-[var(--status-success-text)] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-300"
-              >
-                Hubungi Toko
-              </a>
-            ) : (
-              <button
-                type="button"
-                onClick={(e) => e.stopPropagation()}
-                disabled
-                title="Nomor WhatsApp toko belum diatur"
-                aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
-                className="inline-flex cursor-not-allowed items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 opacity-60"
-              >
-                Hubungi Toko
-              </button>
-            ))}
-
-          {bolehAksiBelanja && (
-            <button
-              type="button"
-              onClick={() => {
-                void onTandai?.()
-              }}
-              disabled={!onTandai || sedangMenandai}
-              aria-pressed={terditandai}
-              aria-busy={sedangMenandai}
-              aria-label={
-                terditandai
-                  ? "Hapus dari daftar ditandai"
-                  : "Tambah ke daftar ditandai"
-              }
-              title={
-                terditandai
-                  ? "Hapus dari daftar ditandai"
-                  : "Tambah ke daftar ditandai"
-              }
-              className={[
-                "inline-flex cursor-pointer items-center rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition",
-                terditandai
-                  ? "bg-[var(--accent-primary)] text-[var(--accent-text)] hover:bg-[var(--accent-primary-hover)]"
-                  : "bg-stone-800 border border-stone-600 text-stone-300 hover:bg-stone-700 hover:text-stone-100 hover:border-stone-500",
-                "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400",
-                "disabled:cursor-not-allowed disabled:opacity-60",
-              ].join(" ")}
-            >
-              {terditandai ? (
-                <Bookmark className="h-5 w-5 fill-current" />
-              ) : (
-                <Bookmark className="h-5 w-5" />
+        {/* Baris bawah: harga di kiri, aksi admin (ikon) + Hubungi Toko di kanan */}
+        <div className="relative z-10 mt-4 flex flex-wrap items-end justify-between gap-2">
+          {/* Info harga di kiri bawah; bila diskon, harga normal dicoret di atas */}
+          <div className="min-w-0">
+            {hargaTampil.nominalDiskon > 0 && (
+              <p className="m-0 text-[11px] leading-tight text-stone-400 line-through">
+                {formatRupiah(hargaTampil.hargaNormal)}
+              </p>
+            )}
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <span className="text-lg font-bold leading-tight text-stone-100">
+                {formatRupiah(hargaTampil.hargaFinal)}
+              </span>
+              {hargaTampil.nominalDiskon > 0 && (
+                <Badge variant="danger" className="rounded-full px-2 py-0.5 text-[10px]">
+                  {labelPersenDiskon({
+                    hargaNormal: hargaTampil.hargaNormal,
+                    nominalDiskon: hargaTampil.nominalDiskon,
+                  }) ?? 'Diskon'}
+                </Badge>
               )}
-            </button>
-          )}
+            </div>
+          </div>
 
-          {bolehAksiAdmin && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setPesanSunting(null)
-                  setModalTerbuka(true)
-                }}
-                disabled={sedangAksi}
-                className="inline-flex cursor-pointer items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 transition hover:border-stone-400 hover:bg-stone-700 hover:text-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void ubahStatusBuku()
-                }}
-                disabled={sedangAksi}
-                className={[
-                  'inline-flex cursor-pointer items-center rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition',
-                  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400',
-                  'disabled:cursor-not-allowed disabled:opacity-60',
-                  status === 'NONAKTIF'
-                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                    : 'border-amber-500/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20',
-                ].join(' ')}
-              >
-                {sedangAksi ? '…' : status === 'NONAKTIF' ? 'Aktifkan' : 'Nonaktifkan'}
-              </button>
-              {bolehHapus && (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+            {/* Tombol Hubungi Toko di pojok kanan bawah kartu */}
+            {aturanKontak.tampilkan &&
+              (aturanKontak.nonaktif ? (
+                <button
+                  type="button"
+                  onClick={(e) => e.stopPropagation()}
+                  disabled
+                  title={aturanKontak.alasan ?? 'Nomor WhatsApp toko belum diatur'}
+                  aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
+                  className="inline-flex cursor-not-allowed items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 opacity-60"
+                >
+                  Hubungi Toko
+                </button>
+              ) : tautanWhatsapp ? (
+                <a
+                  href={tautanWhatsapp}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
+                  className="inline-flex cursor-pointer items-center rounded-md border border-emerald-500/50 bg-[var(--status-success-text)] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-300"
+                >
+                  Hubungi Toko
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => e.stopPropagation()}
+                  disabled
+                  title="Nomor WhatsApp toko belum diatur"
+                  aria-label={`Hubungi toko untuk buku ${dataBuku.title} via WhatsApp`}
+                  className="inline-flex cursor-not-allowed items-center rounded-md border border-stone-600 bg-stone-800 px-2.5 py-1.5 text-[11px] font-semibold text-stone-300 opacity-60"
+                >
+                  Hubungi Toko
+                </button>
+              ))}
+
+            {/* Aksi admin berupa ikon sejajar harga, urut kiri -> kanan:
+                Hapus, Nonaktifkan/Aktifkan, Edit. */}
+            {bolehAksiAdmin && (
+              <div className="flex items-center gap-1.5">
+                {bolehHapus && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void hapusBuku()
+                    }}
+                    disabled={sedangAksi}
+                    title="Hapus permanen"
+                    aria-label={`Hapus buku ${dataBuku.title}`}
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-red-500/50 bg-red-500/10 text-red-200 transition hover:bg-red-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+                {(status !== 'NONAKTIF' || stok > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void ubahStatusBuku()
+                    }}
+                    disabled={sedangAksi}
+                    title={status === 'NONAKTIF' ? 'Aktifkan buku' : 'Nonaktifkan buku'}
+                    aria-label={
+                      status === 'NONAKTIF'
+                        ? `Aktifkan buku ${dataBuku.title}`
+                        : `Nonaktifkan buku ${dataBuku.title}`
+                    }
+                    className={[
+                      'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border transition',
+                      'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400',
+                      'disabled:cursor-not-allowed disabled:opacity-60',
+                      status === 'NONAKTIF'
+                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                        : 'border-amber-500/50 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20',
+                    ].join(' ')}
+                  >
+                    {status === 'NONAKTIF' ? (
+                      <Power className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
-                    void hapusBuku()
+                    setPesanSunting(null)
+                    setModalTerbuka(true)
                   }}
                   disabled={sedangAksi}
-                  className="inline-flex cursor-pointer items-center rounded-md border border-red-500/50 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-red-200 transition hover:bg-red-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 disabled:cursor-not-allowed disabled:opacity-60"
+                  title="Edit buku"
+                  aria-label={`Edit buku ${dataBuku.title}`}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-stone-600 bg-stone-800 text-stone-300 transition hover:border-stone-400 hover:bg-stone-700 hover:text-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-400 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Hapus
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
                 </button>
-              )}
-            </>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -712,6 +782,15 @@ export function BookCard({
           buku={dataBuku}
           onClose={() => setModalTerbuka(false)}
           onSaved={setelahSimpan}
+        />
+      )}
+
+      {tampilTandaiAdmin && (
+        <ModalPenandaiBuku
+          terbuka={modalPenandaiTerbuka}
+          bukuId={dataBuku.id ? String(dataBuku.id) : null}
+          judulBuku={dataBuku.title}
+          onTutup={() => setModalPenandaiTerbuka(false)}
         />
       )}
     </article>

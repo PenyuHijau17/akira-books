@@ -46,7 +46,7 @@ export function hitungStokTersedia(buku: BukuUntukKeranjang | null | undefined):
   return Math.max(0, buku.stockTotal - buku.stockReserved)
 }
 
-/** Apakah buku masih boleh dijual (bukan nonaktif/terjual/duplikat yang sudah digabung). */
+/** Apakah buku masih boleh dijual (bukan nonaktif/duplikat yang sudah digabung). */
 export function bukuDapatDijual(buku: BukuUntukKeranjang | null | undefined): boolean {
   if (!buku) return false
   if (buku.mergedIntoBookId) return false

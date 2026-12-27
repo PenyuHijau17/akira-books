@@ -5,6 +5,7 @@ import {
   hitungTotalHalaman,
   normalisasiBatasHalaman,
   normalisasiNomorHalaman,
+  potongHalaman,
   rentangNomorHalaman,
 } from '@/lib/pagination'
 
@@ -18,6 +19,15 @@ describe('Pagination katalog', () => {
     expect(normalisasiNomorHalaman('1.5')).toBe(1)
     expect(normalisasiNomorHalaman('abc')).toBe(1)
     expect(normalisasiNomorHalaman(null)).toBe(1)
+  })
+
+  it('memotong daftar per halaman dan menjepit halaman di luar rentang', () => {
+    const daftar = Array.from({ length: 25 }, (_, i) => i + 1)
+    expect(potongHalaman(daftar, 1, 10)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(potongHalaman(daftar, 2, 10)).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    expect(potongHalaman(daftar, 9, 10)).toEqual([21, 22, 23, 24, 25])
+    expect(potongHalaman(daftar, 0, 10)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(potongHalaman([], 3, 10)).toEqual([])
   })
 
   it('menormalkan batas per halaman dengan default & batas maksimal', () => {

@@ -86,8 +86,8 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
-      // Status turunan ikut disanutasi saat dibaca agar data lama dengan stok 0
-      // tetap terbaca "Terjual" walaupun belum pernah disimpan ulang.
+      // Status turunan ikut disanitasi saat dibaca agar data lama dengan stok 0
+      // tetap terbaca "Nonaktif" walaupun belum pernah disimpan ulang.
       books: books.map((book: any) => ({
         ...dtoBuku(book, user.role, petaKategoriBuku.get(book.id)),
         status: statusBukuOtomatis(book.status, book.stockTotal),

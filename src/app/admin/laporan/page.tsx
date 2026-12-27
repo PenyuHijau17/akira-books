@@ -29,9 +29,11 @@ import { ModalDetailBuku } from '@/components/ModalDetailBuku'
 import { PilihPembeli } from '@/components/admin/PilihPembeli'
 import { PilihBukuCombobox } from '@/components/PilihBukuCombobox'
 import { KartuTransaksiPenjualan } from '@/components/admin/KartuTransaksiPenjualan'
-import { ModalAkunPembeli } from '@/components/admin/ModalAkunPembeli'
+import { ModalDetailAkun } from '@/components/admin/ModalDetailAkun'
 import { BarisPengguna } from '@/components/admin/BarisPengguna'
+import { PaginationKatalog } from '@/components/katalog/PaginationKatalog'
 import { hitungDiskonTransaksi, labelPersenDiskon } from '@/lib/diskon'
+import { hitungTotalHalaman, potongHalaman } from '@/lib/pagination'
 import {
   EVENT_PENJUALAN_BERUBAH,
   bukaModalCatatPenjualan,
@@ -148,8 +150,8 @@ function GrafikTren({ titik }: { titik: TitikStatistikTampilan[] }) {
     nilai > 0 ? `${Math.max(4, (nilai / maks) * 100)}%` : '2px'
 
   return (
-    <div className="w-full min-w-0 max-w-full">
-      <div className="flex items-end gap-1.5 overflow-x-auto pb-1">
+    <div className="w-full max-w-full overflow-x-auto min-w-0">
+      <div className="flex min-w-full items-end gap-1.5 pb-1">
         {titik.map((t, indeks) => {
           const total = t.online + t.offline
           return (
@@ -311,6 +313,9 @@ const kunciBaru = () =>
     ? crypto.randomUUID()
     : `offline-${Date.now()}-${Math.random().toString(36).slice(2)}`
 
+/** Jumlah transaksi per halaman di modal Riwayat Penjualan. */
+export const BATAS_RIWAYAT_PENJUALAN_PER_HALAMAN = 10
+
 export default function HalamanLaporanKeuangan() {
   const [diizinkan, setDiizinkan] = useState<boolean | null>(null)
   const [jenis, setJenis] = useState<string>(PERIODE_DEFAULT_LAPORAN)
@@ -329,6 +334,7 @@ export default function HalamanLaporanKeuangan() {
   const [filterSaluran, setFilterSaluran] = useState<FilterSaluranRiwayat>('SEMUA')
   const [ringkasanPemasukan, setRingkasanPemasukan] = useState<RingkasanPemasukan | null>(null)
   const [riwayatTransaksiTerbuka, setRiwayatTransaksiTerbuka] = useState(false)
+  const [halamanRiwayat, setHalamanRiwayat] = useState(1)
   const [detailTerbuka, setDetailTerbuka] = useState(false)
   const [detailBuku, setDetailBuku] = useState<BukuKartu | null>(null)
   const [bisaLihatKeuangan, setBisaLihatKeuangan] = useState(false)
@@ -458,6 +464,11 @@ export default function HalamanLaporanKeuangan() {
     window.addEventListener(EVENT_PENJUALAN_BERUBAH, segarkan)
     return () => window.removeEventListener(EVENT_PENJUALAN_BERUBAH, segarkan)
   }, [diizinkan, muatLaporan, muatRiwayat])
+
+  // Setiap filter saluran berubah atau modal dibuka kembali, mulai dari halaman 1.
+  useEffect(() => {
+    setHalamanRiwayat(1)
+  }, [filterSaluran, riwayatTransaksiTerbuka])
 
   const muatDetail = useCallback(async (id: string): Promise<boolean> => {
     setSedangMemproses(true)
@@ -723,6 +734,19 @@ export default function HalamanLaporanKeuangan() {
   }
 
   const daftarTampil = saringRiwayatPenjualan(daftarPenjualan, filterSaluran)
+  const totalHalamanRiwayat = hitungTotalHalaman(
+    daftarTampil.length,
+    BATAS_RIWAYAT_PENJUALAN_PER_HALAMAN
+  )
+  const halamanRiwayatAktif = Math.min(
+    Math.max(1, halamanRiwayat),
+    totalHalamanRiwayat
+  )
+  const daftarTampilHalaman = potongHalaman(
+    daftarTampil,
+    halamanRiwayatAktif,
+    BATAS_RIWAYAT_PENJUALAN_PER_HALAMAN
+  )
   const totalTampil = ringkasanPemasukan
     ? filterSaluran === 'OFFLINE'
       ? ringkasanPemasukan.offline
@@ -827,43 +851,96 @@ export default function HalamanLaporanKeuangan() {
           </span>
         }
         footer={
-          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
-            <Input
-              as="select"
-              label="Periode"
-              value={jenis}
-              onChange={(e) => gantiJenis(e.target.value)}
-              options={OPSI_PERIODE_LAPORAN.map((opsi) => ({
-                value: opsi.value,
-                label: opsi.label,
-              }))}
-            />
-            {jenis === 'tahunan' ? (
+          <div className="grid gap-4">
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
               <Input
                 as="select"
-                label="Tahun"
-                value={String(tahunTerpilih)}
-                onChange={(e) => setTanggalFilter(e.target.value)}
-                options={opsiTahun.map((tahun) => ({
-                  value: String(tahun),
-                  label: String(tahun),
+                label="Periode"
+                value={jenis}
+                onChange={(e) => gantiJenis(e.target.value)}
+                options={OPSI_PERIODE_LAPORAN.map((opsi) => ({
+                  value: opsi.value,
+                  label: opsi.label,
                 }))}
               />
-            ) : (
-              <Input
-                type={pakaiTanggal ? 'date' : 'month'}
-                label={jenis === 'mingguan' ? 'Tanggal dalam minggu' : 'Bulan'}
-                value={tanggalFilter}
-                onChange={(e) => setTanggalFilter(e.target.value)}
-              />
+              {jenis === 'tahunan' ? (
+                <Input
+                  as="select"
+                  label="Tahun"
+                  value={String(tahunTerpilih)}
+                  onChange={(e) => setTanggalFilter(e.target.value)}
+                  options={opsiTahun.map((tahun) => ({
+                    value: String(tahun),
+                    label: String(tahun),
+                  }))}
+                />
+              ) : (
+                <Input
+                  type={pakaiTanggal ? 'date' : 'month'}
+                  label={jenis === 'mingguan' ? 'Tanggal dalam minggu' : 'Bulan'}
+                  value={tanggalFilter}
+                  onChange={(e) => setTanggalFilter(e.target.value)}
+                />
+              )}
+              <Button
+                onClick={terapkanFilter}
+                isLoading={sedangMemuat}
+                className="h-[38px] w-full md:w-auto"
+              >
+                Tampilkan Laporan
+              </Button>
+            </div>
+
+            {laporan && (
+              <div
+                aria-label="Ringkasan Penjualan"
+                className="grid gap-3 border-t border-[var(--border-subtle)] pt-4"
+              >
+                <h2 className="m-0 font-serif text-base font-bold text-[var(--text-primary)]">
+                  Ringkasan Penjualan
+                </h2>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <PetakRingkasan
+                    judul="Total Pemasukan"
+                    nilai={rupiah(laporan.ringkasan.pembayaranTerverifikasi)}
+                    utama
+                  />
+                  <PetakRingkasan
+                    judul="Total Buku Terjual"
+                    nilai={`${laporan.ringkasan.totalUnit} unit`}
+                    utama
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+                  <PetakRingkasan
+                    judul="Penjualan Online"
+                    nilai={rupiah(laporan.ringkasan.penjualanOnline)}
+                  />
+                  <PetakRingkasan
+                    judul="Penjualan Offline"
+                    nilai={rupiah(laporan.ringkasan.penjualanOffline)}
+                  />
+                  <PetakRingkasan
+                    judul="Jumlah Transaksi Online"
+                    nilai={`${laporan.ringkasan.jumlahOrderSelesai} transaksi`}
+                  />
+                  <PetakRingkasan
+                    judul="Jumlah Transaksi Offline"
+                    nilai={`${laporan.ringkasan.jumlahPenjualanOffline} transaksi`}
+                  />
+                </div>
+                <div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setRiwayatTransaksiTerbuka(true)}
+                    className="h-[36px] px-3 text-xs"
+                  >
+                    Lihat Riwayat Transaksi
+                  </Button>
+                </div>
+              </div>
             )}
-            <Button
-              onClick={terapkanFilter}
-              isLoading={sedangMemuat}
-              className="h-[38px] w-full md:w-auto"
-            >
-              Tampilkan Laporan
-            </Button>
           </div>
         }
       />
@@ -883,60 +960,12 @@ export default function HalamanLaporanKeuangan() {
       {laporan && (
         <Section title="Ringkasan & Riwayat Transaksi">
           <>
-            <Card>
-              <CardHeader>
-                <h2 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.05rem' }}>
-                  Ringkasan Penjualan
-                </h2>
-              </CardHeader>
-              <CardContent className="grid gap-3">
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <PetakRingkasan
-                    judul="Total Pemasukan"
-                    nilai={rupiah(laporan.ringkasan.pembayaranTerverifikasi)}
-                    utama
-                  />
-                  <PetakRingkasan
-                    judul="Total Buku Terjual"
-                    nilai={`${laporan.ringkasan.totalUnit} unit`}
-                    utama
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <PetakRingkasan
-                    judul="Penjualan Online"
-                    nilai={rupiah(laporan.ringkasan.penjualanOnline)}
-                  />
-                  <PetakRingkasan
-                    judul="Penjualan Offline"
-                    nilai={rupiah(laporan.ringkasan.penjualanOffline)}
-                  />
-                  <PetakRingkasan
-                    judul="Jumlah Transaksi Online"
-                    nilai={`${laporan.ringkasan.jumlahOrderSelesai} transaksi`}
-                  />
-                  <PetakRingkasan
-                    judul="Jumlah Transaksi Offline"
-                    nilai={`${laporan.ringkasan.jumlahPenjualanOffline} transaksi`}
-                  />
-                </div>
-                <div className="pt-0.5">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setRiwayatTransaksiTerbuka(true)}
-                    className="h-[36px] px-3 text-xs"
-                  >
-                    Lihat Riwayat Transaksi
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
             <div className="mt-4 grid min-w-0 gap-4">
-              <Card>
+              <Card style={{ minWidth: 0, overflow: 'hidden' }}>
                 <CardContent className="min-w-0">
-                  <GrafikTren titik={laporan.statistik.titik} />
+                  <div className="w-full max-w-full overflow-x-auto min-w-0">
+                    <GrafikTren titik={laporan.statistik.titik} />
+                  </div>
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]">
                     <span>
                       Online:{' '}
@@ -1078,6 +1107,15 @@ export default function HalamanLaporanKeuangan() {
         onOpenChange={setRiwayatTransaksiTerbuka}
         title="Riwayat Penjualan"
         size="xl"
+        headerRight={
+          <PaginationKatalog
+            halaman={halamanRiwayatAktif}
+            totalHalaman={totalHalamanRiwayat}
+            onPilih={setHalamanRiwayat}
+            disabled={sedangMemuatRiwayat}
+            ariaLabel="Navigasi halaman riwayat penjualan"
+          />
+        }
         footer={
           <div className="grid w-full gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1097,7 +1135,10 @@ export default function HalamanLaporanKeuangan() {
                     key={nilai}
                     variant={filterSaluran === nilai ? 'primary' : 'secondary'}
                     aria-pressed={filterSaluran === nilai}
-                    onClick={() => setFilterSaluran(normalisasiFilterSaluran(nilai))}
+                    onClick={() => {
+                      setFilterSaluran(normalisasiFilterSaluran(nilai))
+                      setHalamanRiwayat(1)
+                    }}
                     className="h-[32px] px-2.5 text-[11px]"
                   >
                     {label}
@@ -1144,7 +1185,7 @@ export default function HalamanLaporanKeuangan() {
             </NoticeBox>
           ) : (
             <div className="grid gap-2">
-              {daftarTampil.map((s) => (
+              {daftarTampilHalaman.map((s) => (
                 <KartuTransaksiPenjualan
                   key={s.id}
                   sale={s}
@@ -1321,9 +1362,26 @@ export default function HalamanLaporanKeuangan() {
         )}
       </Modal>
 
-      <ModalAkunPembeli
+      <ModalDetailAkun
         terbuka={Boolean(pembeliTerpilih)}
-        pembeli={pembeliTerpilih}
+        akun={
+          pembeliTerpilih
+            ? {
+                id: pembeliTerpilih.pembeliId,
+                nama: pembeliTerpilih.nama,
+                email: pembeliTerpilih.email,
+              }
+            : null
+        }
+        ringkasanAwal={
+          pembeliTerpilih
+            ? {
+                totalTransaksi: pembeliTerpilih.jumlahTransaksi,
+                totalUnit: pembeliTerpilih.totalUnit,
+                totalPembelian: pembeliTerpilih.totalNominal,
+              }
+            : null
+        }
         onTutup={() => setPembeliTerpilih(null)}
       />
 

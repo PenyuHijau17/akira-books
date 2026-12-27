@@ -3,6 +3,9 @@
 // GR-02: pembatasan peran divalidasi ulang di API. GR-03: DTO memakai daftar
 // putih field, sehingga passwordHash dan data sensitif lain tidak pernah keluar.
 
+/** Jumlah akun per halaman daftar Kelola Pengguna (server-side pagination). */
+export const BATAS_PENGGUNA_PER_HALAMAN = 10
+
 export type PeranKelola = 'CUSTOMER' | 'ADMIN_BIASA' | 'ADMIN_UTAMA'
 export type PeranYangBolehDiubah = Extract<PeranKelola, 'CUSTOMER' | 'ADMIN_BIASA'>
 
@@ -16,6 +19,8 @@ export type AkunPengguna = {
   isActive: boolean
   tanggalDaftar: string | null
   jumlahPesanan: number
+  /** Total nominal belanja selesai (penjualan offline berstatus SELESAI). */
+  totalPengeluaran: number
 }
 
 export type RingkasanPeran = {
@@ -51,9 +56,14 @@ export function adalahPeranYangBolehDiubah(
 /** DTO daftar putih: tidak ada passwordHash, session FK, alasan nonaktif, dll. */
 export function dtoAkunPengguna(
   baris: BarisAkunMentah,
-  jumlahPesanan: number = 0
+  jumlahPesanan: number = 0,
+  totalPengeluaran: number = 0
 ): AkunPengguna {
   const tanggal = baris.createdAt instanceof Date ? baris.createdAt : new Date(baris.createdAt)
+  const angka = (nilai: unknown) => {
+    const hasil = Number(nilai)
+    return Number.isFinite(hasil) ? Math.max(0, hasil) : 0
+  }
   return {
     id: String(baris.id),
     nama: String(baris.name ?? '').trim() || 'Tanpa nama',
@@ -63,7 +73,8 @@ export function dtoAkunPengguna(
     peran: adalahPeranKelola(baris.role) ? baris.role : 'CUSTOMER',
     isActive: Boolean(baris.isActive),
     tanggalDaftar: Number.isNaN(tanggal.getTime()) ? null : tanggal.toISOString(),
-    jumlahPesanan: Number.isFinite(Number(jumlahPesanan)) ? Math.max(0, Number(jumlahPesanan)) : 0,
+    jumlahPesanan: angka(jumlahPesanan),
+    totalPengeluaran: angka(totalPengeluaran),
   }
 }
 

@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { bangunWhereKatalog, bangunOrderKatalog } from '@/lib/katalogFilter'
+import {
+  bangunWhereKatalog,
+  bangunOrderKatalog,
+  terapkanVisibilitasKatalog,
+} from '@/lib/katalogFilter'
 
 describe('Filter katalog', () => {
   it('Semua (status kosong) sebagai default: tanpa filter status', () => {
@@ -13,10 +17,20 @@ describe('Filter katalog', () => {
     })
   })
 
+  it('Semua (sentinel SEMUA) juga tidak memfilter status', () => {
+    expect(bangunWhereKatalog({ status: 'SEMUA' })).toEqual({})
+  })
+
   it('Aktif = status TERSEDIA dengan stok lebih dari 0', () => {
     expect(bangunWhereKatalog({ status: 'AKTIF' })).toEqual({
       status: 'TERSEDIA',
       stockTotal: { gt: 0 },
+    })
+  })
+
+  it('Nonaktif menyaring status NONAKTIF', () => {
+    expect(bangunWhereKatalog({ status: 'NONAKTIF' })).toEqual({
+      status: 'NONAKTIF',
     })
   })
 
@@ -27,8 +41,8 @@ describe('Filter katalog', () => {
   })
 
   it('menyaring berdasarkan penerbit secara case-insensitive', () => {
-    expect(bangunWhereKatalog({ penerbit: 'Gramedia', status: 'TERJUAL' })).toEqual({
-      status: 'TERJUAL',
+    expect(bangunWhereKatalog({ penerbit: 'Gramedia', status: 'NONAKTIF' })).toEqual({
+      status: 'NONAKTIF',
       publisher: { equals: 'Gramedia', mode: 'insensitive' },
     })
   })
@@ -97,5 +111,40 @@ describe('Filter katalog', () => {
     expect(bangunOrderKatalog('harga_rendah')).toEqual({ sellingPrice: 'asc' })
     expect(bangunOrderKatalog('harga_tinggi')).toEqual({ sellingPrice: 'desc' })
     expect(bangunOrderKatalog()).toEqual({ id: 'desc' })
+  })
+})
+
+describe('Visibilitas katalog: sembunyikan NONAKTIF dari non-admin', () => {
+  it('tanpa filter status, non-admin mendapat syarat status bukan NONAKTIF', () => {
+    expect(terapkanVisibilitasKatalog({}, { status: '' }, { admin: false })).toEqual({
+      status: { not: 'NONAKTIF' },
+    })
+    expect(
+      terapkanVisibilitasKatalog({}, { status: 'SEMUA' }, { admin: false })
+    ).toEqual({ status: { not: 'NONAKTIF' } })
+  })
+
+  it('permintaan eksplisit NONAKTIF oleh non-admin dikembalikan kosong', () => {
+    expect(
+      terapkanVisibilitasKatalog(
+        { status: 'NONAKTIF' },
+        { status: 'NONAKTIF' },
+        { admin: false }
+      )
+    ).toEqual({ status: { in: [] } })
+  })
+
+  it('filter AKTIF/TERSEDIA tetap dihormati tanpa menimpa status', () => {
+    expect(
+      terapkanVisibilitasKatalog(
+        { status: 'TERSEDIA', stockTotal: { gt: 0 } },
+        { status: 'AKTIF' },
+        { admin: false }
+      )
+    ).toEqual({ status: 'TERSEDIA', stockTotal: { gt: 0 } })
+  })
+
+  it('admin tetap melihat semua status termasuk NONAKTIF', () => {
+    expect(terapkanVisibilitasKatalog({}, { status: '' }, { admin: true })).toEqual({})
   })
 })

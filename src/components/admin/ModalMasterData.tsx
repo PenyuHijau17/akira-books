@@ -248,6 +248,7 @@ export function ModalMasterData({
       }}
       title="Kelola Data Master"
       size="lg"
+      bodyClassName="flex-1 overflow-y-auto"
       footer={
         <form
           onSubmit={tambah}
@@ -273,11 +274,11 @@ export function ModalMasterData({
         </form>
       }
     >
-      <div className="-mt-4">
+      <div>
         <div
           role="tablist"
           aria-label="Jenis data master"
-          className="sticky top-0 z-10 -mx-5 flex flex-wrap gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-2.5 sm:-mx-6 sm:px-6"
+          className="sticky top-0 z-20 flex flex-wrap gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-2.5 sm:px-6"
         >
           {JENIS_MASTER.map((jenis) => {
             const aktif = tab === jenis
@@ -314,7 +315,7 @@ export function ModalMasterData({
           role="tabpanel"
           id={`${idDasar}-panel-${tab}`}
           aria-labelledby={`${idDasar}-tab-${tab}`}
-          className="space-y-4 pt-4"
+          className="space-y-4 px-5 py-4 sm:px-6"
         >
           {galatMuat && <NoticeBox variant="warning">{galatMuat}</NoticeBox>}
 

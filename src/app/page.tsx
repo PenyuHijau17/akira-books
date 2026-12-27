@@ -312,6 +312,12 @@ function BerandaKonten() {
     gulirKeBagian(ID_BAGIAN_KATALOG)
   }
 
+  // Navigasi halaman katalog dipakai bersama oleh kontrol di atas dan bawah daftar.
+  const pilihHalamanKatalog = (nomor: number) => {
+    setHalaman(nomor)
+    gulirKeBagian(ID_BAGIAN_KATALOG)
+  }
+
   const isiKartuJudul = (
     <>
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--accent-primary)]">
@@ -428,8 +434,20 @@ function BerandaKonten() {
         <div
           className={`${
             gagalInfo ? "mt-4 " : ""
-          }grid grid-cols-1 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0`}
+          }grid grid-cols-1 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-b-2xl rounded-t-none border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 shadow-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0`}
         >
+          {/* Judul Tersedia — paling kiri; dapat diklik semua pengguna untuk
+              menggulir ke bagian Katalog Buku. */}
+          <button
+            type="button"
+            onClick={bukaKatalog}
+            title={adalahAdmin ? "Kelola Buku" : "Lihat Katalog"}
+            aria-label={adalahAdmin ? "Kelola Buku" : "Lihat Katalog"}
+            className="group w-full cursor-pointer p-5 text-left transition hover:bg-[var(--bg-surface-muted)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[-2px] focus-visible:outline-[var(--accent-primary)] sm:p-6"
+          >
+            {isiKartuJudul}
+          </button>
+
           {/* Status Toko — interaktif (modal) hanya untuk Admin Utama */}
           {adminUtama ? (
             <button
@@ -437,12 +455,10 @@ function BerandaKonten() {
               onClick={() => setStatusTerbuka(true)}
               aria-haspopup="dialog"
               title="Ubah status toko"
+              aria-label="Ubah status toko"
               className="group w-full cursor-pointer p-5 text-left transition hover:bg-[var(--bg-surface-muted)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[-2px] focus-visible:outline-[var(--accent-primary)] sm:p-6"
             >
               {isiKartuStatus}
-              <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4">
-                Ubah status toko <span aria-hidden="true">→</span>
-              </span>
             </button>
           ) : (
             <div className="p-5 sm:p-6">{isiKartuStatus}</div>
@@ -458,23 +474,6 @@ function BerandaKonten() {
             </p>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{TEKS_BOOTH_CFD}</p>
           </div>
-
-          {/* Judul Tersedia — seluruh kotak dapat diklik untuk admin (seperti Status Toko) */}
-          {adalahAdmin ? (
-            <button
-              type="button"
-              onClick={bukaKatalog}
-              title="Kelola Buku"
-              className="group w-full cursor-pointer p-5 text-left transition hover:bg-[var(--bg-surface-muted)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[-2px] focus-visible:outline-[var(--accent-primary)] sm:p-6"
-            >
-              {isiKartuJudul}
-              <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)] underline decoration-[var(--accent-primary)]/40 underline-offset-4">
-                Kelola Buku <span aria-hidden="true">→</span>
-              </span>
-            </button>
-          ) : (
-            <div className="p-5 sm:p-6">{isiKartuJudul}</div>
-          )}
         </div>
         </div>
       </Section>
@@ -538,10 +537,7 @@ function BerandaKonten() {
                 halaman={halaman}
                 totalHalaman={totalHalaman}
                 disabled={loading}
-                onPilih={(nomor) => {
-                  setHalaman(nomor)
-                  gulirKeBagian(ID_BAGIAN_KATALOG)
-                }}
+                onPilih={pilihHalamanKatalog}
               />
             </div>
             {error && (
@@ -592,6 +588,19 @@ function BerandaKonten() {
             </BookGrid>
           )}
         </div>
+
+        {/* Navigasi halaman di bawah daftar buku agar mudah dijangkau setelah menggulir. */}
+        {totalHalaman > 1 && (
+          <div className="mt-4 flex justify-center">
+            <PaginationKatalog
+              halaman={halaman}
+              totalHalaman={totalHalaman}
+              disabled={loading}
+              onPilih={pilihHalamanKatalog}
+              ariaLabel="Navigasi halaman katalog bagian bawah"
+            />
+          </div>
+        )}
 
         {/* Umpan balik aksi admin/tandaan */}
         <Toast

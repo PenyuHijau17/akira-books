@@ -25,6 +25,12 @@ export interface ModalProps {
   headerExtra?: React.ReactNode
   /** Elemen di sisi kanan header, tepat di sebelah kiri tombol × (mis. badge status). */
   headerRight?: React.ReactNode
+  /**
+   * Isi kustom sisi kiri header (mis. ringkasan identitas akun). Bila diisi,
+   * elemen ini menggantikan judul + headerExtra; `title` tetap dipakai sebagai
+   * aria-label dialog.
+   */
+  headerContent?: React.ReactNode
   /** Perataan judul header; "center" membuat judul simetris dengan tombol × di kanan. */
   titleAlign?: "left" | "center"
   /** Kelas tambahan/pengganti untuk elemen judul header (mis. judul lebih menonjol). */
@@ -56,6 +62,7 @@ export const Modal = ({
   titleAlign = "left",
   titleClassName,
   bodyClassName,
+  headerContent,
 }: ModalProps) => {
   const tutup = React.useCallback(() => {
     onCancel?.()
@@ -113,6 +120,8 @@ export const Modal = ({
               </h3>
               {headerExtra}
             </div>
+          ) : headerContent !== undefined ? (
+            <div className="flex min-w-0 flex-1 items-center">{headerContent}</div>
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <h3

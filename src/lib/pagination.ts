@@ -28,6 +28,25 @@ export function hitungTotalHalaman(total: number, batas: number): number {
   return Math.max(1, Math.ceil(jumlah / perHalaman))
 }
 
+/**
+ * Potong daftar sesuai halaman aktif (1-based) dengan aman:
+ * halaman di luar rentang dijepit ke halaman pertama/terakhir yang valid.
+ */
+export function potongHalaman<T>(
+  daftar: T[],
+  halaman: number,
+  batas: number
+): T[] {
+  const perHalaman = Math.max(1, Math.trunc(Number(batas) || 1))
+  const totalHalaman = hitungTotalHalaman(daftar.length, perHalaman)
+  const aktif = Math.min(
+    Math.max(1, Math.trunc(Number(halaman) || 1)),
+    totalHalaman
+  )
+  const mulai = (aktif - 1) * perHalaman
+  return daftar.slice(mulai, mulai + perHalaman)
+}
+
 export type NomorHalaman = number | '...'
 
 /**

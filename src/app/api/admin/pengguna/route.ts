@@ -9,11 +9,18 @@ import { getSessionUser, hashPassword } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { catatAudit } from '@/lib/pembayaranServer'
 import {
+  BATAS_PENGGUNA_PER_HALAMAN,
   dtoAkunPengguna,
   adalahPeranYangBolehDiubah,
   type RingkasanPeran,
 } from '@/lib/kelolaPengguna'
+import {
+  hitungTotalHalaman,
+  normalisasiBatasHalaman,
+  normalisasiNomorHalaman,
+} from '@/lib/pagination'
 import { verifikasiPasswordAdminUtama } from '@/lib/verifikasiPasswordAdmin'
+import { pendapatanPenjualanOffline } from '@/lib/penjualanOffline'
 
 function gagal(pesan: string, status: number) {
   return NextResponse.json({ error: pesan }, { status })
@@ -41,6 +48,13 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const cari = String(searchParams.get('cari') ?? '').trim()
     const peran = String(searchParams.get('peran') ?? '').trim()
+    const halamanDiminta = normalisasiNomorHalaman(
+      searchParams.get('halaman') ?? searchParams.get('page')
+    )
+    const batas = normalisasiBatasHalaman(
+      searchParams.get('limit'),
+      BATAS_PENGGUNA_PER_HALAMAN
+    )
 
     // Admin Utama adalah pemilik toko, bukan akun yang dikelola melalui panel ini.
     const where: Prisma.UserWhereInput = { role: { not: 'ADMIN_UTAMA' } }
@@ -54,31 +68,46 @@ export async function GET(request: Request) {
       ]
     }
 
-    const [baris, hitunganPesanan, hitunganPeran] = await Promise.all([
-      db.user.findMany({
-        where,
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          whatsapp: true,
-          avatarUrl: true,
-          role: true,
-          isActive: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      db.order.groupBy({
-        by: ['customerId'],
-        _count: { _all: true },
-      }),
+    // Daftar akun dipaginasi server-side agar tidak membebani server.
+    const [total, hitunganPeran] = await Promise.all([
+      db.user.count({ where }),
       db.user.groupBy({
         by: ['role'],
         where: { role: { not: 'ADMIN_UTAMA' } },
         _count: { _all: true },
       }),
     ])
+    const totalHalaman = hitungTotalHalaman(total, batas)
+    const halaman = Math.min(halamanDiminta, totalHalaman)
+
+    const baris = await db.user.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        whatsapp: true,
+        avatarUrl: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: (halaman - 1) * batas,
+      take: batas,
+    })
+
+    const idHalaman = baris
+      .filter((barisAkun) => barisAkun.role !== 'ADMIN_UTAMA')
+      .map((barisAkun) => barisAkun.id)
+    const hitunganPesanan =
+      idHalaman.length > 0
+        ? await db.order.groupBy({
+            by: ['customerId'],
+            where: { customerId: { in: idHalaman } },
+            _count: { _all: true },
+          })
+        : []
 
     const petaPesanan = new Map(
       hitunganPesanan.map((barisHitungan) => [
@@ -86,11 +115,60 @@ export async function GET(request: Request) {
         barisHitungan._count._all,
       ])
     )
+
+    // Total pengeluaran pengguna = pendapatan penjualan online/offline yang
+    // sudah selesai (status SELESAI) dan tercatat atas nama pembeli terdaftar.
+    const petaPengeluaran = new Map<string, number>()
+    if (idHalaman.length > 0) {
+      const daftarPenjualan = await db.offlineSale.findMany({
+        where: { buyerUserId: { in: idHalaman }, status: 'SELESAI' },
+        select: {
+          id: true,
+          buyerUserId: true,
+          totalAkhir: true,
+          totalSebelumDiskon: true,
+          nominalDiskonTransaksi: true,
+        },
+      })
+      const idPenjualan = daftarPenjualan.map((sale) => sale.id)
+      const subtotalPerPenjualan =
+        idPenjualan.length > 0
+          ? await db.offlineSaleItem.groupBy({
+              by: ['offlineSaleId'],
+              where: { offlineSaleId: { in: idPenjualan } },
+              _sum: { subtotal: true },
+            })
+          : []
+      const petaSubtotal = new Map(
+        subtotalPerPenjualan.map((barisSubtotal) => [
+          barisSubtotal.offlineSaleId,
+          barisSubtotal._sum.subtotal ?? 0,
+        ])
+      )
+      for (const sale of daftarPenjualan) {
+        if (!sale.buyerUserId) continue
+        const pendapatan = pendapatanPenjualanOffline(
+          sale,
+          petaSubtotal.get(sale.id) ?? 0
+        )
+        petaPengeluaran.set(
+          sale.buyerUserId,
+          (petaPengeluaran.get(sale.buyerUserId) ?? 0) + pendapatan
+        )
+      }
+    }
+
     // Pertahanan lapis kedua: walau-query WHERE sudah mengecualikan Admin Utama,
     // baris tersebut tetap dibuang sebelum menjadi DTO.
     const akun = baris
       .filter((barisAkun) => barisAkun.role !== 'ADMIN_UTAMA')
-      .map((barisAkun) => dtoAkunPengguna(barisAkun, petaPesanan.get(barisAkun.id) ?? 0))
+      .map((barisAkun) =>
+        dtoAkunPengguna(
+          barisAkun,
+          petaPesanan.get(barisAkun.id) ?? 0,
+          petaPengeluaran.get(barisAkun.id) ?? 0
+        )
+      )
 
     const ringkasan: RingkasanPeran = {
       CUSTOMER: 0,
@@ -107,7 +185,14 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ akun, ringkasan })
+    return NextResponse.json({
+      akun,
+      ringkasan,
+      total,
+      halaman,
+      limit: batas,
+      totalHalaman,
+    })
   } catch (error) {
     console.error('API GET /api/admin/pengguna error:', error)
     return gagal('Gagal memuat daftar pengguna', 500)

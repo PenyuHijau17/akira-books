@@ -48,8 +48,11 @@ const PENGGUNA_AKUN = {
   id: 'u-1',
   name: 'Ani Lestari',
   email: 'ani@example.test',
+  whatsapp: '081234567890',
+  avatarUrl: null,
   role: 'CUSTOMER',
   isActive: true,
+  createdAt: new Date('2026-01-02T03:00:00.000Z'),
   passwordHash: 'hash:rahasia',
 }
 
@@ -184,8 +187,11 @@ describe('GET /api/admin/pengguna/[id]/pembelian', () => {
       id: 'u-1',
       nama: 'Ani Lestari',
       email: 'ani@example.test',
+      whatsapp: '081234567890',
+      avatarUrl: null,
       peran: 'CUSTOMER',
       isActive: true,
+      tanggalDaftar: '2026-01-02T03:00:00.000Z',
     })
     expect(isi.riwayat).toHaveLength(2)
     expect(isi.riwayat[0]).toMatchObject({

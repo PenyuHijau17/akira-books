@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
-import { bangunOrderKatalog, bangunWhereKatalog } from '@/lib/katalogFilter'
+import {
+  bangunOrderKatalog,
+  bangunWhereKatalog,
+  terapkanVisibilitasKatalog,
+} from '@/lib/katalogFilter'
+import { adalahRoleAdmin } from '@/lib/navigasiAdmin'
 import { daftarNamaUnik } from '@/lib/namaBuku'
 import {
   hitungTotalHalaman,
@@ -36,10 +41,12 @@ export async function GET(request: Request) {
     )
     const batas = normalisasiBatasHalaman(searchParams.get('limit'))
 
+    const user = await getSessionUser(request)
+    const aksesAdmin = Boolean(user && adalahRoleAdmin(user.role))
+
     // Filter cepat "Hanya Buku Ditandai" hanya untuk Customer login (GR-02).
     let idTandaan: string[] | null = null
     if (hanyaTandaan) {
-      const user = await getSessionUser(request)
       if (!user || user.role !== 'CUSTOMER') {
         return NextResponse.json({ error: 'Tidak diizinkan' }, { status: 401 })
       }
@@ -50,9 +57,13 @@ export async function GET(request: Request) {
       idTandaan = daftarIdTandaan(baris)
     }
 
-    const where = bangunWhereKatalog(
-      { q: query, kategori, penulis, penerbit, status, sort },
-      { idBukuKategori: await idBukuDenganKategori(kategori) }
+    const filterKatalog = { q: query, kategori, penulis, penerbit, status, sort }
+    const where = terapkanVisibilitasKatalog(
+      bangunWhereKatalog(filterKatalog, {
+        idBukuKategori: await idBukuDenganKategori(kategori),
+      }),
+      filterKatalog,
+      { admin: aksesAdmin }
     )
     if (idTandaan) where.id = { in: idTandaan }
     const orderBy = bangunOrderKatalog(sort)
@@ -68,7 +79,10 @@ export async function GET(request: Request) {
           take: batas,
         }),
         prisma().book.count({ where }),
-        prisma().book.findMany({ select: { author: true, publisher: true } }),
+        prisma().book.findMany({
+          where: aksesAdmin ? undefined : { status: { not: 'NONAKTIF' } },
+          select: { author: true, publisher: true },
+        }),
         prisma().category.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
         prisma().bookCategory.findMany({ select: { bookId: true, categoryId: true } }),
         prisma().author.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),

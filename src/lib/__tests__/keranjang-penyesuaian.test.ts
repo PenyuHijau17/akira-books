@@ -31,7 +31,7 @@ describe('Tahap 7 — Penyesuaian keranjang saat stok berubah (BR-012)', () => {
   it('menolak buku yang tidak dijual atau sudah digabung', () => {
     expect(bukuDapatDijual(buku())).toBe(true)
     expect(bukuDapatDijual(buku({ status: 'NONAKTIF' }))).toBe(false)
-    expect(bukuDapatDijual(buku({ status: 'TERJUAL' }))).toBe(false)
+    expect(bukuDapatDijual(buku({ status: 'NONAKTIF', stockTotal: 0 }))).toBe(false)
     expect(bukuDapatDijual(buku({ mergedIntoBookId: 'buku-utama' }))).toBe(false)
   })
 

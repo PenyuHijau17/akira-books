@@ -47,12 +47,15 @@ describe('Komponen pengguna reusable (admin)', () => {
       />
     )
     expect(html).toContain('Budi')
-    expect(html).toContain('Pelanggan')
     expect(html).toContain('Aktif')
     expect(html).toContain('3 pesanan')
     expect(html).toContain('Ubah Peran')
     expect(html).toContain('Nonaktifkan')
-    expect(html).toContain('flex-wrap')
+    // Baris ringkas tanpa badge peran, nomor HP, atau tanggal daftar (hanya di modal detail).
+    expect(html).not.toContain('Pelanggan')
+    expect(html).not.toContain('No. HP')
+    expect(html).not.toContain('Daftar 2 Jan 2026')
+    expect(html).toContain('flex-nowrap')
     expect(html).not.toContain('costPrice')
     expect(html).not.toContain('labaHistoris')
   })

@@ -19,16 +19,19 @@ describe('ModalAkunPembeli', () => {
     expect(html).toBe('')
   })
 
-  it('menampilkan identitas dan ringkasan pembeli saat terbuka', () => {
+  it('memakai ModalDetailAkun bersama: identitas, ringkasan, dan tombol kelola', () => {
     const html = renderToStaticMarkup(
       <ModalAkunPembeli terbuka pembeli={pembeliContoh} onTutup={() => {}} />
     )
 
     expect(html).toContain('role="dialog"')
-    expect(html).toContain('Akun Pembeli — Ani Lestari')
+    expect(html).toContain('aria-label="Detail Akun — Ani Lestari"')
     expect(html).toContain('ani@example.com')
+    expect(html).toContain('Transaksi')
+    expect(html).toContain('Unit')
     expect(html).toContain('Total Pembelian')
     expect(html).toContain('Memuat info akun...')
-    expect(html).toContain('Memuat ringkasan akun pembeli...')
+    expect(html).toContain('Memuat data akun...')
+    expect(html).toContain('Ubah Peran')
   })
 })

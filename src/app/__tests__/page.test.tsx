@@ -16,6 +16,20 @@ describe('Beranda gabungan (hero + katalog)', () => {
     expect(html).toContain('Jadwal Booth')
     expect(html).toContain('Setiap Minggu pagi')
     expect(html).toContain('Judul Tersedia')
+    // Urutan kotak sorotan: Judul Tersedia paling kiri, lalu Status Toko, lalu Jadwal Booth.
+    const posisiJudul = html.indexOf('Judul Tersedia')
+    const posisiStatus = html.indexOf('Status Toko')
+    const posisiBooth = html.indexOf('Jadwal Booth')
+    expect(posisiJudul).toBeGreaterThan(-1)
+    expect(posisiStatus).toBeGreaterThan(posisiJudul)
+    expect(posisiBooth).toBeGreaterThan(posisiStatus)
+    // Kotak Judul Tersedia dapat diklik semua pengguna untuk menggulir ke katalog.
+    expect(html).toContain('title="Lihat Katalog"')
+    expect(html).toContain('aria-label="Lihat Katalog"')
+    // Teks/tautan instruksi di dalam kotak sorotan sudah dihapus.
+    expect(html).not.toContain('Lihat Katalog <span')
+    expect(html).not.toContain('Ubah status toko <span')
+    expect(html).not.toContain('underline decoration-[var(--accent-primary)]/40 underline-offset-4')
     // Tombol Kelola Data Master dipindahkan ke panel Menu Admin.
     expect(html).not.toContain('Kelola Data Master')
   })
@@ -41,11 +55,13 @@ describe('Beranda gabungan (hero + katalog)', () => {
     expect(html).not.toContain('+ Tambah Buku Baru')
   })
 
-  it('menempelkan kotak ringkasan toko tepat di bawah banner tanpa jarak atas berlebih', () => {
+  it('menyambungkan banner dan kotak ringkasan toko tanpa sudut melengkung di pertemuan', () => {
     const html = renderToStaticMarkup(<Beranda />)
     expect(html).toContain(
-      'class="grid grid-cols-1 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl'
+      'class="grid grid-cols-1 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-b-2xl rounded-t-none'
     )
     expect(html).not.toContain('mt-4 grid grid-cols-1 divide-y')
+    // Banner bagian bawah dan container STATUS TOKO bagian atas dibuat siku.
+    expect(html).toContain('rounded-t-lg rounded-b-none')
   })
 })

@@ -13,8 +13,11 @@ const mocks = vi.hoisted(() => ({
   catatAudit: vi.fn(async () => undefined),
   userFindMany: vi.fn(async () => [] as unknown[]),
   userFindUnique: vi.fn(),
+  userCount: vi.fn(async () => 0),
   userGroupBy: vi.fn(async () => [] as unknown[]),
   orderGroupBy: vi.fn(async () => [] as unknown[]),
+  offlineSaleFindMany: vi.fn(async () => [] as unknown[]),
+  offlineSaleItemGroupBy: vi.fn(async () => [] as unknown[]),
   userCreate: vi.fn(),
   userUpdate: vi.fn(),
   sessionDeleteMany: vi.fn(async () => ({ count: 0 })),
@@ -26,11 +29,14 @@ const client: any = {
   user: {
     findMany: mocks.userFindMany,
     findUnique: mocks.userFindUnique,
+    count: mocks.userCount,
     groupBy: mocks.userGroupBy,
     create: mocks.userCreate,
     update: mocks.userUpdate,
   },
   order: { groupBy: mocks.orderGroupBy },
+  offlineSale: { findMany: mocks.offlineSaleFindMany },
+  offlineSaleItem: { groupBy: mocks.offlineSaleItemGroupBy },
   session: { deleteMany: mocks.sessionDeleteMany },
 }
 
@@ -89,6 +95,8 @@ function sesi(role: string | null) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.userCount.mockReset()
+  mocks.userCount.mockResolvedValue(0)
   mocks.verifyPassword.mockReset()
   mocks.verifyPassword.mockImplementation((password: string) => password === 'sandi-utama')
   mocks.userFindUnique.mockReset()
@@ -151,6 +159,18 @@ describe('API Kelola Pengguna — otorisasi dan DTO', () => {
     mocks.orderGroupBy.mockResolvedValue([
       { customerId: 'pelanggan-1', _count: { _all: 2 } },
     ])
+    mocks.offlineSaleFindMany.mockResolvedValueOnce([
+      {
+        id: 'sale-1',
+        buyerUserId: 'pelanggan-1',
+        totalAkhir: 120000,
+        totalSebelumDiskon: 130000,
+        nominalDiskonTransaksi: 10000,
+      },
+    ])
+    mocks.offlineSaleItemGroupBy.mockResolvedValueOnce([
+      { offlineSaleId: 'sale-1', _sum: { subtotal: 130000 } },
+    ])
     mocks.userGroupBy.mockResolvedValue([
       { role: 'CUSTOMER', _count: { _all: 1 } },
       { role: 'ADMIN_UTAMA', _count: { _all: 1 } },
@@ -161,6 +181,12 @@ describe('API Kelola Pengguna — otorisasi dan DTO', () => {
     const hasil = await respons.json()
     expect(hasil.akun).toHaveLength(1)
     expect(hasil.akun[0].jumlahPesanan).toBe(2)
+    expect(hasil.akun[0].totalPengeluaran).toBe(120000)
+    expect(mocks.offlineSaleFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { buyerUserId: { in: ['pelanggan-1'] }, status: 'SELESAI' },
+      })
+    )
     expect(hasil.ringkasan).toEqual({
       CUSTOMER: 1,
       ADMIN_BIASA: 0,
@@ -214,6 +240,47 @@ describe('API Kelola Pengguna — otorisasi dan DTO', () => {
     const responsFilterUtama = await GET(permintaanGet('?peran=ADMIN_UTAMA'))
     const hasilFilterUtama = await responsFilterUtama.json()
     expect(hasilFilterUtama.akun.map((akun: { id: string }) => akun.id)).toEqual(['admin-1'])
+  })
+
+  it('memuat daftar akun per halaman (skip/take) dan mengembalikan metadata pagination', async () => {
+    sesi('ADMIN_UTAMA')
+    mocks.userCount.mockResolvedValueOnce(25)
+    mocks.userFindMany.mockResolvedValueOnce([akunPelanggan])
+    mocks.orderGroupBy.mockResolvedValueOnce([])
+    mocks.userGroupBy.mockResolvedValueOnce([{ role: 'CUSTOMER', _count: { _all: 25 } }])
+
+    const respons = await GET(permintaanGet('?peran=CUSTOMER&halaman=2&limit=10'))
+    expect(respons.status).toBe(200)
+    const hasil = await respons.json()
+    expect(hasil.total).toBe(25)
+    expect(hasil.halaman).toBe(2)
+    expect(hasil.limit).toBe(10)
+    expect(hasil.totalHalaman).toBe(3)
+    expect(hasil.akun).toHaveLength(1)
+    expect(mocks.userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 10,
+        take: 10,
+        where: expect.objectContaining({ role: 'CUSTOMER' }),
+      })
+    )
+  })
+
+  it('menjepit nomor halaman ke halaman terakhir yang valid', async () => {
+    sesi('ADMIN_UTAMA')
+    mocks.userCount.mockResolvedValueOnce(5)
+    mocks.userFindMany.mockResolvedValueOnce([akunPelanggan])
+    mocks.orderGroupBy.mockResolvedValueOnce([])
+    mocks.userGroupBy.mockResolvedValueOnce([{ role: 'CUSTOMER', _count: { _all: 5 } }])
+
+    const respons = await GET(permintaanGet('?peran=CUSTOMER&halaman=9&limit=10'))
+    const hasil = await respons.json()
+    expect(hasil.total).toBe(5)
+    expect(hasil.halaman).toBe(1)
+    expect(hasil.totalHalaman).toBe(1)
+    expect(mocks.userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 0, take: 10 })
+    )
   })
 })
 

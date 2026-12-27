@@ -4,22 +4,20 @@
 // tersimpan selalu konsisten dengan stok, termasuk data lama yang belum tersanutasi.
 // Tidak ada field modal/laba di sini (GR-03).
 
-export type StatusBuku = 'TERSEDIA' | 'SEDANG_DIPESAN' | 'TERJUAL' | 'NONAKTIF'
+export type StatusBuku = 'TERSEDIA' | 'SEDANG_DIPESAN' | 'NONAKTIF'
 export type VarianStatusBuku = 'success' | 'warning' | 'neutral' | 'danger'
 
-const STATUS_BUKU: StatusBuku[] = ['TERSEDIA', 'SEDANG_DIPESAN', 'TERJUAL', 'NONAKTIF']
+const STATUS_BUKU: StatusBuku[] = ['TERSEDIA', 'SEDANG_DIPESAN', 'NONAKTIF']
 
 const LABEL_STATUS_BUKU: Record<StatusBuku, string> = {
   TERSEDIA: 'Tersedia',
   SEDANG_DIPESAN: 'Sedang Dipesan',
-  TERJUAL: 'Terjual',
   NONAKTIF: 'Nonaktif',
 }
 
 const VARIAN_STATUS_BUKU: Record<StatusBuku, VarianStatusBuku> = {
   TERSEDIA: 'success',
   SEDANG_DIPESAN: 'warning',
-  TERJUAL: 'neutral',
   NONAKTIF: 'danger',
 }
 
@@ -49,15 +47,15 @@ function statusValid(nilai: unknown): StatusBuku | null {
 /**
  * Status buku mengikuti stok total:
  * - NONAKTIF tetap menang (tidak boleh otomatis aktif hanya karena stok ditambah).
- * - stockTotal 0 (atau kurang, sebagai perlindungan) otomatis TERJUAL.
- * - Buku TERJUAL yang diisi stoknya kembali ke TERSEDIA.
+ * - stockTotal 0 (atau kurang, sebagai perlindungan) otomatis NONAKTIF.
  * - SEDANG_DIPESAN dipertahankan selama stok total masih ada.
+ * - Status lama yang tidak dikenal (mis. data lama) disanitasi menjadi TERSEDIA
+ *   bila stok masih ada, atau NONAKTIF bila stok habis.
  */
 export function statusBukuOtomatis(status: unknown, stockTotal: unknown): StatusBuku {
   const statusAman = statusValid(status) ?? 'TERSEDIA'
   if (statusAman === 'NONAKTIF') return 'NONAKTIF'
-  if (stokAman(stockTotal) <= 0) return 'TERJUAL'
-  if (statusAman === 'TERJUAL') return 'TERSEDIA'
+  if (stokAman(stockTotal) <= 0) return 'NONAKTIF'
   return statusAman
 }
 

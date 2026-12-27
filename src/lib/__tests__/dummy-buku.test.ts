@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { daftarDummyBuku } from '@/lib/dataDummyBuku'
 
-const STATUS_DIBOLEHKAN = ['TERSEDIA', 'SEDANG_DIPESAN', 'TERJUAL', 'NONAKTIF']
+const STATUS_DIBOLEHKAN = ['TERSEDIA', 'SEDANG_DIPESAN', 'NONAKTIF']
 
 describe('Seeder dummy katalog buku', () => {
   it('memiliki 12–15 judul dengan kode unik berformat BK-xxxx', () => {
@@ -77,8 +77,7 @@ describe('Seeder dummy katalog buku', () => {
   it('menyediakan dua judul dengan stok 0 untuk menguji tampilan stok habis', () => {
     const habis = daftarDummyBuku.filter((buku) => buku.stok === 0)
     expect(habis).toHaveLength(2)
-    expect(habis.some((buku) => buku.status === 'TERSEDIA')).toBe(true)
-    expect(habis.some((buku) => buku.status === 'TERJUAL')).toBe(true)
+    expect(habis.every((buku) => buku.status === 'NONAKTIF')).toBe(true)
   })
 
   it('tidak menyimpan URL sampul pada data dummy', () => {

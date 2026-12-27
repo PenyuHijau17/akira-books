@@ -4,6 +4,8 @@
 // GR-03: DTO sengaja sama dengan /api/katalog — tanpa costPrice / riwayat modal.
 
 import { NextResponse } from 'next/server'
+import { getSessionUser } from '@/lib/auth'
+import { adalahRoleAdmin } from '@/lib/navigasiAdmin'
 import prisma from '@/lib/prisma'
 import { slugBuku } from '@/lib/slugBuku'
 
@@ -31,7 +33,7 @@ const pilihanAman = {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
   try {
@@ -67,6 +69,15 @@ export async function GET(
 
     if (!book) {
       return NextResponse.json({ books: [], total: 0 })
+    }
+
+    // Buku NONAKTIF hanya boleh tampil di tampilan Admin; publik/pelanggan
+    // mendapat hasil kosong meski mengetahui slug/kode buku.
+    if (String(book.status || '') === 'NONAKTIF') {
+      const user = await getSessionUser(request)
+      if (!user || !adalahRoleAdmin(user.role)) {
+        return NextResponse.json({ books: [], total: 0 })
+      }
     }
 
     const [kategori, relasiKategori] = await Promise.all([

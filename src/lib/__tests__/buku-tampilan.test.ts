@@ -8,23 +8,25 @@ import {
   varianStatusBuku,
 } from '../bukuTampilan'
 
-describe('Status turunan buku — stok 0 otomatis Terjual', () => {
-  it('menetapkan TERJUAL saat admin mengedit stok menjadi 0', () => {
-    expect(statusBukuOtomatis('TERSEDIA', 0)).toBe('TERJUAL')
-    expect(statusBukuOtomatis('SEDANG_DIPESAN', 0)).toBe('TERJUAL')
-    expect(statusBukuOtomatis('TERJUAL', 0)).toBe('TERJUAL')
-    expect(labelStatusBuku('TERSEDIA', 0)).toBe('Terjual')
+describe('Status turunan buku — stok 0 otomatis Nonaktif', () => {
+  it('menetapkan NONAKTIF saat stok habis', () => {
+    expect(statusBukuOtomatis('TERSEDIA', 0)).toBe('NONAKTIF')
+    expect(statusBukuOtomatis('SEDANG_DIPESAN', 0)).toBe('NONAKTIF')
+    expect(statusBukuOtomatis('NONAKTIF', 0)).toBe('NONAKTIF')
+    expect(labelStatusBuku('TERSEDIA', 0)).toBe('Nonaktif')
+    expect(varianStatusBuku('TERSEDIA', 0)).toBe('danger')
   })
 
-  it('mengembalikan status ke TERSEDIA saat stok diisi kembali', () => {
+  it('tidak lagi mengenal status TERJUAL; data lama disanitasi dari stok', () => {
+    expect(statusBukuOtomatis('TERJUAL', 0)).toBe('NONAKTIF')
     expect(statusBukuOtomatis('TERJUAL', 5)).toBe('TERSEDIA')
     expect(labelStatusBuku('TERJUAL', 5)).toBe('Tersedia')
   })
 
-  it('mempertahankan NONAKTIF walaupun stok berubah', () => {
+  it('mempertahankan NONAKTIF walaupun stok diisi kembali', () => {
     expect(statusBukuOtomatis('NONAKTIF', 0)).toBe('NONAKTIF')
     expect(statusBukuOtomatis('NONAKTIF', 7)).toBe('NONAKTIF')
-    expect(labelStatusBuku('NONAKTIF', 0)).toBe('Nonaktif')
+    expect(labelStatusBuku('NONAKTIF', 7)).toBe('Nonaktif')
   })
 
   it('tidak mengubah SEDANG_DIPESAN selama stok total masih ada', () => {
@@ -35,12 +37,12 @@ describe('Status turunan buku — stok 0 otomatis Terjual', () => {
 
   it('aman untuk status tidak dikenal dan stok bukan angka', () => {
     expect(statusBukuOtomatis(undefined, 2)).toBe('TERSEDIA')
-    expect(statusBukuOtomatis('TERSEDIA', undefined)).toBe('TERJUAL')
-    expect(statusBukuOtomatis('TERSEDIA', 'bukan-angka')).toBe('TERJUAL')
+    expect(statusBukuOtomatis('TERSEDIA', undefined)).toBe('NONAKTIF')
+    expect(statusBukuOtomatis('TERSEDIA', 'bukan-angka')).toBe('NONAKTIF')
   })
 
-  it('varian badge untuk buku habis bersifat netral, bukan error', () => {
-    expect(varianStatusBuku('TERSEDIA', 0)).toBe('neutral')
+  it('varian badge mengikuti status otomatis', () => {
+    expect(varianStatusBuku('TERSEDIA', 0)).toBe('danger')
     expect(varianStatusBuku('TERSEDIA', 3)).toBe('success')
   })
 })

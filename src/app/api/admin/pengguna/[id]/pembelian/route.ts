@@ -30,7 +30,16 @@ export async function GET(
     const db = prisma()
     const pengguna = await db.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, email: true, role: true, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        whatsapp: true,
+        avatarUrl: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+      },
     })
     if (!pengguna) return gagal('Pengguna tidak ditemukan', 404)
 
@@ -118,8 +127,14 @@ export async function GET(
         id: String(pengguna.id),
         nama: String(pengguna.name ?? '').trim() || 'Tanpa nama',
         email: String(pengguna.email ?? '').trim(),
+        whatsapp: pengguna.whatsapp ? String(pengguna.whatsapp) : null,
+        avatarUrl: pengguna.avatarUrl ? String(pengguna.avatarUrl) : null,
         peran: String(pengguna.role || 'CUSTOMER'),
         isActive: Boolean(pengguna.isActive),
+        tanggalDaftar:
+          pengguna.createdAt && !Number.isNaN(new Date(pengguna.createdAt).getTime())
+            ? new Date(pengguna.createdAt).toISOString()
+            : null,
       },
       riwayat,
       ringkasan: {

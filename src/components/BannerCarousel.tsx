@@ -133,7 +133,7 @@ export default function BannerCarousel({ onKelolaBanner }: Props) {
     if (!onKelolaBanner) return null
     return (
       <section
-        className="relative flex min-h-28 w-full items-center justify-center overflow-hidden rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6"
+        className="relative flex min-h-28 w-full items-center justify-center overflow-hidden rounded-t-lg rounded-b-none border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-6"
         aria-label="Banner promosi"
       >
         <p className="text-center text-sm text-[var(--text-secondary)]">
@@ -156,7 +156,7 @@ export default function BannerCarousel({ onKelolaBanner }: Props) {
 
   return (
     <section
-      className="relative w-full overflow-hidden rounded-lg bg-[var(--bg-surface-muted)]"
+      className="relative w-full overflow-hidden rounded-t-lg rounded-b-none bg-[var(--bg-surface-muted)]"
       aria-label="Banner promosi"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}

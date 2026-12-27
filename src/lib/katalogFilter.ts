@@ -15,7 +15,9 @@ export type OpsiWhereKatalog = {
   idBukuKategori?: string[]
 }
 
+export const STATUS_KATALOG_SEMUA = 'SEMUA'
 export const STATUS_KATALOG_AKTIF = 'AKTIF'
+export const STATUS_KATALOG_NONAKTIF = 'NONAKTIF'
 
 export function bangunWhereKatalog(
   filter: KatalogFilter,
@@ -24,12 +26,13 @@ export function bangunWhereKatalog(
   const status = String(filter.status || '').trim()
   const where: Record<string, unknown> = {}
 
-  // Semua (status kosong) = tanpa filter status.
+  // Semua (SEMUA atau kosong) = tanpa filter status.
   // Aktif = berstatus TERSEDIA dan masih memiliki stok > 0.
+  // Nonaktif = berstatus NONAKTIF.
   if (status === STATUS_KATALOG_AKTIF) {
     where.status = 'TERSEDIA'
     where.stockTotal = { gt: 0 }
-  } else if (status) {
+  } else if (status && status !== STATUS_KATALOG_SEMUA) {
     where.status = status
   }
 
@@ -64,6 +67,28 @@ export function bangunWhereKatalog(
   if (filter.penerbit) where.publisher = { equals: filter.penerbit, mode: 'insensitive' }
 
   return where
+}
+
+/**
+ * Buku berstatus NONAKTIF hanya boleh tampil di tampilan Admin.
+ * Untuk publik/pelanggan, sembunyikan seluruh buku NONAKTIF walaupun filter
+ * status kosong/SEMUA; permintaan eksplisit status NONAKTIF dikembalikan kosong.
+ * Tidak mengubah filter untuk Admin (Biasa/Utama).
+ */
+export function terapkanVisibilitasKatalog(
+  where: Record<string, unknown>,
+  filter: KatalogFilter,
+  opsi: { admin: boolean }
+): Record<string, unknown> {
+  if (opsi.admin) return where
+  const status = String(filter.status || '').trim()
+  if (status === STATUS_KATALOG_NONAKTIF) {
+    return { ...where, status: { in: [] } }
+  }
+  // Filter status lain (TERSEDIA/SEDANG_DIPESAN/AKTIF) sudah mengecualikan
+  // NONAKTIF; hanya kondisi tanpa filter status yang perlu ditambah syarat.
+  if (where.status !== undefined) return where
+  return { ...where, status: { not: 'NONAKTIF' } }
 }
 
 export function bangunOrderKatalog(sort?: string): Record<string, 'asc' | 'desc'> {

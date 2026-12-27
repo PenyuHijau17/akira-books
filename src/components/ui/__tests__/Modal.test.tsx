@@ -63,4 +63,22 @@ describe('Modal', () => {
     expect(html).toContain('px-5 py-4 sm:px-6')
     expect(html).toContain('Tutup')
   })
+
+  it('mengganti judul header dengan headerContent namun tetap memakai title untuk aria-label', () => {
+    const html = renderToStaticMarkup(
+      <Modal
+        open
+        onOpenChange={() => {}}
+        title="Detail Akun — Ana"
+        headerContent={<div id="ringkasan-akun">Ana · ana@contoh.test</div>}
+      >
+        <p>Isi detail</p>
+      </Modal>
+    )
+
+    expect(html).toContain('aria-label="Detail Akun — Ana"')
+    expect(html).toContain('id="ringkasan-akun"')
+    expect(html).not.toContain('>Detail Akun — Ana</h3>')
+    expect(html).toContain('aria-label="Tutup dialog"')
+  })
 })

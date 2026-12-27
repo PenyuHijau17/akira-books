@@ -28,7 +28,7 @@ const mockBukuNonAktif = {
 const mockBukuHabis = {
   ...mockBukuTersedia,
   stockTotal: 0,
-  status: 'TERJUAL',
+  status: 'NONAKTIF',
 }
 
 describe('Katalog Publik - Filter & Pengurutan', () => {
@@ -91,22 +91,19 @@ describe('Katalog Publik - Filter & Pengurutan', () => {
       expect(results[0].status).toBe(status)
     })
 
-    it('seharusnya filter status TERJUAL', () => {
-      const status = 'TERJUAL'
-      const results = [mockBukuTersedia, mockBukuHabis, mockBukuNonAktif]
-        .filter(b => b.status === status)
-
-      expect(results.length).toBe(1)
-      expect(results[0].status).toBe(status)
+    it('tidak lagi mengenal status TERJUAL; buku stok habis berstatus NONAKTIF', () => {
+      const semua = [mockBukuTersedia, mockBukuHabis, mockBukuNonAktif]
+      expect(mockBukuHabis.status).toBe('NONAKTIF')
+      expect(semua.filter((b) => (b.status as string) === 'TERJUAL')).toHaveLength(0)
     })
 
-    it('seharusnya filter status NONAKTIF', () => {
+    it('seharusnya filter status NONAKTIF mencakup buku nonaktif dan stok habis', () => {
       const status = 'NONAKTIF'
       const results = [mockBukuTersedia, mockBukuHabis, mockBukuNonAktif]
         .filter(b => b.status === status)
 
-      expect(results.length).toBe(1)
-      expect(results[0].status).toBe(status)
+      expect(results).toHaveLength(2)
+      expect(results.every((b) => b.status === status)).toBe(true)
     })
   })
 

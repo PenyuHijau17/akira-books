@@ -19,6 +19,10 @@ describe('ModalMasterData', () => {
     expect(html).toContain('Tambah')
     expect(html).toContain('sticky top-0')
     expect(html).toContain('sticky bottom-0')
+    // Tab menempel tepat di bawah header modal dengan latar solid di atas daftar.
+    expect(html).toContain('sticky top-0 z-20')
+    expect(html).toContain('bg-[var(--bg-surface)] px-5 py-2.5 sm:px-6')
+    expect(html).not.toContain('-mt-4')
     expect(html).not.toMatch(/>\s*Tutup\s*</)
   })
 

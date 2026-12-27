@@ -132,6 +132,28 @@ describe('ModalDetailBuku — pop-up detail buku dari Beranda/Katalog', () => {
     expect(adminUtama).toContain('>Edit</button>')
     expect(adminUtama).toContain('>Nonaktifkan</button>')
     expect(adminUtama).toContain('>Hapus</button>')
+    // Urutan aksi Admin kiri -> kanan: Hapus, Nonaktifkan, Edit.
+    const posisiHapus = adminUtama.indexOf('>Hapus</button>')
+    const posisiNonaktif = adminUtama.indexOf('>Nonaktifkan</button>')
+    const posisiEdit = adminUtama.indexOf('>Edit</button>')
+    expect(posisiHapus).toBeGreaterThan(-1)
+    expect(posisiNonaktif).toBeGreaterThan(posisiHapus)
+    expect(posisiEdit).toBeGreaterThan(posisiNonaktif)
+  })
+
+  it('menyembunyikan tombol Aktifkan di modal untuk buku Nonaktif berstok 0', () => {
+    const html = render({
+      buku: { ...bukuUji, status: 'NONAKTIF', stockTotal: 0 },
+      terbuka: true,
+      onTutup: () => {},
+      admin: true,
+      peran: 'ADMIN_UTAMA',
+    })
+
+    expect(html).not.toContain('>Aktifkan</button>')
+    expect(html).not.toContain('>Nonaktifkan</button>')
+    expect(html).toContain('>Hapus</button>')
+    expect(html).toMatch(/>Edit<\/(button|a)>/)
   })
 
   it('menonaktifkan buku dapat diaktifkan kembali dari modal (label Aktifkan)', () => {

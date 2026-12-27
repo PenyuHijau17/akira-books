@@ -70,7 +70,6 @@ type Props = {
 const labelStatusBuku: Record<string, string> = {
   TERSEDIA: "Tersedia",
   SEDANG_DIPESAN: "Sedang Dipesan",
-  TERJUAL: "Terjual",
   NONAKTIF: "Nonaktif",
 }
 
@@ -80,7 +79,7 @@ function varianStatusBuku(status?: string | null): "success" | "warning" | "dang
       return "success"
     case "SEDANG_DIPESAN":
       return "warning"
-    case "TERJUAL":
+    case "NONAKTIF":
       return "danger"
     default:
       return "neutral"
@@ -423,6 +422,34 @@ export function ModalDetailBuku({
               )
             )}
 
+            {/* Urutan aksi Admin kiri -> kanan: Hapus, Nonaktifkan/Aktifkan, Edit */}
+            {admin && adalahAdminUtama && (
+              <button
+                type="button"
+                onClick={() => void hapusBuku()}
+                disabled={sedangAksi || !idBuku}
+                className="inline-flex items-center justify-center rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--status-danger-text)] transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-danger-text)] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Hapus
+              </button>
+            )}
+
+            {admin && (!nonaktif || stok > 0) && (
+              <button
+                type="button"
+                onClick={() => void ubahStatusBuku()}
+                disabled={sedangAksi || !idBuku}
+                className={[
+                  "inline-flex items-center justify-center rounded-lg border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:cursor-not-allowed disabled:opacity-60",
+                  nonaktif
+                    ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
+                    : "border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-text)] hover:opacity-90",
+                ].join(" ")}
+              >
+                {nonaktif ? "Aktifkan" : "Nonaktifkan"}
+              </button>
+            )}
+
             {admin &&
               (onKelola ? (
                 <button
@@ -440,33 +467,6 @@ export function ModalDetailBuku({
                   Edit
                 </a>
               ))}
-
-            {admin && (
-              <button
-                type="button"
-                onClick={() => void ubahStatusBuku()}
-                disabled={sedangAksi || !idBuku}
-                className={[
-                  "inline-flex items-center justify-center rounded-lg border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] disabled:cursor-not-allowed disabled:opacity-60",
-                  nonaktif
-                    ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
-                    : "border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-text)] hover:opacity-90",
-                ].join(" ")}
-              >
-                {nonaktif ? "Aktifkan" : "Nonaktifkan"}
-              </button>
-            )}
-
-            {admin && adalahAdminUtama && (
-              <button
-                type="button"
-                onClick={() => void hapusBuku()}
-                disabled={sedangAksi || !idBuku}
-                className="inline-flex items-center justify-center rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--status-danger-text)] transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-danger-text)] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Hapus
-              </button>
-            )}
           </div>
         </div>
       }

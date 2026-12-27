@@ -11,6 +11,8 @@ type Props = {
   totalHalaman: number
   onPilih: (halaman: number) => void
   disabled?: boolean
+  /** Label aksesibilitas navigasi; default untuk katalog beranda. */
+  ariaLabel?: string
 }
 
 const KELAS_DASAR =
@@ -21,6 +23,7 @@ export function PaginationKatalog({
   totalHalaman,
   onPilih,
   disabled = false,
+  ariaLabel = 'Navigasi halaman katalog',
 }: Props) {
   if (totalHalaman <= 1) return null
 
@@ -29,7 +32,7 @@ export function PaginationKatalog({
 
   return (
     <nav
-      aria-label="Navigasi halaman katalog"
+      aria-label={ariaLabel}
       className="ml-auto flex shrink-0 flex-wrap items-center gap-1"
     >
       <button

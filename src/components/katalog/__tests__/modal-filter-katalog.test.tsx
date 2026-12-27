@@ -60,11 +60,11 @@ describe('ModalFilterKatalog', () => {
     expect(html).toContain('>Terapkan<')
     expect(html).not.toContain('>Nonaktif<')
     expect(html).not.toContain('Hanya Buku Ditandai')
-    // Default status kosong (Semua).
-    expect(FILTER_KATALOG_BAWAAN.status).toBe('')
+    // Default status Semua (bukan opsi kosong).
+    expect(FILTER_KATALOG_BAWAAN.status).toBe('SEMUA')
   })
 
-  it('menyertakan tiga opsi status untuk Admin (Semua/Tersedia/Aktif) dan Hanya Buku Ditandai untuk Customer', () => {
+  it('menyertakan tepat tiga opsi status untuk Admin (Semua/Aktif/Nonaktif) dan Hanya Buku Ditandai untuk Customer', () => {
     const html = renderToStaticMarkup(
       <ModalFilterKatalog
         terbuka
@@ -77,13 +77,20 @@ describe('ModalFilterKatalog', () => {
       />
     )
     expect(html).toContain('aria-label="Filter status"')
-    expect(html).toContain('<option value="" selected="">Semua</option>')
-    expect(html).toContain('<option value="TERSEDIA">Tersedia</option>')
+    expect(html).toContain('<option value="SEMUA" selected="">Semua</option>')
     expect(html).toContain('<option value="AKTIF">Aktif</option>')
-    expect(html).not.toContain('>Nonaktif<')
+    expect(html).toContain('<option value="NONAKTIF">Nonaktif</option>')
+    expect(html).not.toContain('>Tersedia<')
+    expect(html).not.toContain('<option value="">')
     expect(html).not.toContain('>Terjual<')
     expect(html).not.toContain('>Sedang Dipesan<')
     expect(html).toContain('Hanya Buku Ditandai')
+    // Tepat tiga opsi pada dropdown status (select ke-4).
+    const statusSelect = html.slice(html.indexOf('aria-label="Filter status"'))
+    const selectMulai = statusSelect.indexOf('>')
+    const selectSelesai = statusSelect.indexOf('</select>', selectMulai)
+    const opsiStatus = statusSelect.slice(selectMulai, selectSelesai)
+    expect(opsiStatus.match(/<option/g)?.length).toBe(3)
   })
 })
 
@@ -105,9 +112,12 @@ describe('hitungFilterAktif', () => {
     ).toBe(6)
   })
 
-  it('status Tersedia juga dihitung sebagai filter aktif', () => {
+  it('status Nonaktif dihitung sebagai filter aktif, sedangkan Semua bukan', () => {
     expect(
-      hitungFilterAktif({ ...FILTER_KATALOG_BAWAAN, status: 'TERSEDIA' })
+      hitungFilterAktif({ ...FILTER_KATALOG_BAWAAN, status: 'NONAKTIF' })
     ).toBe(1)
+    expect(
+      hitungFilterAktif({ ...FILTER_KATALOG_BAWAAN, status: 'SEMUA' })
+    ).toBe(0)
   })
 })

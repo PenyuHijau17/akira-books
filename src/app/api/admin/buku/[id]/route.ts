@@ -132,8 +132,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       categoryId: categoryIds[0] || '',
       sellingPrice: hanyaNonaktifkan ? bukuLama.sellingPrice : Number(body?.sellingPrice ?? bukuLama.sellingPrice),
       stockTotal: stockBaru,
-      // Stok 0 otomatis TERJUAL; pengisian ulang stok mengembalikan ke TERSEDIA.
-      // NONAKTIF tetap dipertahankan oleh helper.
+      // Stok 0 otomatis NONAKTIF; NONAKTIF tetap dipertahankan oleh helper
+      // walaupun stok diisi ulang (aktivasi kembali dilakukan manual).
       status: statusBukuOtomatis(statusBaru, stockBaru),
     }
     // Admin Biasa tidak boleh menyentuh modal; nilai lama tetap dipertahankan.
