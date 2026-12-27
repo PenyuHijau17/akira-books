@@ -65,7 +65,13 @@ export function KartuBanner({ banner: b, peran, onAksi, onHapus, onEdit }: Props
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row">
         <div className="min-w-0 shrink-0 sm:w-48">
           {bannerUtama ? (
-            <div className="flex aspect-video h-auto w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[radial-gradient(circle_at_top_left,_var(--accent-primary)_0%,_#111827_55%,_#05070c_100%)] px-3 text-center text-[11px] font-semibold text-white sm:h-28">
+            <div
+              className="flex aspect-video h-auto w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] px-3 text-center text-[11px] font-semibold text-white sm:h-28"
+              style={{
+                backgroundImage:
+                  'radial-gradient(circle at top left, var(--accent-primary) 0%, #111827 55%, #05070c 100%)',
+              }}
+            >
               Banner Utama
             </div>
           ) : (

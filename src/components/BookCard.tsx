@@ -484,19 +484,31 @@ export function BookCard({
           />
 
           {/* Gradien horizontal dari warna dominan sampul: solid di kiri ->
-              transparan di kanan, agar sampul memudar mulus ke arah kiri. */}
+              transparan di kanan, agar sampul memudar mulus ke arah kiri.
+              Ditulis sebagai inline style (linear-gradient) agar tidak pernah
+              hilang/terpotong akibat purge utility class Tailwind saat build. */}
           <div
             aria-hidden="true"
+            data-slot="gradasi-kartu"
             className="pointer-events-none absolute inset-0 z-0 transition-colors duration-500"
-            style={{ background: gradienSampul(warnaDasar) }}
+            style={{
+              backgroundImage: gradienSampul(warnaDasar),
+              backgroundRepeat: 'no-repeat',
+              backgroundSize: '100% 100%',
+            }}
           />
         </>
       ) : (
         /* Tanpa sampul: gradien gelap-hangat netral, tanpa gambar/label teks. */
         <div
           aria-hidden="true"
+          data-slot="gradasi-kartu"
           className="pointer-events-none absolute inset-0 z-0"
-          style={{ background: GRADIEN_TANPA_SAMPUL }}
+          style={{
+            backgroundImage: GRADIEN_TANPA_SAMPUL,
+            backgroundRepeat: 'no-repeat',
+            backgroundSize: '100% 100%',
+          }}
         />
       )}
 

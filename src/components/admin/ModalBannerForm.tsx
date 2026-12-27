@@ -298,8 +298,20 @@ export function ModalBannerForm({
           >
             {pratinjauGradienUtama ? (
               <>
-                <div className="h-full w-full bg-[radial-gradient(circle_at_top_left,_var(--accent-primary)_0%,_#111827_55%,_#05070c_100%)]" />
-                <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-black/70 via-black/35 to-transparent" />
+                <div
+                  className="h-full w-full"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(circle at top left, var(--accent-primary) 0%, #111827 55%, #05070c 100%)',
+                  }}
+                />
+                <div
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(0, 0, 0, 0.70) 0%, rgba(0, 0, 0, 0.35) 50%, rgba(0, 0, 0, 0) 100%)',
+                  }}
+                />
                 {(judul.trim() || deskripsi.trim()) && (
                   <div className="absolute inset-y-0 left-0 flex max-w-[85%] flex-col justify-center gap-1.5 p-4 text-white">
                     {judul.trim() && (
@@ -323,7 +335,13 @@ export function ModalBannerForm({
                   alt="Pratinjau gambar banner"
                   className="h-full w-full object-cover"
                 />
-                <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[var(--overlay-strong)]/70 via-[var(--overlay-strong)]/35 to-transparent backdrop-blur-[2px]" />
+                <div
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 backdrop-blur-[2px]"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, color-mix(in srgb, var(--overlay-strong) 70%, transparent) 0%, color-mix(in srgb, var(--overlay-strong) 35%, transparent) 50%, transparent 100%)',
+                  }}
+                />
                 {(judul.trim() || deskripsi.trim()) && (
                   <div className="absolute inset-y-0 left-0 flex max-w-[85%] flex-col justify-center gap-1.5 p-4 text-[var(--text-on-overlay)]">
                     {judul.trim() && (

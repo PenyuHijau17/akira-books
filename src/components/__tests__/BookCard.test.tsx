@@ -14,6 +14,25 @@ const bukuContoh: BukuKartu = {
 }
 
 describe('BookCard', () => {
+  it('merender gradasi overlay kartu sebagai inline style yang konsisten di production', () => {
+    const tanpaSampul = renderToStaticMarkup(
+      <BookCard buku={{ ...bukuContoh, imageUrl: null }} href="/" />
+    )
+    expect(tanpaSampul).toContain('data-slot="gradasi-kartu"')
+    expect(tanpaSampul).toContain('linear-gradient(')
+    expect(tanpaSampul).not.toContain('bg-gradient-to-')
+
+    const denganSampul = renderToStaticMarkup(
+      <BookCard
+        buku={{ ...bukuContoh, imageUrl: 'https://contoh.id/sampul.jpg' }}
+        href="/"
+      />
+    )
+    expect(denganSampul).toContain('data-slot="gradasi-kartu"')
+    expect(denganSampul).toContain('linear-gradient(')
+    expect(denganSampul).not.toContain('bg-gradient-to-')
+  })
+
   it('membatasi badge kategori ke satu baris di kartu', () => {
     const html = renderToStaticMarkup(
       <BookCard

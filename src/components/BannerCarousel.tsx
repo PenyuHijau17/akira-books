@@ -183,7 +183,13 @@ export default function BannerCarousel({ onKelolaBanner }: Props) {
                   /* Banner Utama (hero default): konten hero lama dipertahankan dan
                      dapat diedit lewat Kelola Banner. Latar gradien bawaan dipakai
                      selama gambar masih berupa sentinel default:hero. */
-                  <div className="relative h-full w-full overflow-hidden bg-[radial-gradient(circle_at_top_left,_var(--accent-primary)_0%,_#111827_55%,_#05070c_100%)] text-white">
+                  <div
+                    className="relative h-full w-full overflow-hidden text-white"
+                    style={{
+                      backgroundImage:
+                        'radial-gradient(circle at top left, var(--accent-primary) 0%, #111827 55%, #05070c 100%)',
+                    }}
+                  >
                     {!pakaiGradienUtama && (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
@@ -195,11 +201,19 @@ export default function BannerCarousel({ onKelolaBanner }: Props) {
                     )}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/70 via-black/40 to-transparent"
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(to right, rgba(0, 0, 0, 0.70) 0%, rgba(0, 0, 0, 0.40) 50%, rgba(0, 0, 0, 0) 100%)',
+                      }}
                     />
                     <div
                       aria-hidden="true"
-                      className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--accent-soft)] via-[var(--accent-primary)] to-transparent"
+                      className="absolute inset-x-0 top-0 h-1"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(to right, var(--accent-soft) 0%, var(--accent-primary) 50%, transparent 100%)',
+                      }}
                     />
                     <div className="relative flex h-full flex-col justify-center gap-2 p-6 pb-14 sm:gap-2.5 sm:p-10 sm:pb-16">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[var(--accent-soft)] sm:text-[11px]">
@@ -243,14 +257,22 @@ export default function BannerCarousel({ onKelolaBanner }: Props) {
                         gambar apa pun (baik tema gelap maupun cerah). */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/20"
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(to right, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.55) 50%, rgba(0, 0, 0, 0.20) 100%)',
+                      }}
                     />
 
                     {/* Gradien bawah tambahan agar area indikator tidak bertabrakan
                         dengan teks banner. */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-24"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(to top, rgba(0, 0, 0, 0.70) 0%, rgba(0, 0, 0, 0) 100%)',
+                      }}
                     />
 
                     {/* Teks banner (tanpa CTA terpisah; seluruh banner dapat diklik) */}

@@ -42,6 +42,10 @@ describe('BannerCarousel — Banner Utama sebagai hero default', () => {
     // Latar gradien bawaan, bukan tag <img> sentinel default:hero.
     expect(html).not.toContain('src="default:hero"')
     expect(html).toContain('radial-gradient')
+    // Gradasi overlay memakai inline style agar konsisten di build production.
+    expect(html).toContain('linear-gradient(')
+    expect(html).not.toContain('bg-gradient-to-r')
+    expect(html).not.toContain('bg-gradient-to-t')
   })
 
   it('menampilkan tombol Kelola Banner saat handler diberikan (admin)', () => {

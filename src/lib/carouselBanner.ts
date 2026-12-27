@@ -9,16 +9,22 @@ export const KELAS_TITIK_BANNER =
   'h-2.5 rounded-full transition-all duration-300 ease-out'
 
 /**
+ * Peta kelas utuh (tanpa interpolasi string) agar Tailwind tetap memindai
+ * seluruh utilitas yang dipakai pada build production.
+ */
+export const PETA_KELAS_TITIK_BANNER = {
+  aktif:
+    'h-2.5 rounded-full transition-all duration-300 ease-out w-7 bg-white shadow-sm',
+  nonAktif:
+    'h-2.5 rounded-full transition-all duration-300 ease-out w-2.5 bg-white/45 hover:bg-white/75',
+} as const
+
+/**
  * Susun kelas titik indikator: lebar berubah (pil) dan warna menegas saat aktif.
  * `transition-all duration-300` memberi animasi halus saat slide berganti.
  */
 export function kelasTitikBanner(aktif: boolean): string {
-  return [
-    KELAS_TITIK_BANNER,
-    aktif
-      ? 'w-7 bg-white shadow-sm'
-      : 'w-2.5 bg-white/45 hover:bg-white/75',
-  ].join(' ')
+  return aktif ? PETA_KELAS_TITIK_BANNER.aktif : PETA_KELAS_TITIK_BANNER.nonAktif
 }
 
 export type TujuanTautanBanner = {

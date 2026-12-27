@@ -20,10 +20,17 @@ export function BookCardSkeleton({ className = '' }: { className?: string }) {
       {/* Area sampul kanan, seukuran dengan latar gambar BookCard asli */}
       <div className="pointer-events-none absolute inset-y-0 right-0 z-0 h-full w-3/5 animate-pulse bg-stone-800 sm:w-2/3" />
 
-      {/* Gradien kiri agar teks skeleton menempel di area gelap seperti kartu asli */}
+      {/* Gradien kiri agar teks skeleton menempel di area gelap seperti kartu asli.
+          Memakai inline style agar gradasi tidak bergantung pada utility class
+          Tailwind yang bisa ter-purge saat build production. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-r from-stone-900 via-stone-900/85 to-transparent"
+        data-slot="gradasi-kartu"
+        className="pointer-events-none absolute inset-0 z-0"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, #1c1917 0%, rgba(28, 25, 23, 0.85) 50%, rgba(28, 25, 23, 0) 100%)',
+        }}
       />
 
       <div className="relative z-10 flex flex-1 flex-col justify-between p-5">

@@ -18,6 +18,10 @@ describe('BookCardSkeleton', () => {
     // Beberapa elemen pulse untuk sampul, badge, judul, penulis, harga, tombol.
     expect(html.match(/animate-pulse/g)?.length ?? 0).toBeGreaterThanOrEqual(6)
     expect(html).not.toMatch(/>[^<]*Memuat[^<]*</)
+    // Gradasi overlay ditulis inline agar tidak ter-purge saat build production.
+    expect(html).toContain('data-slot="gradasi-kartu"')
+    expect(html).toContain('linear-gradient(')
+    expect(html).not.toContain('bg-gradient-to-r')
   })
 
   it('menerima className tambahan', () => {
